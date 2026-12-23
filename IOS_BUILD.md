@@ -44,7 +44,7 @@ Always start a **new** run from **Run workflow**. **Re-run jobs** repeats an old
 
 ### If GitHub has no Mac free
 
-When the job fails with "The job was not acquired by Runner", GitHub has no macOS runner to give. Run the workflow again later, or build on [Codemagic](https://codemagic.io/) instead, which personal accounts can use for free each month on its Apple Silicon Macs:
+When **Unsigned IPA** stays queued and after 15 minutes fails with "The job was not acquired by Runner", GitHub gave it no Mac, and nothing in the project can change that. Run the workflow again later, with the other Mac in the run form, or build on [Codemagic](https://codemagic.io/) instead. Personal accounts there get 250 free minutes a month on Apple Silicon Macs:
 
 1. Sign in to Codemagic with GitHub and add this repository.
 2. Codemagic reads [codemagic.yaml](codemagic.yaml): start the **iOS unsigned IPA** workflow on `main`.
@@ -110,8 +110,8 @@ Ondarco uses **none** of the restricted capabilities: its entitlements file is e
 
 ## GitHub Actions usage
 
-- **Public repository**: standard GitHub-hosted runners, macOS included, are **free with no minute limit**.
-- **Private repository** (this one today): every minute draws from the usage included in the account's plan, and a Mac costs ten times what Linux does. The Free plan includes $12 a month and a Mac is $0.062 a minute: about 190 minutes, or 12 builds of 15 minutes. When it runs out, jobs don't start until the next month unless the account has a payment method and a budget. See **your avatar → Settings → Billing and licensing**.
+- **Public repository** (this one today): standard GitHub-hosted runners, macOS included, are **free with no minute limit**.
+- **Private repository**: every minute draws from the usage included in the account's plan, and a Mac costs ten times what Linux does. The Free plan includes $12 a month and a Mac is $0.062 a minute: about 190 minutes, or 12 builds of 15 minutes. When it runs out, jobs don't start until the next month unless the account has a payment method and a budget. See **your avatar → Settings → Billing and licensing**.
 - Artifacts and logs are kept for 7 days, as they count toward the account's storage. A new run on the same branch cancels a running one.
 
 ## Known iOS limitations
@@ -130,7 +130,7 @@ npm run ios:ipa            # same script as CI → build/ios/Ondarco-<version>-<
 npm run ios:prebuild       # just regenerate ios/ (e.g. to open it in Xcode)
 ```
 
-This needs Xcode 16.1+ (CI uses the runner's default Xcode 26.x) and CocoaPods.
+This needs Xcode 26.4+ (GitHub's Macs and Codemagic build with 26.6) and CocoaPods.
 
 ## Troubleshooting
 
