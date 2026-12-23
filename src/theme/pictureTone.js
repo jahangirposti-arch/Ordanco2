@@ -1,0 +1,47 @@
+import { useCallback, useMemo } from 'react';
+import { Image } from 'expo-image';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useFolioTheme } from './context.js';
+import { mainColor, rgbOf, tonedPalette, topLight } from './coverTone.js';
+import { stylesFor } from './styles.js';
+
+async function toneOf(urls) {
+  for (const url of urls) {
+    const hash = await Image.generateThumbhashAsync(url).catch(() => null);
+    const rgb = mainColor(hash);
+    if (rgb) return { rgb, light: topLight(hash) };
+  }
+  return null;
+}
+
+/** How the colour of a picture is asked for: once, and then it is known for a while. */
+function toneQuery(urls) {
+  return { queryKey: ['picture-tone', urls.join('|')], staleTime: Infinity, gcTime: 30 * 60_000, retry: false,
+    networkMode: /** @type {'always'} */ ('always'), queryFn: () => toneOf(urls) };
+}
+
+/** Has the colour of a picture ready for the page that is about to open with it: a cover asks as the finger goes down. */
+export function useWarmTone() {
+  const client = useQueryClient();
+  return useCallback(({ urls }) => { if (urls.length) client.prefetchQuery(toneQuery(urls)); }, [client]);
+}
+
+/**
+ * The theme in the colours of a picture: the first of `urls` that loads, else `fallback` (#RRGGBB). Until it is known the
+ * theme is the plain dark one, never a colour that is not the picture's. `ready` tells when the colour is known, and the theme's `pictureLight` how light the top of the picture is, from 0 to 1. `keep` holds the previous picture's colours meanwhile, so that a new song does not flash.
+ * @param {{ enabled: boolean, urls: string[], fallback?: string, keep?: boolean }} picture
+ */
+export function usePictureTheme({ enabled, urls, fallback, keep = false }) {
+  const theme = useFolioTheme();
+  const key = urls.join('|');
+  const tone = useQuery({ ...toneQuery(urls), enabled: enabled && Boolean(key), placeholderData: keep ? keepPreviousData : undefined });
+  const ready = !key || !tone.isPending;
+  const rgb = tone.data?.rgb ?? null;
+  const pictureLight = tone.data?.light ?? .5;
+  const toned = useMemo(() => {
+    if (!enabled) return theme;
+    const color = tonedPalette(rgb ?? (fallback && ready ? rgbOf(fallback) : null));
+    return { ...theme, scheme: 'dark', color, styles: stylesFor(color), pictureLight };
+  }, [enabled, fallback, pictureLight, ready, rgb, theme]);
+  return { theme: toned, ready };
+}

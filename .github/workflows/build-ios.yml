@@ -1,0 +1,195 @@
+# Builds an unsigned Release IPA for physical iPhones (arm64) on a GitHub-hosted Mac.
+# Sign and install it from Windows with Sideloadly, AltStore or SideStore — see IOS_BUILD.md.
+name: Build iOS (unsigned IPA)
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_checks:
+        description: Run lint, typecheck and unit tests before the native build
+        type: boolean
+        default: true
+      publish_release:
+        description: Also attach the IPA to a GitHub Release (public download link)
+        type: boolean
+        default: false
+      runner:
+        # Both images carry macOS 26 and Xcode 26, so the app gets the native Liquid Glass either way, and both build
+        # the same arm64 device IPA. Apple Silicon runners can sit in a queue when GitHub is short of them.
+        description: Mac to build on (Intel is usually free sooner; Apple Silicon builds faster)
+        type: choice
+        options:
+          - macos-26-intel
+          - macos-26
+        default: macos-26-intel
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # On Linux and first: in a private repository a minute there costs a tenth of a Mac's, and what fails here never gets to one.
+  checks:
+    name: Lint, typecheck and test
+    if: ${{ inputs.run_checks }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      EXPO_NO_TELEMETRY: 1
+      CI: 1
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+  ipa:
+    name: Unsigned IPA
+    needs: checks
+    # Also when the checks were left out, but never after they fail.
+    if: ${{ !cancelled() && !failure() }}
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    timeout-minutes: 90
+    outputs:
+      name: ${{ steps.build.outputs.name }}
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
+      EXPO_NO_TELEMETRY: 1
+      CI: 1
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Public client values (EXPO_PUBLIC_*) are inlined into the JS bundle at build time, exactly as in a local
+      # build. YouTube needs no key. Store them as repository secrets; missing ones are simply left out.
+      - name: Write .env.local from repository secrets
+        env:
+          EXPO_PUBLIC_MUSICBRAINZ_CONTACT: ${{ secrets.EXPO_PUBLIC_MUSICBRAINZ_CONTACT }}
+        run: |
+          : > .env.local
+          for name in EXPO_PUBLIC_MUSICBRAINZ_CONTACT; do
+            if [ -n "${!name}" ]; then
+              printf '%s=%s\n' "$name" "${!name}" >> .env.local
+              echo "$name: set"
+            else
+              echo "::notice::$name is not set as a repository secret; the build continues without it."
+            fi
+          done
+
+      - name: Cache CocoaPods downloads
+        uses: actions/cache@v6
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: cocoapods-${{ runner.os }}-${{ hashFiles('package-lock.json', 'patches/**', 'modules/**/*.podspec') }}
+          restore-keys: cocoapods-${{ runner.os }}-
+
+      - name: Build unsigned IPA
+        id: build
+        run: bash scripts/build-unsigned-ipa.sh
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.build.outputs.name }}
+          path: ${{ steps.build.outputs.ipa }}
+          if-no-files-found: error
+          compression-level: 0
+          # Artifacts count toward the account's storage while they are kept, and each one is ~42 MB.
+          retention-days: 7
+
+      - name: Upload build log
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: xcodebuild-log-${{ github.run_number }}
+          path: build/ios/xcodebuild.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: What went wrong
+        if: ${{ failure() }}
+        run: |
+          log=build/ios/xcodebuild.log
+          {
+            echo "### The build failed"
+            echo
+            if [ -f "$log" ]; then
+              echo "The first errors of Xcode (the full log is in **Artifacts**):"
+              echo
+              echo '```'
+              { grep -E 'error:|\*\* BUILD FAILED|Command .* failed' "$log" | sort -u | head -n 25 | cut -c 1-400; } || true
+              echo '```'
+            else
+              echo "It stopped before Xcode started. Open the step with the red cross to read why."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Summary
+        if: ${{ success() }}
+        run: |
+          {
+            echo "### ${{ steps.build.outputs.name }}.ipa"
+            echo
+            echo "Unsigned Release build for physical iPhones (arm64). Download it from **Artifacts** below,"
+            echo "then sign and install it with Sideloadly using a free Apple ID (see IOS_BUILD.md)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: Publish GitHub Release
+    needs: ipa
+    if: ${{ !cancelled() && needs.ipa.result == 'success' && inputs.publish_release }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download IPA
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.ipa.outputs.name }}
+          path: dist
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ needs.ipa.outputs.name }}
+        run: |
+          tag="ios-build-${{ github.run_number }}"
+          gh release create "$tag" dist/*.ipa \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "$NAME" \
+            --notes "Unsigned iOS build from $GITHUB_SHA. Sign and install it with Sideloadly (see IOS_BUILD.md)." \
+            --prerelease

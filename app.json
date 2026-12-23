@@ -1,0 +1,73 @@
+{
+  "expo": {
+    "name": "Ondarco",
+    "slug": "folio-fm",
+    "scheme": "ondarco",
+    "version": "1.0.0",
+    "orientation": "default",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#061B1B",
+    "icon": "./assets/branding/icon.png",
+    "ios": {
+      "bundleIdentifier": "fm.folio.listener",
+      "supportsTablet": true,
+      "icon": {
+        "light": "./assets/branding/icon.png",
+        "dark": "./assets/branding/icon-dark.png",
+        "tinted": "./assets/branding/icon-tinted.png"
+      },
+      "requireFullScreen": true,
+      "infoPlist": {
+        "UIViewControllerBasedStatusBarAppearance": true
+      }
+    },
+    "android": {
+      "package": "fm.folio.listener",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/branding/icon-foreground.png",
+        "monochromeImage": "./assets/branding/icon-monochrome.png",
+        "backgroundColor": "#0D3030"
+      },
+      "softwareKeyboardLayoutMode": "resize",
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": true
+        }
+      ],
+      "expo-asset",
+      "expo-font",
+      "expo-image",
+      "./plugins/withLongPathNativeBuild.js",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#0D3030",
+          "image": "./assets/branding/splash-mark.png",
+          "imageWidth": 120,
+          "dark": {
+            "backgroundColor": "#0D3030",
+            "image": "./assets/branding/splash-mark.png"
+          }
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Ondarco usa la cámara para leer el código QR de una playlist.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ]
+    ]
+  }
+}

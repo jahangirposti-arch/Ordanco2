@@ -1,0 +1,286 @@
+import React, { createContext, use, useEffect, useRef, useState } from 'react';
+import { Keyboard, ScrollView, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Feather from '@expo/vector-icons/Feather';
+import Animated, { Extrapolation, interpolate, useAnimatedReaction, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ChromeContext, useChromeScroll } from '../app/chrome.js';
+import { splitTitle } from '../catalog/cleanTitle.js';
+import { GlassGroup, useNativeGlass } from '../theme/appearance.js';
+import { FolioTheme, PageThemeContext, useFolioTheme } from '../theme/context.js';
+import { usePictureTheme } from '../theme/pictureTone.js';
+import { alpha, fonts, spacing, touch } from '../theme/tokens.js';
+import { ArtistAvatar } from './ArtistAvatar.js';
+import { GlassButton } from './Controls.js';
+import { GlideGradient, glide } from './glide.js';
+import { PressableScale } from './motion.js';
+import { PictureShade } from './PictureShade.js';
+import { SlidingList } from './SlidingList.js';
+
+/**
+ * The page of an artist, an album or a playlist on phones: its picture fills the top of the screen and dissolves into
+ * a page of its own colour, dark in every theme. Tablets, landscape and opaque surfaces (accessibility) get a plain
+ * header in the app's theme instead, drawn by each screen.
+ */
+export function isEdgeToEdge(layout, solidSurfaces) {
+  return !layout.wide && !layout.shortLandscape && !solidSurfaces;
+}
+
+export function useEdgeToEdge(layout) {
+  return isEdgeToEdge(layout, useFolioTheme().solidSurfaces);
+}
+
+/** Whether the page has its colour, so that its picture never shows over another one. */
+const PictureReady = createContext(true);
+
+/** Draws its children, and the dock over them, in the colours of a picture: the first of `urls` that loads, else `fallback` (#RRGGBB). */
+export function PictureTheme({ enabled, urls, fallback, children }) {
+  const { theme, ready } = usePictureTheme({ enabled, urls, fallback });
+  const report = use(PageThemeContext);
+  // Not before the picture has given its colour: the dock would pass through another one on the way.
+  const known = enabled && ready ? theme : null;
+  useEffect(() => { if (known) report?.(known); }, [known, report]);
+  useEffect(() => (enabled ? () => report?.(null) : undefined), [enabled, report]);
+  return (
+    <PictureReady.Provider value={ready}>
+      <FolioTheme.Provider value={theme}>{children}</FolioTheme.Provider>
+    </PictureReady.Provider>
+  );
+}
+
+/** Native glass lights itself; anywhere else a pane over the page's own colour needs a lift to be seen. */
+export function usePane() {
+  const { color } = useFolioTheme();
+  return useNativeGlass() ? undefined : alpha(color.ink, .13);
+}
+
+/** The title, the artist (with a small portrait when `artist` says who it is), what there is to know and the buttons of an album or a playlist, under its cover. */
+export function CoverHeading({ title, subtitle, onSubtitle, artist, meta, children }) {
+  const { color, styles } = useFolioTheme();
+  const { name, note } = splitTitle(title);
+  return (
+    <>
+      <Text accessibilityRole="header" accessibilityLabel={title} numberOfLines={3} adjustsFontSizeToFit minimumFontScale={.6} maxFontSizeMultiplier={1.3}
+        style={[ui.title, name.length > 20 && ui.longTitle, shadow, { color: color.ink }]}>{name}</Text>
+      {note ? <Text style={[styles.muted, shadow, ui.note]} numberOfLines={2}>{note}</Text> : null}
+      {subtitle ? onSubtitle ? (
+        <PressableScale accessibilityRole="button" accessibilityLabel={`Ver artista ${subtitle}`} onPress={onSubtitle} hitSlop={8} style={ui.subtitle}>
+          {artist ? <ArtistAvatar artist={artist} size={24} /> : null}
+          <Text style={[styles.featureArtist, shadow, ui.subtitleText, { color: color.accent }]} numberOfLines={1}>{subtitle}</Text>
+          <Feather accessible={false} name="chevron-right" size={16} color={color.accent} />
+        </PressableScale>
+      ) : <Text style={[styles.featureArtist, shadow, ui.subtitle, { color: color.soft }]} numberOfLines={1}>{subtitle}</Text> : null}
+      {meta ? <Text style={[styles.buttonText, shadow, ui.meta, { color: color.soft }]}>{meta}</Text> : null}
+      {children}
+    </>
+  );
+}
+
+/** Covers what passes under the clock and the buttons: it comes in as the heading, `top` down the page, reaches them. */
+function TopShade({ offset, headingTop, bottom, compact }) {
+  const { color } = useFolioTheme();
+  const shown = useAnimatedStyle(() => {
+    const reach = headingTop.get() - bottom;
+    return { opacity: compact ? 1 : reach > 0 ? interpolate(offset.get(), [reach - 72, reach], [0, 1], Extrapolation.CLAMP) : 0 };
+  });
+  return (
+    <Animated.View pointerEvents="none" style={[ui.edge, { top: 0, height: bottom + spacing.xl }, shown]}>
+      <GlideGradient colors={[color.paper, color.paper, alpha(color.paper, 0)]} locations={[0, .7, 1]} />
+    </Animated.View>
+  );
+}
+
+/** The picture stays still behind the page, which slides up over it, and dims away as it is left behind. */
+function Picture({ children, height, fade, top, offset, headingTop, bottom }) {
+  const { color } = useFolioTheme();
+  const shown = use(PictureReady);
+  // Pulled down past the top, the picture grows from its top edge to fill the gap instead of leaving one, as the finger goes.
+  const stretch = useAnimatedStyle(() => {
+    const pull = Math.max(0, -offset.get());
+    return { transform: [{ scale: 1 + pull / Math.max(1, height) }] };
+  });
+  const dim = useAnimatedStyle(() => {
+    const reach = headingTop.get() - bottom;
+    return { opacity: reach > 0 ? interpolate(offset.get(), [reach * .4, reach], [0, 1], Extrapolation.CLAMP) : 0 };
+  });
+  return (
+    <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[ui.picture, { height }, stretch]}>
+      {shown ? children : null}
+      <PictureShade top={top} />
+      <GlideGradient colors={[alpha(color.paper, 0), alpha(color.paper, .55), color.paper]} locations={[0, .55, 1]}
+        style={[ui.edge, { bottom: 0, height: Math.round(height * fade) }]} />
+      {/* A veil rather than a fading picture: Android fades each layer of a cover on its own, and the lower ones show through. */}
+      <Animated.View style={[StyleSheet.absoluteFill, dim]}><Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: color.paper }, glide]} /></Animated.View>
+    </Animated.View>
+  );
+}
+
+/** The page's name, small in the top bar, once its large title has gone under it. */
+function BarTitle({ title, offset, headingTop, bottom }) {
+  const { color } = useFolioTheme();
+  const shown = useAnimatedStyle(() => {
+    const reach = headingTop.get() - bottom;
+    const progress = reach > 0 ? interpolate(offset.get(), [reach - 4, reach + 36], [0, 1], Extrapolation.CLAMP) : 0;
+    return { opacity: progress, transform: [{ translateY: (1 - progress) * 6 }] };
+  });
+  return (
+    <Animated.Text accessibilityElementsHidden importantForAccessibility="no" numberOfLines={1} pointerEvents="none" maxFontSizeMultiplier={1.3}
+      style={[ui.barTitle, { color: color.ink }, shown]}>{title}</Animated.Text>
+  );
+}
+
+/**
+ * The way back, the page's name once its large title has gone under, and the page's buttons. The name never goes behind
+ * the buttons: it is in the middle of the screen when it fits there, else in the middle of what they leave. `actions`
+ * may be a function of whether the name shows, for buttons that make room for it.
+ */
+function TopBar({ title, actions, onBack, backLabel, style, offset, headingTop, bottom }) {
+  const [named, setNamed] = useState(false);
+  const [actionsWidth, setActionsWidth] = useState(0);
+  useAnimatedReaction(() => {
+    const reach = headingTop.get() - bottom;
+    return reach > 0 && offset.get() > reach;
+  }, (under, before) => {
+    if (under !== (before ?? false)) scheduleOnRN(setNamed, under);
+  });
+  const uneven = actionsWidth - touch.min;
+  return (
+    <View pointerEvents="box-none" style={[ui.topBar, style]}>
+      <GlassButton icon="chevron-left" iconSize={24} label={backLabel} onPress={onBack} />
+      <View pointerEvents="none" style={ui.barMiddle}>
+        <View style={[ui.barSpace, { flexBasis: Math.max(0, uneven) }]} />
+        {title ? <BarTitle title={title} offset={offset} headingTop={headingTop} bottom={bottom} /> : null}
+        <View style={[ui.barSpace, { flexBasis: Math.max(0, -uneven) }]} />
+      </View>
+      <View onLayout={event => setActionsWidth(event.nativeEvent.layout.width)}>
+        {typeof actions === 'function' ? actions(Boolean(title) && named) : actions}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * `heading` goes over the foot of `picture`, `actions` beside the way back, and `children` below. A long collection
+ * passes `list` (the props of a virtualized list), whose rows follow the children. `headingStart` holds the heading to
+ * that height, clear of a picture with words of its own, however long it is. `compact` puts the picture and the heading
+ * away, so that the children are at the top: a search, with the keyboard over the rest.
+ * @param {{ picture: React.ReactNode, pictureHeight: number, headingHeight?: number, headingStart?: number, fade?: number, compact?: boolean, heading: React.ReactNode,
+ *   actions?: React.ReactNode | ((named: boolean) => React.ReactNode), title?: string, onBack: () => void, backLabel?: string, frame: { paddingHorizontal: number }, bottomInset: number,
+ *   list?: any, children?: React.ReactNode }} props
+ */
+export function ImmersivePage({ picture, pictureHeight, headingHeight = pictureHeight + spacing.sm, headingStart, fade = .42, compact = false, heading, actions, onBack,
+  backLabel = 'Volver', frame, bottomInset, list, title, children }) {
+  const { color, styles } = useFolioTheme();
+  const { top } = useSafeAreaInsets();
+  const rows = useRef(null);
+  const chromeProps = useChromeScroll(rows);
+  const active = Boolean(use(ChromeContext));
+  const offset = useSharedValue(0);
+  const headingTop = useSharedValue(0);
+  const virtualized = Boolean(list);
+  // Changing scrollers (a playlist being put in order) starts again at the top.
+  useEffect(() => { offset.set(0); }, [offset, virtualized]);
+  // At once, and again when the keyboard is up: Android scrolls to where the field was.
+  useEffect(() => {
+    if (!compact) return undefined;
+    const toTop = () => rows.current?.scrollToOffset?.({ offset: 0, animated: false });
+    const frame = requestAnimationFrame(toTop);
+    const keyboard = Keyboard.addListener('keyboardDidShow', toTop);
+    return () => {
+      cancelAnimationFrame(frame);
+      keyboard.remove();
+    };
+  }, [compact]);
+  const bottom = top + spacing.xs + touch.min;
+  const side = { paddingHorizontal: frame.paddingHorizontal };
+  // It glides if the colour of the picture comes when the page is already in sight.
+  const paper = [{ backgroundColor: color.paper }, glide];
+  const scrollProps = {
+    ...chromeProps, keyboardShouldPersistTaps: 'handled', keyboardDismissMode: 'on-drag', scrollEventThrottle: 16, scrollIndicatorInsets: { bottom: bottomInset },
+    onScroll: event => {
+      offset.set(event.nativeEvent.contentOffset.y);
+      chromeProps.onScroll?.(event);
+    },
+  };
+  // Over the foot of the picture. Its shade slides with the page, which the solid body below continues.
+  const head = compact ? <Animated.View style={[{ height: bottom + spacing.md }, paper]} /> : headingStart ? (
+    <View style={{ paddingTop: headingStart }}>
+      <GlideGradient colors={[alpha(color.paper, 0), alpha(color.paper, .7), color.paper]} locations={[0, .6, 1]}
+        style={[ui.edge, { top: headingStart - ledge, height: ledge }]} />
+      <Animated.View style={[ui.heading, ui.underCover, side, paper]} onLayout={event => headingTop.set(event.nativeEvent.layout.y)}>{heading}</Animated.View>
+    </View>
+  ) : (
+    <View style={[ui.head, side, { minHeight: headingHeight, paddingTop: top + touch.min + spacing.xxl }]}>
+      <GlideGradient colors={[alpha(color.paper, 0), alpha(color.paper, 0), alpha(color.paper, .5), color.paper]} locations={[0, .5, .74, 1]} />
+      <View style={ui.heading} onLayout={event => headingTop.set(event.nativeEvent.layout.y)}>{heading}</View>
+    </View>
+  );
+  const shared = { offset, headingTop, bottom };
+  return (
+    <Animated.View style={[styles.grow, paper]}>
+      {active ? <StatusBar barStyle="light-content" /> : null}
+      {compact ? null : <Picture height={pictureHeight} fade={fade} top={top} {...shared}>{picture}</Picture>}
+      {list ? (
+        <SlidingList {...scrollProps} maintainVisibleContentPosition={held} data={list.data} view={list.view} keyExtractor={list.keyExtractor}
+          renderItem={list.renderItem} rowStyle={[side, paper]}
+          ListHeaderComponent={<>{head}<Animated.View style={[ui.body, side, paper]}>{children}</Animated.View></>}
+          ListEmptyComponent={list.empty ? <Animated.View style={[side, paper]}>{list.empty}</Animated.View> : null}
+          footer={list.footer} footerStyle={[side, paper, { paddingBottom: 32 + bottomInset }]} />
+      ) : (
+        <ScrollView {...scrollProps} style={styles.grow} contentContainerStyle={ui.scroll}>
+          {head}
+          <Animated.View style={[ui.body, ui.grow, side, paper, { paddingBottom: 32 + bottomInset }]}>{children}</Animated.View>
+        </ScrollView>
+      )}
+      <TopShade {...shared} compact={compact} />
+      <TopBar {...shared} title={compact ? undefined : title} actions={actions} onBack={onBack} backLabel={backLabel}
+        style={{ top: top + spacing.xs, left: frame.paddingHorizontal - spacing.xs, right: frame.paddingHorizontal - spacing.xs }} />
+    </Animated.View>
+  );
+}
+
+/**
+ * The page of an album or a playlist: `cover` draws its square cover at the size it is given. Covers often carry words,
+ * so the title never goes over one: it starts where the cover has dissolved.
+ */
+export function CoverPage({ cover, ...props }) {
+  const { width } = useWindowDimensions();
+  return <ImmersivePage {...props} picture={cover(width)} pictureHeight={Math.round(width)} headingStart={Math.round(width - spacing.lg)} fade={.3} />;
+}
+
+/** The buttons of a page, in glass, at the end of its top bar. */
+export function TopActions({ children }) {
+  return <GlassGroup spacing={spacing.sm} style={ui.topActions}>{children}</GlassGroup>;
+}
+
+// Rows may come and go under a search: the list does not follow them.
+const held = { disabled: true };
+// How far above the heading of a cover page its shade begins.
+const ledge = 72;
+
+/** Keeps type legible over a picture. */
+export const shadow = { textShadowColor: 'rgba(0, 0, 0, .35)', textShadowRadius: 18, textShadowOffset: { width: 0, height: 1 } };
+
+const ui = StyleSheet.create({
+  picture: { position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden', transformOrigin: 'top' },
+  edge: { position: 'absolute', left: 0, right: 0 },
+  scroll: { flexGrow: 1 },
+  grow: { flexGrow: 1 },
+  head: { justifyContent: 'flex-end', paddingBottom: spacing.sm },
+  heading: { gap: spacing.md },
+  underCover: { paddingBottom: spacing.sm },
+  // A hair over the heading's foot, so no seam shows between the two.
+  body: { marginTop: -1, paddingTop: spacing.sm },
+  topBar: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  barMiddle: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' },
+  // Only the space at its sides gives way: a name that shrank by a hair would lose its last letters.
+  barSpace: { flexGrow: 1, flexShrink: 1 },
+  barTitle: { flexShrink: 0, maxWidth: '100%', fontSize: 17, lineHeight: 22, fontWeight: '700' },
+  topActions: { flexDirection: 'row', gap: spacing.sm },
+  title: { fontFamily: fonts.display, fontSize: 42, lineHeight: 50, letterSpacing: -.6, textAlign: 'center' },
+  longTitle: { fontSize: 34, lineHeight: 41 },
+  note: { textAlign: 'center', marginTop: -spacing.sm },
+  subtitle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, alignSelf: 'center', maxWidth: '100%', marginTop: -spacing.xs },
+  subtitleText: { flexShrink: 1, fontWeight: '600' },
+  meta: { textAlign: 'center', marginTop: -spacing.xs },
+});

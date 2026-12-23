@@ -1,0 +1,30 @@
+# Builds the same unsigned arm64 IPA as .github/workflows/build-ios.yml, on Codemagic's Apple Silicon Macs: a fallback
+# for when GitHub has no macOS runner free. Personal accounts get free macOS M2 minutes every month.
+# Start it by hand from the Codemagic dashboard; sign and install the IPA with Sideloadly (see IOS_BUILD.md).
+workflows:
+  ios-unsigned-ipa:
+    name: iOS unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    environment:
+      # Xcode 26 or later: the app gets Apple's native Liquid Glass only when built with the iOS 26 SDK.
+      xcode: latest
+      cocoapods: default
+      node: 24.11.1
+    cache:
+      cache_paths:
+        - $HOME/Library/Caches/CocoaPods
+    scripts:
+      - name: Install dependencies
+        script: npm ci
+      - name: Lint, typecheck and test
+        script: |
+          npm run lint
+          npm run typecheck
+          npm test
+      # Codemagic sets BUILD_NUMBER, which the script writes into the app as CFBundleVersion.
+      - name: Build unsigned IPA
+        script: bash scripts/build-unsigned-ipa.sh
+    artifacts:
+      - build/ios/*.ipa
+      - build/ios/xcodebuild.log

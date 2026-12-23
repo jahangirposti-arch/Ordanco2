@@ -1,0 +1,183 @@
+import { Platform } from 'react-native';
+import { cubicBezier, Easing } from 'react-native-reanimated';
+
+/**
+ * Ondarco design tokens — "Onda" (wave). Every screen reads colour, type, space, radius and motion from here.
+ *
+ * The world comes from the logo: two arcs of a sound wave curling round a point, like a record seen from above.
+ * Its two colours are the brand: a deep sea teal and the cream of an unprinted sleeve. At night (the default) the
+ * room is the logo's deep teal with cream type; by day it turns the other way, cream paper with teal ink.
+ * The logo's teal marks the selected tab, settings and playback. A lighter tint holds its contrast on dark
+ * surfaces. Primary controls use cream discs and pills at night and teal ones by day. The cover of what is
+ * playing lights the top of each screen and the player (see AmbientLight).
+ *
+ * Type, three voices: Instrument Serif speaks for the app (tab titles, the greeting, the song in Now Playing, the
+ * name of a mix), with its italic for the one word that matters; the platform face (SF Pro / Roboto) carries
+ * every list, button and paragraph; IBM Plex Mono writes the small labels (dates, kinds, "VER TODO").
+ *
+ * Glass roles (all drawn by components/LiquidGlass.jsx). Regular iOS 26 glass uses the system material.
+ * Dialogs can use glassDense. iOS before 26 gets glassSurface with a 1 pt glassStroke. Android blurs
+ * under glassVeil / glassClearVeil with a glassEdge hairline. listFill is the dense well of a row inside glass.
+ * glassHighlight lights the selected tab on Android's own bar.
+ *
+ * Colour roles keep their historical names (paper, ink, soft, line, wash, dark) so every component stays
+ * valid. `track` is the groove of a switch that is off. Secondary text (`soft`, `faint`) keeps 4.5:1 on `paper` and `wash` in every palette (see tests/tokens).
+ */
+export const brand = Object.freeze({ teal: '#0D3030', tealOnDark: '#80C7C7', cream: '#F3EEE6' });
+
+export const palettes = {
+  // Night is the logo's teal, taken down towards black, with its cream: the mirror of the day palette.
+  dark: {
+    paper: '#061B1B', wash: '#0B2525', dark: '#112E2D', elevated: '#163634',
+    ink: '#F6F2EB', soft: '#BDC8C3', faint: '#9DADA8', line: '#102C2B', lineStrong: '#36615E', track: '#6A807B',
+    accent: brand.tealOnDark, onAccent: brand.teal, accentSoft: alpha(brand.tealOnDark, .15), danger: '#FF8A9A',
+    glass: 'rgba(11, 37, 37, .985)', glassVeil: 'rgba(7, 30, 30, .66)', glassClearVeil: 'rgba(1, 12, 12, .24)',
+    glassEdge: 'rgba(246, 242, 235, .12)', glassHighlight: 'rgba(246, 242, 235, .16)',
+    glassSurface: 'rgba(14, 43, 42, .94)', glassStroke: 'rgba(246, 242, 235, .14)', glassDense: 'rgba(7, 30, 30, .5)', listFill: 'rgba(246, 242, 235, .07)',
+    scrim: 'rgba(1, 10, 10, .66)', glow: '#082222', shadow: '#000000',
+  },
+  light: {
+    paper: brand.cream, wash: '#E5EBE6', dark: '#D5E0DA', elevated: '#F7F9F6',
+    ink: '#0A2423', soft: '#41504D', faint: '#52605C', line: '#D6E0DA', lineStrong: '#B9C9C1', track: '#738079',
+    accent: brand.teal, onAccent: '#FFFFFF', accentSoft: alpha(brand.teal, .09), danger: '#A3123A',
+    glass: 'rgba(247, 249, 246, .985)', glassVeil: 'rgba(247, 249, 246, .74)',
+    glassClearVeil: 'rgba(247, 249, 246, .64)',
+    glassEdge: 'rgba(10, 36, 35, .09)', glassHighlight: 'rgba(255, 255, 255, .9)',
+    glassSurface: 'rgba(247, 249, 246, .94)', glassStroke: 'rgba(13, 43, 42, .12)', glassDense: 'rgba(247, 249, 246, .72)', listFill: 'rgba(13, 43, 42, .05)',
+    scrim: 'rgba(8, 24, 23, .34)', glow: '#E1E9E3', shadow: '#0D2B2A',
+  },
+  amoled: {
+    paper: '#000000', wash: '#0F1212', dark: '#181D1D', elevated: '#222828',
+    ink: '#F3EEE6', soft: '#B4BAB5', faint: '#8C948F', line: '#1A1F1F', lineStrong: '#474F4F', track: '#6B7474',
+    accent: brand.tealOnDark, onAccent: brand.teal, accentSoft: alpha(brand.tealOnDark, .15), danger: '#FF7A8C',
+    glass: 'rgba(10, 12, 12, .985)', glassVeil: 'rgba(10, 12, 12, .72)', glassClearVeil: 'rgba(0, 0, 0, .28)',
+    glassEdge: 'rgba(243, 238, 230, .1)', glassHighlight: 'rgba(243, 238, 230, .15)',
+    glassSurface: 'rgba(17, 21, 21, .95)', glassStroke: 'rgba(243, 238, 230, .13)', glassDense: 'rgba(10, 12, 12, .55)', listFill: 'rgba(243, 238, 230, .06)',
+    scrim: 'rgba(0, 0, 0, .72)', glow: '#000000', shadow: '#000000',
+  },
+};
+
+/** The same palette with every text and line one step stronger, for whoever asks for more contrast. */
+export function strongPalette(palette) {
+  return { ...palette, soft: palette.ink, faint: palette.soft, line: palette.lineStrong, lineStrong: palette.faint };
+}
+
+/**
+ * Covers for a song without a usable image, picked from its ID so the same song always gets the same one.
+ * Their dark bases keep white type and the playback accent legible.
+ */
+export const fallbackCovers = Object.freeze([
+  { base: '#0D3030', edge: '#1F6B66', glow: '#F3EEE6' }, // Tide: the logo itself
+  { base: '#123E3C', edge: '#2E8077', glow: '#CFE9DF' }, // Lagoon
+  { base: '#6E2A12', edge: '#D2552B', glow: '#FFD9BF' }, // Ember
+  { base: '#0A2423', edge: '#285251', glow: brand.tealOnDark }, // Ink
+  { base: '#5A2E1E', edge: '#B0603A', glow: '#F6D7B8' }, // Clay
+  { base: '#1B3A40', edge: '#4D7C86', glow: '#D6E6E6' }, // Slate
+  { base: '#4E3A1C', edge: '#A8803E', glow: '#F3E2B8' }, // Sand
+  { base: '#173B3A', edge: '#3F6F5E', glow: '#F3EEE6' }, // Kelp
+]);
+export const fallbackHues = Object.freeze(fallbackCovers.map(cover => cover.base));
+
+function coverIndex(entry) {
+  const key = String(entry?.id ?? entry?.title ?? entry?.name ?? '');
+  let hash = 0;
+  for (let index = 0; index < key.length; index++) hash = (hash * 31 + key.charCodeAt(index)) >>> 0;
+  return hash % fallbackCovers.length;
+}
+
+/** The fallback colour of a track or collection, stable across launches. */
+export function fallbackHue(entry) {
+  return fallbackHues[coverIndex(entry)];
+}
+
+/** The whole fallback cover (base, edge and glow) of a track or collection, stable across launches. */
+export function fallbackCover(entry) {
+  return fallbackCovers[coverIndex(entry)];
+}
+
+/**
+ * The brand faces, loaded at start-up in App.js. Each cut is its own family name so iOS and Android pick the exact
+ * face instead of synthesising one; styles that use them set fontWeight to 'normal'.
+ */
+export const fonts = {
+  display: 'OndarcoSerif',
+  displayItalic: 'OndarcoSerifItalic',
+  mono: 'OndarcoMono',
+};
+
+/**
+ * The platform face carries the interface on a strict scale that follows Dynamic Type and font scale. `display`
+ * and `title1` are the serif moments (tab titles, the greeting, the figures); `kicker` is the mono label
+ * set above them. Every other role, section titles included, is the platform face.
+ */
+export const type = {
+  display: { fontFamily: fonts.display, fontSize: 40, lineHeight: 44, fontWeight: 'normal', letterSpacing: -0.6 },
+  title1: { fontFamily: fonts.display, fontSize: 32, lineHeight: 36, fontWeight: 'normal', letterSpacing: -0.3 },
+  title2: { fontSize: 21, lineHeight: 26, fontWeight: '600', letterSpacing: -0.4 },
+  title3: { fontSize: 18, lineHeight: 23, fontWeight: '600', letterSpacing: -0.2 },
+  headline: { fontSize: 16, lineHeight: 21, fontWeight: '600', letterSpacing: -0.1 },
+  body: { fontSize: 17, lineHeight: 23, fontWeight: '400' },
+  callout: { fontSize: 15, lineHeight: 20, fontWeight: '500' },
+  subhead: { fontSize: 14, lineHeight: 19, fontWeight: '500' },
+  footnote: { fontSize: 13, lineHeight: 17, fontWeight: '400' },
+  caption: { fontSize: 12, lineHeight: 16, fontWeight: '500' },
+  micro: { fontSize: 11, lineHeight: 13, fontWeight: '600', letterSpacing: 0.1 },
+  // A short label above a title ("Sonando ahora"), in sentence case: it names the content, it does not decorate it.
+  overline: { fontSize: 13, lineHeight: 17, fontWeight: '600', letterSpacing: 0 },
+  // The mono label of the identity: a date, a kind, "VER TODO". Short words only; screen readers get the words.
+  kicker: { fontFamily: fonts.mono, fontSize: 11, lineHeight: 14, fontWeight: 'normal', letterSpacing: 1.4, textTransform: 'uppercase' },
+};
+
+export const spacing = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, xxxl: 48 };
+export const corner = { xs: 6, sm: 8, md: 12, lg: 16, xl: 24, xxl: 30, round: 999 };
+/** Artwork corner radii grow with the cover so small thumbnails never look like pills. */
+export function artworkRadius(size) {
+  return size <= 48 ? 8 : size <= 72 ? 10 : size <= 180 ? 16 : 20;
+}
+
+/** Minimum touch target: 44 pt on iOS (HIG), 48 dp on Android (Material). */
+export const touch = Object.freeze({ min: Platform.OS === 'android' ? 48 : 44, comfortable: 48 });
+export const blur = { clear: 32, chrome: 60, sheet: 80, ambientIOS: 90, ambientAndroid: 28, driveIOS: 26, driveAndroid: 12 };
+
+/** Press 100–150 ms, small state changes 150–200 ms, nothing on screen above 300 ms. */
+export const durations = { press: 120, fast: 160, base: 200, emphasis: 260 };
+/** Plain spring configs, safe to capture inside worklets. */
+export const springs = {
+  settle: { duration: 400, dampingRatio: 1 },
+  snap: { duration: 400, dampingRatio: 0.8 },
+  sheet: { duration: 300, dampingRatio: 0.8 },
+  press: { duration: 250, dampingRatio: 1 },
+};
+/** Timing curves for withTiming and layout animations; also safe inside worklets. */
+export const curves = {
+  linear: Easing.linear,
+  easeOut: Easing.bezier(0.23, 1, 0.32, 1),
+  easeInOut: Easing.bezier(0.77, 0, 0.175, 1),
+  easeSheet: Easing.bezier(0.32, 0.72, 0, 1),
+};
+/**
+ * The full motion vocabulary for React-side code. Worklets must import `springs`, `curves` and
+ * `durations` instead: the CSS curves here cannot be copied to the UI runtime.
+ */
+export const motion = {
+  duration: durations,
+  cssEaseOut: cubicBezier(0.23, 1, 0.32, 1),
+  cssEaseInOut: cubicBezier(0.77, 0, 0.175, 1),
+  ...curves,
+  spring: springs,
+};
+
+/** Light shadows are reserved for the cover in Now Playing and floating chrome. */
+export function elevation(level, color) {
+  if (!level) return null;
+  const config = level === 1
+    ? { shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 3 }
+    : { shadowOpacity: 0.28, shadowRadius: 28, shadowOffset: { width: 0, height: 14 }, elevation: 10 };
+  return { shadowColor: color.shadow, ...config };
+}
+
+/** Append an alpha channel to a #RRGGBB colour. */
+export function alpha(hex, opacity) {
+  if (typeof hex !== 'string' || !/^#[0-9a-f]{6}$/i.test(hex)) return hex;
+  return hex + Math.round(Math.max(0, Math.min(1, opacity)) * 255).toString(16).padStart(2, '0');
+}

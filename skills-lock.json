@@ -1,0 +1,356 @@
+{
+  "skills": {
+    "animate-expo": {
+      "commit": "8660acef2380863cd8a6f40febd208e4f396d0d2",
+      "computedHash": "a827c4dbec6d7975f9ab86f94df0807ecc84c2976e8f87bfcedc5d1572709d1e",
+      "skillPath": "skills/animate-expo/SKILL.md",
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
+    },
+    "apple-design": {
+      "commit": "8660acef2380863cd8a6f40febd208e4f396d0d2",
+      "computedHash": "51f46a0bb090131ec3eaff35e66e931564d9064aaf053a0498e4667471627fee",
+      "skillPath": "skills/apple-design/SKILL.md",
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
+    },
+    "apple-design-react-native": {
+      "commit": "58ee722ca9c09d384b8d72cc52bc4736f2ead0ea",
+      "computedHash": "fe9e217bed601b54a4a21de28c3022dcda9e1d91233f8ad8abcb72ca11ba5faa",
+      "skillPath": "skills/apple-design-react-native/SKILL.md",
+      "source": "zhanziyang/react-native-design-engineering-skill",
+      "sourceType": "github"
+    },
+    "eas-app-stores": {
+      "commit": "759923e0f388dbdab41d014a47fbf87a74bf6621",
+      "computedHash": "1e7f6e78962fee16491dc004a32656021c972f7f3500222b0e26a115ee3e868c",
+      "installMode": "copy",
+      "skillPath": "plugins/expo/skills/eas-app-stores/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
+    },
+    "eas-hosting": {
+      "commit": "759923e0f388dbdab41d014a47fbf87a74bf6621",
+      "computedHash": "5066b216cdcd141a633ec1ceed5b2f2c29226686f5f80d510fa3f51c537d90ff",
+      "installMode": "copy",
+      "skillPath": "plugins/expo/skills/eas-hosting/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
+    },
+    "eas-observe": {
+      "commit": "759923e0f388dbdab41d014a47fbf87a74bf6621",
+      "computedHash": "8dc288db9e9f7c94a645d232886a89a7401a665fc577902242c521d733c8f504",
+      "installMode": "copy",
+      "skillPath": "plugins/expo/skills/eas-observe/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
+    },
+    "eas-simulator": {
+      "commit": "759923e0f388dbdab41d014a47fbf87a74bf6621",
+      "computedHash": "15671d2179a1613756b1a38e53bcadbe1e5d3a6f80c751d0a513809b893a54e1",
+      "installMode": "copy",
+      "skillPath": "plugins/expo/skills/eas-simulator/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
+    },
+    "eas-update": {
+      "commit": "759923e0f388dbdab41d014a47fbf87a74bf6621",
+      "computedHash": "e4b54b70ac607f3750f5518bed83bffee3c0d5a1195753058b84c0f42c21473a",
+      "installMode": "copy",
+      "skillPath": "plugins/expo/skills/eas-update/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
+    },
+    "eas-update-insights": {
+      "commit": "759923e0f388dbdab41d014a47fbf87a74bf6621",
+      "computedHash": "5ac8bd82f12753309f75c231e743f89ecd9e6e2e6af1b552b7d9ce5d56edc205",
+      "installMode": "copy",
+      "skillPath": "plugins/expo/skills/eas-update-insights/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
+    },
+    "eas-workflows": {
+      "commit": "759923e0f388dbdab41d014a47fbf87a74bf6621",
+      "computedHash": "ecd2bfd95f4057414cf7bae1e2a1d81757b1906e49dd6386ff0a32ab9c2892f1",
+      "installMode": "copy",
+      "skillPath": "plugins/expo/skills/eas-workflows/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
+    },
+    "expo-animation": {
+      "commit": "6ec5639dbb9c75b2e5ee89ff7f0b2c1c0bae9f1f",
+      "computedHash": "b16ce0b66ffeb70479baa0095e06495a352debe12894b81ab98dbd40d93d43cd",
+      "skillPath": "plugins/expo/skills/expo-animation/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
+    },
+    "expo-app-clip": {
+      "commit": "759923e0f388dbdab41d014a47fbf87a74bf6621",
+      "computedHash": "d97a72838c74b1a02f91d48a13ea14b8db5f6f56d2fe31e5c5e060c49fca8e58",
+      "installMode": "copy",
+      "skillPath": "plugins/expo/skills/expo-app-clip/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
+    },
+    "expo-brownfield": {
+      "commit": "759923e0f388dbdab41d014a47fbf87a74bf6621",
+      "computedHash": "8a1334116a1fd1c0bc0d3d67f1c26e4ea3d5caa795b534a8d5bb13cfa402b941",
+      "installMode": "copy",
+      "skillPath": "plugins/expo/skills/expo-brownfield/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
+    },
+    "expo-data-fetching": {
+      "commit": "759923e0f388dbdab41d014a47fbf87a74bf6621",
+      "computedHash": "bda9f3549d963b6c518f1c34646b55cc1ec751ed69c128356b7ecb2f371d6c94",
+      "installMode": "copy",
+      "skillPath": "plugins/expo/skills/expo-data-fetching/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
+    },
+    "expo-design-system": {
+      "commit": "759923e0f388dbdab41d014a47fbf87a74bf6621",
+      "computedHash": "254dcadd51eadecb0582b8b2ae5083cf958f55fad13bc5d97ebac1f511f770c5",
+      "installMode": "copy",
+      "skillPath": "plugins/expo/skills/expo-design-system/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
+    },
+    "expo-dev-client": {
+      "commit": "759923e0f388dbdab41d014a47fbf87a74bf6621",
+      "computedHash": "e04d875eff8cbe80ff8179179eea3ed82865c9dbb9eb3172c831dcb4d94e632c",
+      "installMode": "copy",
+      "skillPath": "plugins/expo/skills/expo-dev-client/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
+    },
+    "expo-dom": {
+      "commit": "759923e0f388dbdab41d014a47fbf87a74bf6621",
+      "computedHash": "5f1a8d6723e2cf30cb080cdfccf5e828f3d2791ec2948629ac52372cd51f1f95",
+      "installMode": "copy",
+      "skillPath": "plugins/expo/skills/expo-dom/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
+    },
+    "expo-examples": {
+      "commit": "759923e0f388dbdab41d014a47fbf87a74bf6621",
+      "computedHash": "dfbc498b72eefb9a7baebbef4965b9cd8292f46c581b602d59012b88e92cf668",
+      "installMode": "copy",
+      "skillPath": "plugins/expo/skills/expo-examples/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
+    },
+    "expo-ios-hig": {
+      "commit": "cf93c57cac89d6fc3e4194686000411567f5caf3",
+      "computedHash": "f68d893f93de751f0d313416bd54f08ad7b6d7b52bac329b4e4eaa64d39d3aac",
+      "installMode": "copy",
+      "skillPath": "skills/.experimental/expo-ios-hig/SKILL.md",
+      "source": "pproenca/dot-skills",
+      "sourceType": "github"
+    },
+    "expo-module": {
+      "commit": "759923e0f388dbdab41d014a47fbf87a74bf6621",
+      "computedHash": "5bb6039b1d5d6b6ba9639ad992fb18e3d837c46f287036e649ecfcf1088af916",
+      "installMode": "copy",
+      "skillPath": "plugins/expo/skills/expo-module/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
+    },
+    "expo-native-ui": {
+      "commit": "6ec5639dbb9c75b2e5ee89ff7f0b2c1c0bae9f1f",
+      "computedHash": "6f2514b968534810bbabec5003d7ff9caa8553385e19fe6d6a7685ab5882e744",
+      "skillPath": "plugins/expo/skills/expo-native-ui/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
+    },
+    "expo-overview": {
+      "commit": "759923e0f388dbdab41d014a47fbf87a74bf6621",
+      "computedHash": "ca477599d6cc60eae11b8e1e216a5231984e9d3a2327b97067308027ef7fe7f9",
+      "installMode": "copy",
+      "skillPath": "plugins/expo/skills/expo-overview/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
+    },
+    "expo-project-structure": {
+      "commit": "759923e0f388dbdab41d014a47fbf87a74bf6621",
+      "computedHash": "04c927facb55e9983bb26451f4fa6acbde2b97650c6566942c223be4766a308d",
+      "installMode": "copy",
+      "skillPath": "plugins/expo/skills/expo-project-structure/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
+    },
+    "expo-router": {
+      "commit": "6ec5639dbb9c75b2e5ee89ff7f0b2c1c0bae9f1f",
+      "computedHash": "ee023d92fdf52f8ddf50c267b72e453e592249110e9ad262ed186248bc296199",
+      "skillPath": "plugins/expo/skills/expo-router/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
+    },
+    "expo-ui": {
+      "commit": "759923e0f388dbdab41d014a47fbf87a74bf6621",
+      "computedHash": "7314eef4d38959d0223f70ed05df364ef67b976dc181fa223cc482af338bc3d2",
+      "installMode": "copy",
+      "skillPath": "plugins/expo/skills/expo-ui/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
+    },
+    "expo-upgrade": {
+      "commit": "759923e0f388dbdab41d014a47fbf87a74bf6621",
+      "computedHash": "0fbe476e00eec104a22b593f6da3fd1c7b2f30ee3e110a29631d02503c955b20",
+      "installMode": "copy",
+      "skillPath": "plugins/expo/skills/expo-upgrade/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
+    },
+    "expo-web-to-native": {
+      "commit": "759923e0f388dbdab41d014a47fbf87a74bf6621",
+      "computedHash": "65528c78dbfdd32470b4f7f68960fd3545e6589d381c04fab44876466dd7c9d8",
+      "installMode": "copy",
+      "skillPath": "plugins/expo/skills/expo-web-to-native/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
+    },
+    "hig": {
+      "commit": "498626005e65783ebe8570a103b2335cf397768c",
+      "computedHash": "f836268335044944ff29306e7401ad371792ee238546ad5508fb77b99deb51dd",
+      "installMode": "copy",
+      "skillPath": "skills/hig/SKILL.md",
+      "source": "Prisma-Labs-Dev/apple-skills",
+      "sourceType": "github"
+    },
+    "impeccable": {
+      "commit": "e5dff61ece40654c2c8e7eb0b8149eab3c3b25f7",
+      "computedHash": "ac25b83e833ee452f5113d953c4f76a98727ab562df1456204f0ee44ddf75e23",
+      "installMode": "copy",
+      "ref": "main",
+      "skillPath": ".claude/skills/impeccable/SKILL.md",
+      "source": "pbakaus/impeccable",
+      "sourceType": "github"
+    },
+    "improve-react-native-animations": {
+      "commit": "58ee722ca9c09d384b8d72cc52bc4736f2ead0ea",
+      "computedHash": "e1c89dde56a1bcc03ced87d8ff1964c297803267fe5c234d618e7ec0b10d79f5",
+      "skillPath": "skills/improve-react-native-animations/SKILL.md",
+      "source": "zhanziyang/react-native-design-engineering-skill",
+      "sourceType": "github"
+    },
+    "ios-liquid-glass": {
+      "commit": "498626005e65783ebe8570a103b2335cf397768c",
+      "computedHash": "6329dbcd3ff19bfd0a0ce0625a5d5ddda4a6d64b2265de767bb5f2cb24a8db85",
+      "installMode": "copy",
+      "skillPath": "skills/ios-liquid-glass/SKILL.md",
+      "source": "Prisma-Labs-Dev/apple-skills",
+      "sourceType": "github"
+    },
+    "mobile-design-lab": {
+      "commit": "0ae1e3763d6dc7e25f8db4e17d6ec17d36dad6c2",
+      "computedHash": "92afbe07fcc16bfb382dc0717bd602c40c2aa1718c6d87d09a92bde1f80801dc",
+      "installMode": "copy",
+      "skillPath": "skills/mobile-design-lab/SKILL.md",
+      "source": "obatried/mobile-taste",
+      "sourceType": "github"
+    },
+    "mobile-design-review": {
+      "commit": "eb58d9896d446b574ba4b0fb83e3587e8708a9e1",
+      "computedHash": "03b79d9649a968c6d678d595a8fd14fdae3a3ffa399b8d742c91e30faec5d4a9",
+      "installMode": "copy",
+      "skillPath": "skills/mobile-design-review/SKILL.md",
+      "source": "draftbit/mobile-taste-skill",
+      "sourceType": "github"
+    },
+    "mobile-design-system": {
+      "commit": "eb58d9896d446b574ba4b0fb83e3587e8708a9e1",
+      "computedHash": "64c2bb42482353b842bdb0682f40ab874f569a233bf239fd0061cb6d690dfe9c",
+      "installMode": "copy",
+      "skillPath": "skills/mobile-design-system/SKILL.md",
+      "source": "draftbit/mobile-taste-skill",
+      "sourceType": "github"
+    },
+    "mobile-nav-plan": {
+      "commit": "eb58d9896d446b574ba4b0fb83e3587e8708a9e1",
+      "computedHash": "7e585cdca6c4deebd071d71ef60754dafa4a8259dbdc5356c67a41ded348dc74",
+      "installMode": "copy",
+      "skillPath": "skills/mobile-nav-plan/SKILL.md",
+      "source": "draftbit/mobile-taste-skill",
+      "sourceType": "github"
+    },
+    "mobile-redesign-app": {
+      "commit": "eb58d9896d446b574ba4b0fb83e3587e8708a9e1",
+      "computedHash": "ba26403259d7837c2e836819e712b556360881bfd406d73018a72d562c431e89",
+      "installMode": "copy",
+      "skillPath": "skills/mobile-redesign-app/SKILL.md",
+      "source": "draftbit/mobile-taste-skill",
+      "sourceType": "github"
+    },
+    "mobile-redesign-screen": {
+      "commit": "eb58d9896d446b574ba4b0fb83e3587e8708a9e1",
+      "computedHash": "d00bfbc4054a89d1f397f9cf35804083c20cfb715cae11fd8f0e13ded209e2a8",
+      "installMode": "copy",
+      "skillPath": "skills/mobile-redesign-screen/SKILL.md",
+      "source": "draftbit/mobile-taste-skill",
+      "sourceType": "github"
+    },
+    "mobile-taste": {
+      "commit": "eb58d9896d446b574ba4b0fb83e3587e8708a9e1",
+      "computedHash": "28e1e5daea628469d87df8f90587b0b2a8f3378c18502151a043b4f85b49fa4a",
+      "installMode": "copy",
+      "skillPath": "skills/mobile-taste/SKILL.md",
+      "source": "draftbit/mobile-taste-skill",
+      "sourceType": "github"
+    },
+    "mobile-ui-audit": {
+      "commit": "0ae1e3763d6dc7e25f8db4e17d6ec17d36dad6c2",
+      "computedHash": "3f6cb5dddf82332a1fe2dd46fc9a8b699babc30c0d65e4836c402a2843da1774",
+      "installMode": "copy",
+      "skillPath": "skills/mobile-ui-audit/SKILL.md",
+      "source": "obatried/mobile-taste",
+      "sourceType": "github"
+    },
+    "mobile-ui-elevate": {
+      "commit": "0ae1e3763d6dc7e25f8db4e17d6ec17d36dad6c2",
+      "computedHash": "2cc491ed6ce01e9c93b30e428ca87399b0a8f49d8327a962c97aef35661839ee",
+      "installMode": "copy",
+      "skillPath": "skills/mobile-ui-elevate/SKILL.md",
+      "source": "obatried/mobile-taste",
+      "sourceType": "github"
+    },
+    "react-native-animation-vocabulary": {
+      "commit": "58ee722ca9c09d384b8d72cc52bc4736f2ead0ea",
+      "computedHash": "b4cf8e820ff265607942e4077da4806fba2df8b63661e69852a2123a85841ece",
+      "skillPath": "skills/react-native-animation-vocabulary/SKILL.md",
+      "source": "zhanziyang/react-native-design-engineering-skill",
+      "sourceType": "github"
+    },
+    "react-native-audit": {
+      "commit": "aef4d3b068ac77cf396aa8a8a917eb91036a5708",
+      "computedHash": "f26729cfd9138dfabc4814d7a3989db3570e08a2d9d476b918553c6ad2407c75",
+      "installMode": "copy",
+      "skillPath": "SKILL.md",
+      "source": "tannermares/react-native-audit-claude-skill",
+      "sourceType": "github"
+    },
+    "react-native-design-engineering": {
+      "commit": "58ee722ca9c09d384b8d72cc52bc4736f2ead0ea",
+      "computedHash": "515fd813cb5588042d42f018cea8cb98f108b43462729bbd9dca3a62e4bb09d6",
+      "skillPath": "skills/react-native-design-engineering/SKILL.md",
+      "source": "zhanziyang/react-native-design-engineering-skill",
+      "sourceType": "github"
+    },
+    "review-react-native-animations": {
+      "commit": "58ee722ca9c09d384b8d72cc52bc4736f2ead0ea",
+      "computedHash": "bd106088c32d581577b22b81da04c6312b54f391068ddaf9c99d5bfa628fb57b",
+      "skillPath": "skills/review-react-native-animations/SKILL.md",
+      "source": "zhanziyang/react-native-design-engineering-skill",
+      "sourceType": "github"
+    },
+    "ui-ux-pro-max": {
+      "commit": "9e49c6c9fe950f558a5f0806ad02ff81a6f61227",
+      "computedHash": "4e96bfa8a5bf13cc1899ac9b9bbfb949d0144cec1ff7ab466b8b90f31587ad41",
+      "installMode": "copy",
+      "skillPath": ".claude/skills/ui-ux-pro-max/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

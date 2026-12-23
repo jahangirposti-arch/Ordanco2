@@ -1,0 +1,180 @@
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { test } from 'node:test';
+
+const hooks = registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier === '../../package.json') return { url: 'data:text/javascript,export const version = "1.0.0";', shortCircuit: true };
+    return next(specifier, context);
+  },
+});
+const service = await import('../src/services/musicBrainzService.js');
+hooks.deregister();
+const { isSameRecording } = await import('../src/services/recordingMatch.js');
+
+const recordingId = '0dc5cad9-1640-477b-88f2-fc536ddc379e';
+const artistId = '8292bf44-2dd1-4bad-8019-276ec38f28e7';
+const groupId = 'f16b696b-157d-4a4e-84db-09e1b1878c16';
+const rawRecording = {
+  id: recordingId, title: 'Dream Culture', length: 214000, 'first-release-date': '2014-12-24', score: 100,
+  'artist-credit': [{ name: 'Kevin MacLeod', joinphrase: '', artist: { id: artistId, name: 'Kevin MacLeod' } }],
+  isrcs: ['USUAN1300046'],
+  releases: [{ id: 'b35219b6-563d-452f-8ca6-ee2978e7b0a8', title: 'Calming', status: 'Official', 'release-group': { id: groupId, 'primary-type': 'Album' } }],
+};
+
+function json(data, status = 200) {
+  return Promise.resolve({ ok: status >= 200 && status < 300, status, json: async () => data });
+}
+
+test('the contact is optional and must be a public e-mail or HTTPS address', () => {
+  assert.equal(service.contactAddress('maintainer@example.test'), 'maintainer@example.test');
+  assert.equal(service.contactAddress('https://example.test/contact'), 'https://example.test/contact');
+  assert.equal(service.contactAddress('http://example.test'), null);
+  assert.equal(service.contactAddress('a (b)'), null);
+  assert.equal(service.contactAddress(''), null);
+  assert.equal(service.isMusicBrainzConfigured(), true);
+});
+
+test('results keep their MBIDs, credits, durations, release data and Cover Art Archive images', () => {
+  const recording = service.normalizeRecording(rawRecording);
+  assert.equal(recording.id, `musicbrainz:recording:${recordingId}`);
+  assert.equal(recording.mbid, recordingId);
+  assert.equal(recording.artist, 'Kevin MacLeod');
+  assert.equal(recording.artistId, artistId);
+  assert.equal(recording.duration, 214);
+  assert.equal(recording.releaseYear, 2014);
+  assert.equal(recording.album, 'Calming');
+  assert.equal(recording.isrc, 'USUAN1300046');
+  assert.equal(recording.thumbnailUrl, `https://coverartarchive.org/release-group/${groupId}/front-250`);
+  assert.deepEqual(recording.artworkLargeUrls.slice(0, 2), [
+    `https://coverartarchive.org/release-group/${groupId}/front-1200`,
+    `https://coverartarchive.org/release/${rawRecording.releases[0].id}/front-1200`,
+  ]);
+  assert.equal(service.normalizeRecording({ ...rawRecording, id: 'not-an-mbid' }), null);
+
+  const album = service.normalizeReleaseGroup({ id: groupId, title: 'Calming', 'primary-type': 'Album', 'first-release-date': '2014-12-24',
+    'artist-credit': rawRecording['artist-credit'] });
+  assert.equal(album.typeLabel, 'Álbum');
+  assert.equal(album.releaseDate, '2014-12-24');
+  assert.equal(album.artworkUrl, `https://coverartarchive.org/release-group/${groupId}/front-500`);
+
+  const artist = service.normalizeArtist({ id: artistId, name: 'Kevin MacLeod', type: 'Person', country: 'US', disambiguation: 'composer',
+    'life-span': { begin: '1972' }, genres: [{ name: 'ambient', count: 1 }, { name: 'jazz', count: 3 }] });
+  assert.deepEqual([artist.type, artist.country, artist.disambiguation, artist.begin], ['Person', 'US', 'composer', '1972']);
+  assert.deepEqual(artist.genres, ['jazz', 'ambient']);
+  assert.equal(service.creditName([{ name: 'A', joinphrase: ' feat. ' }, { name: 'B' }]), 'A feat. B');
+});
+
+test('requests share one queue: one per second, identical ones once, cached afterwards', async () => {
+  service.resetMusicBrainzForTests();
+  const calls = [];
+  const fetchImpl = url => { calls.push({ url, at: Date.now() }); return json({ artists: [] }); };
+  const [first, again] = await Promise.all([
+    service.musicBrainzRequest('artist', { query: 'kevin' }, { fetchImpl }),
+    service.musicBrainzRequest('artist', { query: 'kevin' }, { fetchImpl }),
+  ]);
+  assert.equal(first, again);
+  assert.equal(calls.length, 1);
+  const url = new URL(calls[0].url);
+  assert.equal(url.origin + url.pathname, 'https://musicbrainz.org/ws/2/artist');
+  assert.equal(url.searchParams.get('fmt'), 'json');
+
+  await service.musicBrainzRequest('artist', { query: 'kevin' }, { fetchImpl });
+  assert.equal(calls.length, 1);
+  await service.musicBrainzRequest('artist', { query: 'macleod' }, { fetchImpl });
+  assert.equal(calls.length, 2);
+  assert.ok(calls[1].at - calls[0].at >= 1050, 'the second request waits for its one-second slot');
+});
+
+test('an overloaded service pauses the queue and reports a clear error', async () => {
+  service.resetMusicBrainzForTests();
+  let calls = 0;
+  const busy = () => { calls++; return json({}, 503); };
+  await assert.rejects(service.musicBrainzRequest('recording', { query: 'x' }, { fetchImpl: busy }), error => error.status === 503);
+  await assert.rejects(service.musicBrainzRequest('recording', { query: 'y' }, { fetchImpl: busy }), /muchas consultas|limitando/);
+  assert.equal(calls, 1, 'no request is sent while MusicBrainz asks clients to slow down');
+  service.resetMusicBrainzForTests();
+});
+
+test('an album lists the tracks of its earliest official release', async () => {
+  service.resetMusicBrainzForTests();
+  const releaseId = '11111111-2222-4333-8444-555555555555';
+  const fetchImpl = url => url.includes('/release-group/')
+    ? json({ id: groupId, title: 'Calming', 'primary-type': 'Album', 'artist-credit': rawRecording['artist-credit'],
+      releases: [{ id: '99999999-2222-4333-8444-555555555555', status: 'Bootleg', date: '2010' }, { id: releaseId, status: 'Official', date: '2014-12-24' }] })
+    : json({ media: [{ tracks: [{ title: 'Dream Culture', length: 214000, recording: { id: recordingId, title: 'Dream Culture', isrcs: ['USUAN1300046'] },
+      'artist-credit': rawRecording['artist-credit'] }] }] });
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = fetchImpl;
+  try {
+    const album = await service.getReleaseGroup(groupId);
+    assert.equal(album.releaseId, releaseId);
+    assert.equal(album.tracks.length, 1);
+    assert.equal(album.tracks[0].artworkLargeUrls[1], `https://coverartarchive.org/release/${releaseId}/front-1200`);
+    assert.deepEqual([album.tracks[0].title, album.tracks[0].duration, album.tracks[0].position], ['Dream Culture', 214, 1]);
+    // The track carries its ISRC, so it matches the bundled recording exactly.
+    assert.equal(isSameRecording(album.tracks[0], { id: 'cc-dream-culture', title: 'Dream Culture', artist: 'Kevin MacLeod', isrc: 'USUAN1300046' }), true);
+  } finally {
+    globalThis.fetch = originalFetch;
+    service.resetMusicBrainzForTests();
+  }
+});
+
+test('a MusicBrainz recording only plays from a source that is the same recording', () => {
+  const recording = service.normalizeRecording(rawRecording);
+  const bundled = { id: 'cc-dream-culture', title: 'Dream Culture', artist: 'Kevin MacLeod', isrc: 'USUAN1300046' };
+  assert.equal(isSameRecording(recording, bundled), true, 'matching ISRCs identify the recording');
+  assert.equal(isSameRecording(recording, { ...bundled, isrc: 'USUAN9999999' }), false, 'a different ISRC is a different recording');
+  const catalog = { id: 'audius:x', title: 'Dream Culture', artist: 'Kevin MacLeod', duration: 213 };
+  assert.equal(isSameRecording(recording, catalog), true);
+  assert.equal(isSameRecording(recording, { ...catalog, artist: 'KYY' }), false, 'a re-upload by someone else is rejected');
+  assert.equal(isSameRecording(recording, { ...catalog, title: 'Dream Culture (Remix)' }), false);
+  assert.equal(isSameRecording(recording, { ...catalog, duration: 240 }), false);
+  assert.equal(isSameRecording(recording, { ...catalog, duration: undefined }), false, 'an unknown length is not enough');
+  assert.equal(isSameRecording(recording, { ...catalog, live: true }), false);
+});
+
+test('a request that never answers times out and the queue keeps moving', async () => {
+  service.resetMusicBrainzForTests();
+  const stalled = () => new Promise(() => {});
+  await assert.rejects(service.musicBrainzRequest('artist', { query: 'stalled' }, { fetchImpl: stalled, timeoutMs: 50 }), error => error.name === 'AbortError');
+  const next = await service.musicBrainzRequest('artist', { query: 'next' }, { fetchImpl: () => json({ artists: [] }), timeoutMs: 50 });
+  assert.deepEqual(next, { artists: [] });
+  service.resetMusicBrainzForTests();
+});
+
+test('each new user search bypasses cached responses and can return an empty result', async ({ mock }) => {
+  service.resetMusicBrainzForTests();
+  const replies = [[rawRecording], [rawRecording], []];
+  const fetch = mock.method(globalThis, 'fetch', () => json({ recordings: replies.shift() }));
+  await service.searchRecordings('Dream Culture');
+  assert.equal((await service.searchRecordings('Dream Culture', undefined, 0, { fresh: true })).tracks.length, 1);
+  assert.deepEqual((await service.searchRecordings('Dream Culture', undefined, 0, { fresh: true })).tracks, []);
+  assert.equal(fetch.mock.callCount(), 3);
+  assert.equal(fetch.mock.calls[2].arguments[1].cache, 'no-store');
+  service.resetMusicBrainzForTests();
+});
+
+test('the releases of a prolific artist are read page after page, without bootlegs', async () => {
+  service.resetMusicBrainzForTests();
+  const artist = '0383dadf-2a4e-4d10-a46a-e9e041da8eb3';
+  const asked = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async url => {
+    const { searchParams } = new URL(url);
+    asked.push(searchParams.get('offset'));
+    assert.equal(searchParams.get('release-group-status'), 'website-default');
+    const page = Number(searchParams.get('offset') ?? 0) / 100;
+    return Response.json({ 'release-group-count': 130, 'release-groups': Array.from({ length: page ? 30 : 100 }, (_, n) => ({
+      id: `${String(page)}${String(n).padStart(7, '0')}-2222-4333-8444-555555555555`, title: 'Disco ' + n, 'primary-type': 'Album', 'secondary-types': ['Live'] })) });
+  };
+  try {
+    const groups = await service.getArtistReleaseGroups(artist);
+    assert.equal(groups.length, 130);
+    assert.deepEqual(asked, [null, '100']);
+    assert.equal(groups[0].typeLabel, 'Álbum · En directo');
+  } finally {
+    globalThis.fetch = original;
+    service.resetMusicBrainzForTests();
+  }
+});

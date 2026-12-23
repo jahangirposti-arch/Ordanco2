@@ -1,0 +1,83 @@
+diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlayer.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlayer.kt
+index fb2d0b5..13eefd0 100644
+--- a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlayer.kt
++++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlayer.kt
+@@ -66,6 +66,20 @@ class AudioPlayer(
+   override var isActiveForLockScreen = false
+   override var metadata: Metadata? = null
+   override var lockScreenOptions: AudioLockScreenOptions? = null
++
++  // Velason patch: the app owns its queue, so the remote next and previous buttons are forwarded to it as an event.
++  override val supportsNextTrack: Boolean
++    get() = lockScreenOptions?.showNextTrack == true
++  override val supportsPreviousTrack: Boolean
++    get() = lockScreenOptions?.showPreviousTrack == true
++
++  override fun nextTrack() {
++    emit("remoteCommand", mapOf("command" to "next"))
++  }
++
++  override fun previousTrack() {
++    emit("remoteCommand", mapOf("command" to "previous"))
++  }
+   override var mediaSession: MediaSession = buildBasicMediaSession(context, ref) { requestPlay() }
+   override val serviceConnection = AudioPlaybackServiceConnection(WeakReference(this), appContext)
+ 
+diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/AudioControlsService.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/AudioControlsService.kt
+index 53c36f7..ca96b5e 100644
+--- a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/AudioControlsService.kt
++++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/AudioControlsService.kt
+@@ -424,8 +424,37 @@ class AudioControlsService : MediaSessionService() {
+         if (isLive) {
+           commands.remove(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+         }
++        // Velason patch: a single player whose app owns the queue still offers next and previous.
++        if (playable.supportsNextTrack) {
++          commands.add(Player.COMMAND_SEEK_TO_NEXT)
++          commands.add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
++        }
++        if (playable.supportsPreviousTrack) {
++          commands.add(Player.COMMAND_SEEK_TO_PREVIOUS)
++          commands.add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
++        }
+         return commands.build()
+       }
++
++      override fun isCommandAvailable(command: Int): Boolean {
++        return getAvailableCommands().contains(command)
++      }
++
++      override fun seekToNext() {
++        if (playable.supportsNextTrack) playable.nextTrack() else super.seekToNext()
++      }
++
++      override fun seekToNextMediaItem() {
++        if (playable.supportsNextTrack) playable.nextTrack() else super.seekToNextMediaItem()
++      }
++
++      override fun seekToPrevious() {
++        if (playable.supportsPreviousTrack) playable.previousTrack() else super.seekToPrevious()
++      }
++
++      override fun seekToPreviousMediaItem() {
++        if (playable.supportsPreviousTrack) playable.previousTrack() else super.seekToPreviousMediaItem()
++      }
+     }
+   }
+ 
+diff --git a/node_modules/expo-audio/ios/AudioPlayer.swift b/node_modules/expo-audio/ios/AudioPlayer.swift
+index 0f68a52..b86a888 100644
+--- a/node_modules/expo-audio/ios/AudioPlayer.swift
++++ b/node_modules/expo-audio/ios/AudioPlayer.swift
+@@ -13,6 +13,11 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable, LockScreenPlayable {
+   var isActiveForLockScreen = false
+   var metadata: Metadata?
+   var lockScreenOptions: LockScreenOptions?
++  // Velason patch: the app owns its queue, so the remote next and previous buttons are forwarded to it as an event.
++  var supportsNextTrack: Bool { lockScreenOptions?.showNextTrack ?? false }
++  var supportsPreviousTrack: Bool { lockScreenOptions?.showPreviousTrack ?? false }
++  func nextTrack() { self.emit(event: "remoteCommand", payload: ["command": "next"]) }
++  func previousTrack() { self.emit(event: "remoteCommand", payload: ["command": "previous"]) }
+   var currentRate: Float = 1.0 {
+     didSet {
+       currentRate = max(0, currentRate)

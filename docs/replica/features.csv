@@ -1,0 +1,22 @@
+flow,status
+Browse bundled tracks,implemented
+Search local catalog,implemented
+Play and pause bundled audio,implemented
+Queue and seek controls,implemented
+Edit the play queue with play next and reorder actions,implemented
+Shuffle and continue without repeating recordings in a queue,implemented
+Save tracks and manage local playlists,implemented
+Play full Creative Commons recordings offline,implemented
+Browse and search public Audius music,implemented
+Browse and stream licensed Netlabels releases from Internet Archive,implemented
+Search by composer or performer and stream the selected Wikimedia Commons recordings,implemented
+Restore mixed-provider playlists and listening queues,implemented
+Use native Liquid Glass controls on supported iOS devices,implemented
+Browse public tracks from artist and group profiles,implemented
+Browse public albums and playlists and play their tracks in order,implemented
+Add catalog references directly to personal playlists,implemented
+Browse new Audius releases and load more results,implemented
+Display original provider artwork,implemented
+Stream free Audius tracks at the maximum public quality,implemented
+Adapt navigation and playback layout to window size,implemented
+Account sync,out of scope

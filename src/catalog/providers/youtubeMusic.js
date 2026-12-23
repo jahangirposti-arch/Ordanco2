@@ -1,0 +1,200 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
+import { getYouTubeAudio } from '../../services/youtubeAudio.js';
+import { youtubeVideoId } from '../../services/youtubeData.js';
+import { cleanYouTubeCredit } from '../../services/youtubeCredit.js';
+import { findSameSong, getArtistPage, getArtistRadio, getCollectionPage, getRadio, getSong, searchMusic } from '../../services/youtubeMusic.js';
+
+/**
+ * YouTube Music as a catalog: search songs, albums, artists and playlists, open albums and artists, and play
+ * the audio of each song directly by its video, in the background and on the lock screen.
+ * Personal use only: YouTube's terms do not allow third-party audio playback.
+ */
+const storageKey = 'folio.youtube.tracks.v1';
+const rememberedLimit = 800;
+const pageLifetime = 10 * 60_000;
+const preparedLifetime = 10 * 60_000;
+
+// Songs the app has shown, so a restored queue, history or favourite has its details without asking YouTube.
+const known = new Map();
+let loading = null;
+let saveTimer = null;
+
+// The map keeps insertion order: the oldest song comes first and is the first forgotten.
+function forgetOldest() {
+  while (known.size > rememberedLimit) known.delete(known.keys().next().value);
+}
+
+function loadKnown() {
+  loading ??= AsyncStorage.getItem(storageKey).then(raw => {
+    const stored = JSON.parse(raw ?? '[]');
+    // Songs remembered before the stored ones arrived are newer, so they stay at the recent end.
+    const recent = [...known.values()];
+    known.clear();
+    for (const track of Array.isArray(stored) ? stored : []) {
+      if (youtubeVideoId(track)) known.set(track.id, { ...track, artist: cleanYouTubeCredit(track.artist) });
+    }
+    for (const track of recent) {
+      known.delete(track.id);
+      known.set(track.id, track);
+    }
+    forgetOldest();
+  }).catch(() => {});
+  return loading;
+}
+
+export function rememberYouTubeTracks(tracks) {
+  for (const track of tracks) {
+    if (!youtubeVideoId(track) || !track.title) continue;
+    known.delete(track.id);
+    known.set(track.id, track);
+  }
+  forgetOldest();
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    loadKnown().then(() => AsyncStorage.setItem(storageKey, JSON.stringify([...known.values()]))).catch(() => {});
+  }, 2000);
+  return tracks;
+}
+
+// One artist page answers three tabs: popular songs, discography and similar artists.
+const artistPages = new Map();
+
+function artistPage(id, signal) {
+  const cached = artistPages.get(id);
+  if (cached && cached.at > Date.now() - pageLifetime) return cached.page;
+  const page = getArtistPage(id, { signal });
+  artistPages.set(id, { at: Date.now(), page });
+  page.catch(() => { if (artistPages.get(id)?.page === page) artistPages.delete(id); });
+  return page;
+}
+
+const prepared = new Map();
+
+function audioFor(videoId, signal) {
+  return getYouTubeAudio(videoId, { platform: Platform.OS, signal }).then(source => ({
+    ...source,
+    // The catalog name already says YouTube Music.
+    format: source.format?.replace(/^YouTube · /, ''),
+    fallbackFormat: source.fallbackFormat?.replace(/^YouTube · /, ''),
+  }));
+}
+
+const firstPage = offset => !offset;
+
+async function searchPage(query, mode, signal, offset) {
+  const term = typeof query === 'string' ? query.trim() : '';
+  if (!term) return { entries: [], continuation: null };
+  return searchMusic(term, mode, { signal, continuation: firstPage(offset) ? undefined : offset });
+}
+
+export const youtubeMusicProvider = Object.freeze({
+  id: 'youtube',
+  name: 'Catálogo',
+  searchTimeout: 15_000,
+  capabilities: Object.freeze({
+    playback: true,
+    backgroundPlayback: true,
+    downloads: false,
+    streaming: true,
+    search: true,
+    artists: true,
+    albums: true,
+    playlists: true,
+    artistRecommendations: true,
+  }),
+  async searchTracks(query, signal, offset = 0) {
+    const page = await searchPage(query, 'songs', signal, offset);
+    return { tracks: rememberYouTubeTracks(page.entries), nextOffset: page.continuation };
+  },
+  async searchArtists(query, signal, offset = 0) {
+    const page = await searchPage(query, 'artists', signal, offset);
+    return { creators: page.entries, nextOffset: page.continuation };
+  },
+  async searchCollections(query, mode, signal, offset = 0) {
+    const page = await searchPage(query, mode === 'playlists' ? 'playlists' : 'albums', signal, offset);
+    return { collections: page.entries, nextOffset: page.continuation };
+  },
+  async collectionTracks(id, signal, offset = 0) {
+    const page = await getCollectionPage(id, { signal, continuation: firstPage(offset) ? undefined : offset });
+    return { tracks: rememberYouTubeTracks(page.tracks), nextOffset: page.continuation };
+  },
+  async getCollection(id, signal) {
+    return (await getCollectionPage(id, { signal })).collection;
+  },
+  async getArtist(id, signal) {
+    return (await artistPage(id, signal)).creator;
+  },
+  // The first page is the artist page's top songs; the next ones come from the playlist with all of them.
+  async artistTopTracks(id, signal, offset = 0) {
+    if (firstPage(offset)) {
+      const page = await artistPage(id, signal);
+      return { tracks: rememberYouTubeTracks(page.tracks), nextOffset: page.songsBrowseId ? 'songs:' + page.songsBrowseId : null };
+    }
+    const [kind, value] = [String(offset).slice(0, String(offset).indexOf(':')), String(offset).slice(String(offset).indexOf(':') + 1)];
+    const page = kind === 'songs' ? await getCollectionPage(value, { signal }) : await getCollectionPage(null, { signal, continuation: value });
+    return { tracks: rememberYouTubeTracks(page.tracks), nextOffset: page.continuation ? 'more:' + page.continuation : null };
+  },
+  async artistAlbums(id, signal) {
+    return { collections: (await artistPage(id, signal)).albums, nextOffset: null };
+  },
+  async relatedArtists(id, signal) {
+    return { creators: (await artistPage(id, signal)).related, nextOffset: null };
+  },
+  /**
+   * An artist's radio, as YouTube Music's "Radio" button plays it: the artist's songs mixed with artists like
+   * them. Without that radio, the radio of the artist's most popular song.
+   */
+  async artistRadio(id, { signal } = {}) {
+    const page = await artistPage(id, signal);
+    const songs = page.radio ? await getArtistRadio(page.radio, { signal }) : [];
+    if (songs.length) return rememberYouTubeTracks(songs);
+    const lead = page.tracks.find(track => track.externalId);
+    return lead ? rememberYouTubeTracks([lead, ...(await youtubeMusicProvider.radio(lead.externalId, { signal }))]) : [];
+  },
+  /** Songs that follow `videoId` on YouTube Music's radio, without the song itself. */
+  async radio(videoId, { signal } = {}) {
+    const songs = await getRadio(videoId, { signal });
+    return rememberYouTubeTracks(songs).filter(song => song.externalId !== videoId);
+  },
+  /** The YouTube Music song for a track from another catalog, to start its radio. */
+  async findSong(track, { signal } = {}) {
+    const song = await findSameSong(track, { signal });
+    if (song) rememberYouTubeTracks([song]);
+    return song;
+  },
+  async getTracks(ids, signal) {
+    await loadKnown();
+    const found = ids.map(id => known.get(id)).filter(Boolean);
+    const missing = ids.filter(id => !known.has(id) && youtubeVideoId({ id })).slice(0, 12);
+    const fetched = [];
+    for (let index = 0; index < missing.length; index += 4) {
+      const batch = await Promise.allSettled(missing.slice(index, index + 4).map(id => getSong(youtubeVideoId({ id }), { signal })));
+      for (const result of batch) if (result.status === 'fulfilled' && result.value) fetched.push(result.value);
+      if (signal?.aborted) break;
+    }
+    return [...found, ...rememberYouTubeTracks(fetched)];
+  },
+  async getTrack(id, signal) {
+    return (await youtubeMusicProvider.getTracks([id], signal))[0] ?? null;
+  },
+  preparePlayback(track) {
+    const videoId = youtubeVideoId(track);
+    if (!videoId || prepared.get(videoId)?.at > Date.now() - preparedLifetime) return prepared.get(videoId)?.source ?? Promise.resolve(null);
+    const source = audioFor(videoId);
+    prepared.set(videoId, { at: Date.now(), source });
+    source.catch(() => { if (prepared.get(videoId)?.source === source) prepared.delete(videoId); });
+    return source;
+  },
+  async resolvePlayback(track, signal) {
+    const videoId = youtubeVideoId(track);
+    if (!videoId) throw Object.assign(new Error('Esta canción no tiene un identificador válido.'), { name: 'PlaybackUnavailableError' });
+    const ready = prepared.get(videoId);
+    prepared.delete(videoId);
+    if (ready && ready.at > Date.now() - preparedLifetime) {
+      const source = await ready.source.catch(() => null);
+      if (source) return source;
+    }
+    return audioFor(videoId, signal);
+  },
+});

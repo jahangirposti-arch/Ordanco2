@@ -1,0 +1,36 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "strict": true,
+    "noEmit": true,
+    "target": "ES2022",
+    "lib": [
+      "ES2022"
+    ],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "types": []
+  },
+  "include": [
+    "src/globals.d.ts",
+    "src/catalog/localSearch.js",
+    "src/catalog/remoteCatalog.js",
+    "src/catalog/requestTimeout.js",
+    "src/theme/layout.js",
+    "src/library/listeningBuffer.js",
+    "src/library/videoThumbnails.js",
+    "src/library/listeningLibrary.js",
+    "src/library/listeningStats.js",
+    "src/library/recommendations.js",
+    "src/playback/audioFormat.js",
+    "src/playback/playbackQueue.js",
+    "src/playback/recordingIdentity.js",
+    "src/playback/videoListening.js",
+    "src/services/recordingMatch.js",
+    "src/services/youtubeCredit.js",
+    "src/services/youtubeGate.js",
+    "src/services/syncedLyrics.js",
+    "src/library/genreChips.js"
+  ]
+}
