@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { unlinkSync } from 'node:fs';
+import { readFileSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { createLibraryRepository } from '../src/library/sqliteLibrary.js';
-import { recordListening, recordSearch } from '../src/library/listeningLibrary.js';
+import { initialLibrary, recordListening, recordSearch } from '../src/library/listeningLibrary.js';
 
 const mbid = '0dc5cad9-1640-477b-88f2-fc536ddc379e';
 const artistId = '00da1476-0d3c-4d85-9133-af8ddfc84843';
@@ -51,7 +51,7 @@ function fixture(t, legacyValue) {
       };
     }, legacy);
   }
-  return { open, legacyValue: () => raw, fail: pattern => { nextFailure = pattern; } };
+  return { open, filename, close, legacyValue: () => raw, fail: pattern => { nextFailure = pattern; } };
 }
 
 test('SQLite migrates once, keeps the old copy on failure and reopens offline with ordered playlists and metadata', async t => {
@@ -81,6 +81,26 @@ test('SQLite migrates once, keeps the old copy on failure and reopens offline wi
   assert.deepEqual(again.listeningDays, listened.listeningDays);
   assert.deepEqual(again.imports, old.imports);
   assert.equal(again.totals.plays, 7);
+});
+
+test('erasing everything empties the database, and the file itself no longer says what was in it', async t => {
+  const files = fixture(t, null);
+  const repo = files.open();
+  const before = await repo.load();
+  const lived = recordListening(recordSearch({ ...before, saved: [song.id], onlineTracks: [song], savedAlbums: [album], profile: { name: 'Nombre propio' },
+    lists: [{ id: 'mix', title: 'Lista muy mía', ids: [song.id] }] }, 'Búsqueda secreta'), { type: 'start', track: song, at: Date.now() });
+  await repo.save(lived);
+  await repo.rememberMusicEntities([album]);
+  await repo.saveVideoMatch(mbid, 'abcdef01234');
+  await repo.save(initialLibrary);
+  await repo.clearDeviceCatalogCache();
+  assert.equal(await repo.getMusicEntity(album.id), null);
+  assert.equal(await repo.getVideoMatch(mbid), null);
+  const after = await files.open().load();
+  assert.deepEqual([after.saved, after.lists, after.history, after.searchHistory, after.listeningDays, after.profile.name], [[], [], [], [], {}, '']);
+  files.close();
+  const text = readFileSync(files.filename).toString('utf8');
+  for (const word of ['Nombre propio', 'Lista muy mía', 'Búsqueda secreta', song.title, album.title]) assert.ok(!text.includes(word), word);
 });
 
 test('entity cache merges partial responses, indexes artist relations, and expires YouTube IDs', async t => {

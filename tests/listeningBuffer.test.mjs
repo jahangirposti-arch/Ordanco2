@@ -31,6 +31,18 @@ test('listening progress reaches the library together, once per interval', () =>
   assert.equal(commits.length, 1, 'nothing is committed twice');
 });
 
+test('once the history is erased, the progress that was waiting does not come back', () => {
+  const { buffer, commits, timers, fire } = setup();
+  buffer.add({ type: 'progress', seconds: 8 });
+  buffer.forget();
+  assert.equal(timers[0].cancelled, true);
+  fire();
+  buffer.flush();
+  assert.deepEqual(commits, []);
+  buffer.add({ type: 'start' });
+  assert.deepEqual(commits, [['start']], 'what is heard afterwards does count');
+});
+
 test('a start, skip or ending carries the waiting progress with it, in order', () => {
   const { buffer, commits, timers } = setup();
   buffer.add({ type: 'progress', seconds: 8 });

@@ -376,8 +376,10 @@ function LibraryPage({ library, setPreference }) {
   );
 }
 
-function PrivacyPage({ library, setLibrary, setPreference, trackFor, onClearSession }) {
+function PrivacyPage({ library, setLibrary, setPreference, trackFor, onClearSession, onEraseAll, nav }) {
   const { styles } = useFolioTheme();
+  const [erasing, setErasing] = useState(false);
+  const [message, setMessage] = useState('');
   const now = useClock(true, 30_000);
   const active = isPrivateSession(library, now);
   const hidden = library.hidden.map(id => trackFor(id));
@@ -387,6 +389,34 @@ function PrivacyPage({ library, setLibrary, setPreference, trackFor, onClearSess
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Borrar', style: 'destructive', onPress: () => { setLibrary(clearListeningData); onClearSession?.(); success(); } },
     ]);
+  }
+
+  async function eraseAll() {
+    setMessage('');
+    setErasing(true);
+    // When it goes well the welcome takes the place of this page.
+    if (await onEraseAll()) {
+      success();
+      return;
+    }
+    setErasing(false);
+    setMessage('No se pudo borrar todo. Vuelve a intentarlo.');
+  }
+
+  // Twice, because nothing brings it back.
+  function confirmEraseAll() {
+    const { saved, lists, imports } = library;
+    const gone = [[saved, 'favorito', 'favoritos'], [lists, 'playlist', 'playlists'], [imports, 'archivo importado', 'archivos importados']]
+      .filter(([kept]) => kept.length).map(([kept, one, many]) => `${kept.length} ${kept.length === 1 ? one : many}, `).join('');
+    showAlert('¿Borrar todos tus datos?',
+      `Se borrarán ${gone}tu historial, tu perfil y tus ajustes. No se puede deshacer.`, [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Guardar antes una copia', onPress: () => nav.openSettings('account') },
+        { text: 'Continuar', style: 'destructive', onPress: () => showAlert('¿Seguro que quieres borrarlo todo?', 'La app se quedará como recién instalada.', [
+          { text: 'Cancelar', style: 'cancel' },
+          { text: 'Borrar todo', style: 'destructive', onPress: () => { eraseAll(); } },
+        ]) },
+      ]);
   }
 
   return (
@@ -416,6 +446,11 @@ function PrivacyPage({ library, setLibrary, setPreference, trackFor, onClearSess
           onPress={() => { setLibrary(clearSearchHistory); success(); }} />
         <SettingRow key="clear" icon="trash-2" label="Borrar historial y estadísticas" destructive onPress={confirmClear} />
       </ListGroup>
+      <View style={ui.gap} />
+      <ListGroup footer="Deja la app como recién instalada: sin favoritos, playlists, archivos importados, historial, perfil ni ajustes. Las copias que guardaste fuera de la app se quedan donde están.">
+        <SettingRow key="everything" icon="alert-triangle" label={erasing ? 'Borrando…' : 'Borrar todos mis datos'} destructive disabled={erasing} onPress={confirmEraseAll} />
+      </ListGroup>
+      {message ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{message}</Text> : null}
     </>
   );
 }
@@ -567,10 +602,10 @@ function AboutPage() {
   );
 }
 
-export function SettingsScreen({ section, library, setLibrary, nav, imports, playbackSession, onClearSession, trackFor, themeEnabled, cellular }) {
+export function SettingsScreen({ section, library, setLibrary, nav, imports, playbackSession, onClearSession, onEraseAll, trackFor, themeEnabled, cellular }) {
   const { styles } = useFolioTheme();
   const setPreference = patch => setLibrary(current => updatePreferences(current, patch));
-  const props = { library, setLibrary, setPreference, nav, imports, playbackSession, onClearSession, trackFor, themeEnabled, cellular };
+  const props = { library, setLibrary, setPreference, nav, imports, playbackSession, onClearSession, onEraseAll, trackFor, themeEnabled, cellular };
   const Page = { account: AccountPage, appearance: AppearancePage, playback: PlaybackPage, gestures: GesturesPage, quality: QualityPage, library: LibraryPage,
     privacy: PrivacyPage, accessibility: AccessibilityPage, storage: StoragePage, sources: SourcesPage, about: AboutPage }[section];
   return (

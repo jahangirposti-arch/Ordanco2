@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getIpAddressAsync, getNetworkStateAsync } from 'expo-network';
-import { attachAudioSession, learnVisitorIdentity, onVisitorIdentity, warmYouTube } from './youtubeAudio.js';
+import { attachAudioSession, learnVisitorIdentity, onVisitorIdentity, resetAudioState, warmYouTube } from './youtubeAudio.js';
 
 /**
  * What the YouTube services need from the device, plugged in once when the app opens: the visitor identity kept
@@ -31,4 +31,10 @@ export function startYouTubeSession() {
     warmYouTube().catch(() => {});
   })().catch(() => {});
   return started;
+}
+
+/** Forget the links and who the app was for YouTube. What is stored is erased apart; then, `startYouTubeSession` begins again. */
+export function forgetYouTubeSession() {
+  resetAudioState();
+  started = null;
 }

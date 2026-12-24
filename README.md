@@ -84,7 +84,7 @@ Antes de compilar, `npm run lint`, `npm run typecheck` y `npm test` comprueban e
   - **Reproducción**: reproducción automática, reanudar la cola al abrir la app y mostrar u ocultar canciones no disponibles.
   - **Calidad de audio y datos**: calidad para Wi‑Fi y para datos móviles por separado, y **Ahorro de datos** (calidad estándar, portadas pequeñas y sin precarga con datos móviles).
   - **Biblioteca**: secciones visibles, vista en cuadrícula o lista y orden.
-  - **Privacidad**: **Sesión privada** durante seis horas, guardar historial, canciones ocultas de las recomendaciones y borrado del historial de búsqueda y de escucha.
+  - **Privacidad**: **Sesión privada** durante seis horas, guardar historial, canciones ocultas de las recomendaciones, borrado del historial de búsqueda y de escucha, y **Borrar todos mis datos**, que deja la app como recién instalada.
   - **Accesibilidad**: reducir movimiento y vibración.
   - **Almacenamiento**: espacio usado, eliminar archivos importados y vaciar las cachés.
   - **Fuentes de música** y **Acerca de**: estado de cada catálogo, versión, créditos y enlaces legales.

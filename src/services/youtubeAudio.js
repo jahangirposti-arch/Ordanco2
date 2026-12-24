@@ -326,7 +326,7 @@ let pause = { until: 0, strikes: 0 };
 const checkingFor = 10 * 60_000;
 let checkUntil = 0;
 
-/** Forget cached links, the pause and the visitor identity, as a fresh install. */
+/** Forget cached links, the pause and the visitor identity, as a fresh install. The connection and the storage have to be plugged in again. */
 export function resetAudioState() {
   links.clear();
   pause = { until: 0, strikes: 0 };

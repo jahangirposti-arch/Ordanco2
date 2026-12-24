@@ -34,6 +34,12 @@ export function createListeningBuffer({ commit = null, interval = 30_000, isActi
       else timer ??= schedule(flush, interval);
     },
     flush,
+    /** Let go of what is waiting, when the history it was for has been erased. */
+    forget() {
+      cancel(timer);
+      timer = null;
+      pending = [];
+    },
     /** @param {(events: ListeningEvent[]) => void} next */
     setCommit(next) {
       save = next;

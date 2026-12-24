@@ -23,10 +23,11 @@ import { notePress } from '../components/menuPlace.js';
 import { takeLift } from '../components/coverLift.js';
 import { isEdgeToEdge } from '../components/ImmersivePage.js';
 import { EnterScreen, ThemeBackdrop } from '../components/motion.js';
-import { isNewLibrary, listeningSummary, recordListening, recordSearch, removeHistoryEntry, toggleHiddenTrack, updatePreferences, updateProfile } from '../library/listeningLibrary.js';
+import { initialLibrary, isNewLibrary, listeningSummary, recordListening, recordSearch, removeHistoryEntry, toggleHiddenTrack, updatePreferences, updateProfile } from '../library/listeningLibrary.js';
 import { playsOffline } from '../library/offline.js';
 import { WelcomeScreen } from '../screens/WelcomeScreen.js';
 import { ErrorBoundary } from './ErrorBoundary.js';
+import { eraseDeviceData } from './eraseData.js';
 import { createListeningBuffer } from '../library/listeningBuffer.js';
 import { useImportedTracks } from '../library/musicFiles.js';
 import { PlaylistCover } from '../library/PlaylistCover.js';
@@ -233,7 +234,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   const [collection, setCollection] = useState('Playlists');
   const [dialog, setDialog] = useState(null);
   const [feedback, setFeedback] = useState('');
-  // Decided once, when the library is read: emptying it later does not bring the welcome back.
+  // Decided once, when the library is read: emptying it later does not bring the welcome back. Erasing everything does.
   const [welcome, setWelcome] = useState(null);
   if (ready && welcome === null) setWelcome(isNewLibrary(library));
   // The themes of the open pages that have one of their own, by page: the dock wears the one of the page on screen.
@@ -628,7 +629,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
       setFeedback(!job.update ? `«${job.title}» ya está completa: ${count}.` : job.found ? `«${job.title}» está al día: ${count} más.` : `«${job.title}» ya estaba al día.`);
     },
   });
-  const { busy: importing, start: startImport } = importer;
+  const { busy: importing, start: startImport, dismiss: dismissImport } = importer;
   const { lists } = library;
 
   /**
@@ -791,6 +792,28 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   const openGenre = useCallback(name => pushRoute({ type: 'genre', genre: name, entry: { id: 'genre:' + name } }), [pushRoute]);
   const openPlaylist = useCallback(id => pushRoute({ type: 'playlist', id }), [pushRoute]);
   const queryClient = useQueryClient();
+  /** The history has just been erased: what is playing stops, and what it had not written down yet is let go. */
+  const forgetListening = useCallback(() => {
+    clearSession();
+    listening.forget();
+  }, [clearSession, listening]);
+  /** "Borrar todos mis datos". The app is then as new, and introduces itself again. Says whether it could erase everything. */
+  const eraseAll = useCallback(async () => {
+    forgetListening();
+    dismissImport();
+    setLibrary(() => initialLibrary);
+    // An "undo" would bring part of it back.
+    setFeedback('');
+    if (!await eraseDeviceData(queryClient)) return false;
+    setStacks(emptyStacks);
+    setVisited(['discover']);
+    setTab('discover');
+    setCollection('Playlists');
+    setKind('songs');
+    setQuery('');
+    setWelcome(true);
+    return true;
+  }, [dismissImport, forgetListening, queryClient, setLibrary]);
   const refreshHome = useCallback(() => queryClient.refetchQueries({ type: 'active', predicate: query => homeQueries.has(query.queryKey[0]) }), [queryClient]);
   const openFolder = useCallback(id => pushRoute({ type: 'folder', id }), [pushRoute]);
   const openHistory = useCallback(() => pushRoute({ type: 'history', entry: { id: 'history' } }), [pushRoute]);
@@ -1037,7 +1060,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
     </ScreenScroll>;
     if (current.type === 'settings') return <ScreenScroll frame={frame} bottomInset={inset}>
       <SettingsScreen section={current.section} library={library} setLibrary={setLibrary} nav={nav} imports={imports}
-        playbackSession={session} onClearSession={clearSession} trackFor={trackFor} themeEnabled={editable} cellular={cellular} />
+        playbackSession={session} onClearSession={forgetListening} onEraseAll={eraseAll} trackFor={trackFor} themeEnabled={editable} cellular={cellular} />
     </ScreenScroll>;
     if (current.type === 'creator') return <ArtistScreen entry={current.entry} section={current.section ?? 'creator'} onSection={changeArtistSection}
       library={library} summary={summary} layout={layout} nav={nav} actions={actions} frame={frame} bottomInset={inset} />;

@@ -88,6 +88,15 @@ async function searchPage(query, mode, signal, offset) {
   return searchMusic(term, mode, { signal, continuation: firstPage(offset) ? undefined : offset });
 }
 
+/** Forget the songs and pages the app has shown. It is only the memory: what is stored is erased apart (eraseData.js). */
+export function forgetYouTubeTracks() {
+  clearTimeout(saveTimer);
+  known.clear();
+  artistPages.clear();
+  prepared.clear();
+  loading = Promise.resolve();
+}
+
 export const youtubeMusicProvider = Object.freeze({
   id: 'youtube',
   name: 'Catálogo',

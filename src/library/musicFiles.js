@@ -12,6 +12,8 @@ const imageExtensions = new Set(['jpg', 'jpeg', 'png', 'webp', 'heic']);
 const artworkDirectory = musicDirectory + 'artwork/';
 const extensions = new Set(['mp3', 'm4a', 'aac', 'wav', 'flac']);
 const id3Filename = /^[a-z0-9_-]+\.(?:mp3|aac)$/i;
+// What choosing files, sharing and the moving covers of the lock screen leave in the cache.
+const leftovers = /^(?:DocumentPicker|VelasonAnimatedArtwork|song-list|Ondarco-biblioteca-.*\.json|ReactNative-snapshot-image.*)$/;
 
 function importedTrack(entry) {
   return {
@@ -188,6 +190,14 @@ export async function localStorageUsage() {
     }
   }
   return bytes;
+}
+
+/** Delete every file of the listener: the imported music, the covers, the photo, and the copies of them in the cache. */
+export async function deleteOwnFiles() {
+  const cache = FileSystem.cacheDirectory;
+  const names = cache ? await FileSystem.readDirectoryAsync(cache).catch(() => []) : [];
+  const gone = [musicDirectory, coverDirectory, ...names.filter(name => leftovers.test(name)).map(name => cache + name)];
+  await Promise.all(gone.map(uri => FileSystem.deleteAsync(uri, { idempotent: true })));
 }
 
 /** Delete an imported recording and the artwork extracted from it. Missing files are ignored. */

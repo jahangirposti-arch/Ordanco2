@@ -69,6 +69,6 @@ const ui = StyleSheet.create({
   title: { textAlign: 'left' },
   message: { marginTop: spacing.sm },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: spacing.xl, marginTop: spacing.md },
-  stacked: { flexDirection: 'column-reverse', alignItems: 'flex-end', gap: 0 },
+  stacked: { flexDirection: 'column-reverse', flexWrap: 'nowrap', alignItems: 'flex-end', gap: 0 },
   button: { minHeight: touch.min, justifyContent: 'center' },
 });
