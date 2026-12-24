@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaFrame } from 'react-native-safe-area-context';
@@ -11,7 +11,7 @@ import { Artwork } from '../components/Artwork.js';
 import { impact } from '../components/haptics.js';
 import { useFolioTheme } from '../theme/appearance.js';
 import { durations, springs, touch, type } from '../theme/tokens.js';
-import { cardFrame, coverFrame, dismisses, thrownVelocity } from './playerCard.js';
+import { cardFrame, coverFrame, dismisses, thrownVelocity, underCover } from './playerCard.js';
 
 // Neither overshoots: past the screen the page would uncover its own edges, and past the mini player it would shake it.
 const opening = { duration: 440, dampingRatio: 1 };
@@ -20,6 +20,21 @@ const leavingSpring = { duration: 420, dampingRatio: 1, overshootClamping: true 
 const gone = .03;
 // If the movement were ever cut short, the player still closes.
 const deadline = 1000;
+// Where the cover in the page has to be for the one that flies to cover it: a shared value, null when none flies.
+const Landing = createContext(/** @type {{ get: () => { x: number, y: number, scale: number } | null } | null} */ (null));
+
+/**
+ * Holds the cover at rest in a page of the player, centred on the frame `flight` gives. It travels with the one that flies to
+ * the mini player, right under it, so that one becomes the other without two of them being seen.
+ */
+export function LandingCover({ style, children }) {
+  const landing = useContext(Landing);
+  const travelling = useAnimatedStyle(() => {
+    const at = landing?.get();
+    return { transform: [{ translateX: at?.x ?? 0 }, { translateY: at?.y ?? 0 }, { scale: at?.scale ?? 1 }] };
+  });
+  return <Animated.View pointerEvents="box-none" style={[style, travelling]}>{children}</Animated.View>;
+}
 
 /**
  * "En reproducción" as a card that comes out of the mini player and goes back into it. Dragged down from anywhere on the
@@ -138,6 +153,11 @@ export function PlayerSheet({ origin, locate, closing, onLeaving, onClosed, pull
   const shade = useAnimatedStyle(() => ({ opacity: .5 * open.get() * (1 - Math.min(1, Math.max(0, pull.get()) / height)) }));
   // Near the mini player the page is only its colour, with the cover over it.
   const tone = useAnimatedStyle(() => ({ opacity: still || !dock.get() ? 0 : interpolate(open.get(), [.55, .93], [1, 0], 'clamp') }));
+  const landing = useDerivedValue(() => {
+    const place = from.get();
+    const end = dock.get();
+    return still || !place || !end ? null : underCover(coverFrame(open.get(), place, screen, end), place);
+  });
   const flying = useAnimatedStyle(() => {
     const place = from.get();
     const end = dock.get();
@@ -156,7 +176,7 @@ export function PlayerSheet({ origin, locate, closing, onLeaving, onClosed, pull
       <GestureDetector gesture={gesture}>
         <Animated.View collapsable={false} pointerEvents={closing ? 'none' : 'auto'} style={[StyleSheet.absoluteFill, ui.clip, foot]}>
           <Animated.View collapsable={false} style={[StyleSheet.absoluteFill, ui.clip, head]}>
-            <View ref={setPage} collapsable={false} style={ui.fill}>{children}</View>
+            <View ref={setPage} collapsable={false} style={ui.fill}><Landing.Provider value={landing}>{children}</Landing.Provider></View>
             <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: color.paper }, tone]} />
             {track ? <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
               style={[ui.cover, { width: coverSize, height: coverSize }, flying]}>

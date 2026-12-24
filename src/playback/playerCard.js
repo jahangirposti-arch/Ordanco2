@@ -73,6 +73,16 @@ export function coverFrame(open, from, screen, dock) {
   };
 }
 
+/**
+ * How the cover of the page is moved, about its own centre, to lie exactly under the one that flies (`at`, see coverFrame).
+ * One dissolves into the other on the way, and only a single cover is ever seen.
+ */
+export function underCover(at, from) {
+  'worklet';
+  const grown = from.size * (at.scale - 1) / 2;
+  return { x: at.x - from.x + grown, y: at.y - from.y + grown, scale: at.scale };
+}
+
 /** Whether letting go here closes the player: by where the drag would come to rest, unless it is thrown back up. */
 export function dismisses(distance, velocity, height) {
   'worklet';

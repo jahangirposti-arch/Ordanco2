@@ -66,7 +66,8 @@ export function useYouTubeHome({ summary, recentTracks, enabled }) {
     queryFn: async ({ signal }) => {
       const imported = await Promise.all(seeds.map(seed => importArtist(seed, signal).catch(() => null)));
       if (signal.aborted) throw Object.assign(new Error('Consulta cancelada'), { name: 'AbortError' });
-      return imported.filter(Boolean);
+      // The same artist played from two catalogues is one here.
+      return imported.filter(Boolean).filter((entry, at, list) => list.findIndex(other => other.creator.id === entry.creator.id) === at);
     },
   });
 

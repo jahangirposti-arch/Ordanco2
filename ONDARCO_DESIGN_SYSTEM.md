@@ -66,7 +66,19 @@ El reproductor y las páginas de artista, álbum y playlist calculan su propia p
 
 Entre una página y otra, los colores pasan de unos a otros en 420 ms, sin saltos: el fondo, los degradados, la barra y el minirreproductor cambian a la vez que la página entra o sale ([glide.js](src/components/glide.js)). Mientras no se sabe el color de una portada, la página es oscura y neutra. La portada lo pide al bajar el dedo, así que casi siempre llega a tiempo.
 
-Una canción sin imagen recibe una de ocho portadas de reserva. Se elige por su identificador, así que siempre es la misma.
+Una canción sin imagen recibe una de ocho portadas de reserva. Se elige por su identificador, así que siempre es la misma. La página, el reproductor y la luz de fondo toman entonces el color de esa portada.
+
+### Los arcos del logo
+
+Los dos arcos del logo son la firma de la app y aparecen en tres sitios, siempre con los colores de lo que tienen al lado:
+
+| Dónde | Qué hacen |
+| --- | --- |
+| «Tu onda», en Inicio ([WaveHero.js](src/components/WaveHero.js)) | Rodean la portada, que ocupa el lugar del punto. Giran mientras suena la onda, cada uno a su ritmo y en sentido contrario, y se frenan poco a poco al pausar |
+| Géneros y ánimos ([GenreTiles.js](src/components/GenreTiles.js)) | Asoman por la esquina de cada ficha, un poco más girados en cada una |
+| Secciones vacías (`EmptyState`) | Llegan girando una vez y se quedan quietos alrededor del icono |
+
+No se usan como adorno en ningún otro sitio. Con «Reducir movimiento» están siempre quietos. Para dibujarlos, usa `BrandArcs`.
 
 ### Letra
 
@@ -160,7 +172,7 @@ Donde no hay desenfoque, el material flotante sube al 98,5 % y el de diálogo es
 
 Algunos movimientos duran más a propósito:
 
-- **El reproductor** tarda 440 ms en abrirse y 420 en cerrarse, porque recorre toda la pantalla y la portada viaja desde el minirreproductor. Se puede agarrar a mitad de camino.
+- **El reproductor** tarda 440 ms en abrirse y 420 en cerrarse, porque recorre toda la pantalla y la portada viaja desde el minirreproductor. Se puede agarrar a mitad de camino. La portada de la página viaja justo debajo de la que vuela (`LandingCover`), así que una se funde en la otra y nunca se ven dos.
 - **La barra de Android** tarda 380 ms en plegarse, porque sus piezas cambian de forma y de sitio a la vez.
 - **La luz de fondo** cambia de color en 500–600 ms, y la portada del reproductor se mueve muy despacio, en vueltas de 26 segundos. Son ambiente: nadie espera a que terminen.
 
@@ -208,6 +220,8 @@ Antes de dibujar algo nuevo, mira si ya existe.
 | Una lista larga a la que se añade y se quita | `SlidingList`, que admite lo mismo que `FlashList` |
 | Una lista que se ordena arrastrando | `DraggableList` |
 | Decir que no hay nada, con su salida | `EmptyState` |
+| Elegir un género o un ánimo | `GenreTiles`, y `GenreTilesSkeleton` mientras llegan |
+| Los arcos del logo alrededor de algo | `BrandArcs` |
 | Esperar | `RowSkeleton`, `ShelfSkeleton` o `TextSkeleton` |
 | Preguntar o avisar | `showAlert`: el aviso del sistema en iPhone y uno propio en Android |
 | Un aviso pasajero, con «Deshacer» si hace falta | `DockNotice` |
@@ -219,8 +233,8 @@ Están en [src/components](src/components). `PlaylistCover` está en [src/librar
 
 | Pantalla | Cómo se compone |
 | --- | --- |
-| Inicio | Fecha en mono y saludo en serif. Primero, lo que suena: la portada a un lado y el título en serif al otro. Después, accesos directos, la tarjeta de tu radio, tus playlists, lo último que añadiste y el catálogo |
-| Buscar | El campo manda. Sin texto, muestra tus búsquedas recientes y los géneros en sus colores. Con el teclado abierto, el título se retira |
+| Inicio | Fecha en mono y saludo en serif. Primero, «Tu onda»: música con un toque, sin tener que elegirla. Después lo tuyo, que está al momento y sin conexión: la canción que dejaste a medias, accesos directos y tus playlists. Las sugerencias van debajo, para que lo que llega tarde no mueva lo que ya estaba |
+| Buscar | El campo manda. Sin texto, muestra tus búsquedas recientes y los géneros en fichas con los colores de la identidad. Su sitio está reservado mientras llegan. Con el teclado abierto, el título se retira |
 | Biblioteca | Secciones arriba y una lista larga debajo, en cuadrícula o en filas. Cada sección vacía dice cómo llenarla |
 | Perfil | Tu foto, tu nombre y tres cifras en serif. Después, artistas con su puesto, canciones, un gráfico por día, semana o mes, álbumes y géneros |
 | Tu resumen | Un dato por página, en serif muy grande, sobre la imagen desenfocada de lo que más escuchaste. Siempre oscuro. En horizontal, la imagen va junto al texto y los cinco primeros se reparten en dos columnas |
@@ -238,6 +252,20 @@ Dos reglas para lo que se abre encima de la app:
 
 - Toda ventana (`Modal`) lleva `supportedOrientations={modalOrientations}`. Sin eso, no gira en el iPhone.
 - Lo que se dibuja sobre un fondo siempre oscuro va dentro de `OnDark`. Así sus botones se ven también con el tema claro.
+
+### «Tu onda»
+
+Música con un solo toque, sin tener que elegirla. La app hace la mezcla en el momento con lo que escuchas y guardas ([wave.js](src/library/wave.js)). Tiene tres modos, y el último elegido se recuerda:
+
+| Modo | Qué suena |
+| --- | --- |
+| Equilibrada | Dos canciones tuyas y una nueva |
+| Lo mío | Solo canciones tuyas |
+| Por descubrir | Tres nuevas y una tuya |
+
+- Lo que acabas de oír espera, lo que saltaste descansa una semana y lo que guardaste y no oyes desde hace un mes vuelve antes. Nunca suenan seguidas dos canciones del mismo artista si hay otra opción.
+- Sin conexión, solo entran las canciones que están en el dispositivo.
+- Cambiar de modo mientras suena cambia también la música.
 
 ### El minirreproductor
 
@@ -263,7 +291,8 @@ Los controles miden siempre lo mismo, y la portada ocupa lo que queda ([layout.j
 
 - **De arriba abajo.** Portada, dos cápsulas (Sonido y Estribillo), título con sus tres botones redondos, barra gruesa con los tiempos y el formato, tres controles y las herramientas: la cola a la izquierda, la salida y el temporizador en el centro y la letra a la derecha. Los botones son planos y translúcidos, sin cristal, porque el fondo ya lleva los colores de la portada.
 - **Volumen.** Una barra bajo los controles, que se quita en Ajustes. En la app compilada es el volumen del teléfono ([systemVolume.js](src/playback/systemVolume.js)): mientras está a la vista, sigue a los botones físicos y el aviso del sistema no aparece. En Expo Go regula un volumen propio de la app, que se suma al del teléfono. Un toque sube o baja un paso; para más, se arrastra.
-- **Aleatorio y repetir** están arriba en la cola, que es lo que ordenan.
+- **Aleatorio y repetir** están arriba en la cola, que es lo que ordenan. La última fila que asoma se ve a medias, para que se note que hay más.
+- **Los avisos** ocupan el sitio de las cápsulas mientras se leen, y nunca muestran un error técnico. Si suena el vídeo porque no llega el audio, tocar el aviso explica por qué.
 - **Estribillo** solo aparece si la letra sincronizada tiene al menos dos versos seguidos que se repiten (`chorusTimes`).
 - **Portada hasta los bordes.** Mide como mucho 1,42 veces el ancho y el 66 % del alto, y llega por detrás del título, ya fundida. En un teléfono bajo sube con los controles, así que el título nunca cae sobre la parte clara.
 - **Portada enmarcada.** Se usa en la radio, con «Reducir transparencia» y sin «Fondo según la portada». Es tan ancha como los controles.

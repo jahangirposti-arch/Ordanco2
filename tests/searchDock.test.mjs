@@ -56,6 +56,7 @@ test('the Search landing page and its results, of every catalog, share one list'
       if (enabled) asked.push(providerId);
       return { entries: [], request: { isLoading: waiting && providerId === 'youtube', data: enabled ? { pages: [{ tracks: [found[providerId]] }] } : undefined } };
     } },
+    '../catalog/providers/audius.js': { audiusGenres: ['Electronic'] },
     '../catalog/localSearch.js': { matchLocalTracks: () => [] },
     '../catalog/searchEntries.js': { mergeSearchSources },
   });

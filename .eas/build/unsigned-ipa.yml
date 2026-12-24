@@ -1,0 +1,25 @@
+# Builds the same unsigned arm64 IPA as .github/workflows/build-ios.yml, on Expo's Macs: they take the project straight
+# from this computer (`npm run ios:ipa:eas`), so GitHub has no part in it. Sign and install it as in IOS_BUILD.md.
+build:
+  name: Unsigned IPA
+  steps:
+    - eas/checkout
+    - run:
+        name: Install dependencies
+        command: npm ci
+    - run:
+        name: Build unsigned IPA
+        env:
+          BUILD_NUMBER: ${ eas.job.version.buildNumber }
+        command: bash scripts/build-unsigned-ipa.sh
+    - eas/upload_artifact:
+        name: Upload IPA
+        inputs:
+          type: application-archive
+          path: build/ios/*.ipa
+    - eas/upload_artifact:
+        name: Upload build log
+        if: ${ always() }
+        inputs:
+          type: build-artifact
+          path: build/ios/xcodebuild.log

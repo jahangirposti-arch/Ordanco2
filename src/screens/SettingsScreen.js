@@ -376,11 +376,11 @@ function LibraryPage({ library, setPreference }) {
   );
 }
 
-function PrivacyPage({ library, setLibrary, setPreference, nav, onClearSession }) {
+function PrivacyPage({ library, setLibrary, setPreference, trackFor, onClearSession }) {
   const { styles } = useFolioTheme();
   const now = useClock(true, 30_000);
   const active = isPrivateSession(library, now);
-  const hidden = library.hidden.map(id => nav.trackFor(id));
+  const hidden = library.hidden.map(id => trackFor(id));
 
   function confirmClear() {
     showAlert('¿Borrar historial y estadísticas?', 'Se borrarán las reproducciones y búsquedas guardadas en este dispositivo. Tus favoritos y playlists se conservan.', [
@@ -567,10 +567,10 @@ function AboutPage() {
   );
 }
 
-export function SettingsScreen({ section, library, setLibrary, nav, imports, playbackSession, onClearSession, themeEnabled, cellular }) {
+export function SettingsScreen({ section, library, setLibrary, nav, imports, playbackSession, onClearSession, trackFor, themeEnabled, cellular }) {
   const { styles } = useFolioTheme();
   const setPreference = patch => setLibrary(current => updatePreferences(current, patch));
-  const props = { library, setLibrary, setPreference, nav, imports, playbackSession, onClearSession, themeEnabled, cellular };
+  const props = { library, setLibrary, setPreference, nav, imports, playbackSession, onClearSession, trackFor, themeEnabled, cellular };
   const Page = { account: AccountPage, appearance: AppearancePage, playback: PlaybackPage, gestures: GesturesPage, quality: QualityPage, library: LibraryPage,
     privacy: PrivacyPage, accessibility: AccessibilityPage, storage: StoragePage, sources: SourcesPage, about: AboutPage }[section];
   return (

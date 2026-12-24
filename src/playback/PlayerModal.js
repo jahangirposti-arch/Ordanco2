@@ -28,7 +28,7 @@ import { CoverVeil, ImmersiveCover, coverRadius } from './PlayerArtwork.js';
 import { isImmersive } from './immersive.js';
 import { PlayerScreen } from './PlayerScreen.js';
 import { pausedCover } from './PlayerStage.js';
-import { Grabber, PlayerSheet } from './PlayerSheet.js';
+import { Grabber, LandingCover, PlayerSheet } from './PlayerSheet.js';
 import { QueueEditor } from './QueueEditor.js';
 import { SoundPage } from './SoundPage.js';
 import { bigTransport } from './Transport.js';
@@ -89,7 +89,9 @@ function AmbientBackground({ track, source, large, edgeToEdge = false, immersive
           transition={reduceMotion ? 0 : { duration: 500, effect: 'cross-dissolve' }} style={[StyleSheet.absoluteFill, ui.oversize]} />
       </Animated.View> : null}
       {edgeToEdge && seen ? <Animated.View style={[StyleSheet.absoluteFill, { opacity: immersive ? 1 : 0 }, immersive && !reduceMotion ? dissolveBack : dissolve]}>
-        <ImmersiveCover track={track} playing={playing && immersive} swipe={swipe} />
+        <LandingCover style={[ui.veil, { top: 0, height: coverHeight }]}>
+          <ImmersiveCover track={track} playing={playing && immersive} swipe={swipe} />
+        </LandingCover>
         <CoverVeil tone={tone} style={[ui.veil, { top: 0, height: coverHeight }]} />
         {/* The page under it is as solid where they meet, and starts a point higher so that no seam shows. It then lightens for the blurred cover to tint it. */}
         <LinearGradient colors={[1, .74, .84].map(value => alpha(tone, value))} locations={[0, .4, 1]}

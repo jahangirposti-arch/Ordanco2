@@ -15,7 +15,8 @@
     "android:apk": "node scripts/build-apk.mjs",
     "ios:prebuild": "expo prebuild --platform ios --clean",
     "ios:ipa": "bash scripts/build-unsigned-ipa.sh",
-    "ios:ipa:remote": "gh workflow run build-ios.yml --ref main"
+    "ios:ipa:remote": "gh workflow run build-ios.yml --ref main",
+    "ios:ipa:eas": "npx --yes eas-cli@latest build --platform ios --profile unsigned-ipa"
   },
   "dependencies": {
     "@expo-google-fonts/bricolage-grotesque": "^0.4.1",

@@ -259,19 +259,14 @@ function CreatePlaylist({ dialog, pools, designing, onDesigning, onCreate, onImp
     setVisited(true);
     onDesigning(true);
   };
-  const chooseImage = async () => {
+  const chooseImage = () => {
     if (choosing.current) return;
     choosing.current = true;
     Keyboard.dismiss();
     setCoverError('');
-    try {
-      const image = await pickCoverImage();
-      if (image) setCover(image);
-    } catch {
-      setCoverError('No se pudo usar esa imagen. Prueba con una JPG, PNG, WebP o HEIC.');
-    } finally {
-      choosing.current = false;
-    }
+    pickCoverImage().then(image => { if (image) setCover(image); })
+      .catch(() => setCoverError('No se pudo usar esa imagen. Prueba con una JPG, PNG, WebP o HEIC.'))
+      .finally(() => { choosing.current = false; });
   };
 
   if (designing) return (
@@ -369,7 +364,7 @@ function PeekArtwork({ track }) {
   );
 }
 
-function DialogBody({ dialog, lists, folders = [], tracks, legacyIds, seeds, actions, nav, savedIndex, onClose, onShow, onCreate, onSchedule, onAdded,
+function DialogBody({ dialog, lists, folders = [], tracks, legacyIds, seeds, actions, nav, about, savedIndex, onClose, onShow, onCreate, onSchedule, onAdded,
   designing, onDesigning, native = false }) {
   const { styles, color } = useFolioTheme();
   const layout = useLayout();
@@ -403,6 +398,10 @@ function DialogBody({ dialog, lists, folders = [], tracks, legacyIds, seeds, act
     else onShow(kind === 'create' ? 'add' : 'actions', menu);
   };
   const saved = track && savedIndex ? !!savedIndex.find(track) : false;
+  const imported = about.isImported(track);
+  const heard = about.inHistory(track);
+  const hidden = about.isHidden(track);
+  const canHide = about.canHide(track);
   const link = track?.audiusUrl ?? track?.creditUrl ?? track?.youtubeUrl;
   const run = action => () => { onClose(); action?.(); };
 
@@ -455,7 +454,7 @@ function DialogBody({ dialog, lists, folders = [], tracks, legacyIds, seeds, act
             <ListGroup>
               <OptionRow key="save" icon="heart" title={saved ? 'Quitar de favoritos' : 'Añadir a favoritos'} active={saved} disabled={!actions.editable}
                 onPress={run(() => actions.toggleSaved(track))} />
-              {track.kind !== 'station' && !nav.isImported(track) ? <OptionRow key="radio" icon="radio" title="Ir a la radio de la canción"
+              {track.kind !== 'station' && !imported ? <OptionRow key="radio" icon="radio" title="Ir a la radio de la canción"
                 onPress={run(() => nav.playRadio(track))} /> : null}
               {track.providerId === 'youtube' && track.albumId ? <OptionRow key="album" icon="disc" title="Ir al álbum" chevron onPress={run(() => nav.openCollection(albumOf(track)))} /> : null}
               {track.creatorId ? <OptionRow key="artist" icon="user" title="Ir al artista" chevron onPress={run(() => nav.openCreator({
@@ -472,12 +471,12 @@ function DialogBody({ dialog, lists, folders = [], tracks, legacyIds, seeds, act
               {dialog.onDrive ? <OptionRow key="drive" icon="navigation" title="Modo coche" chevron onPress={run(dialog.onDrive)} /> : null}
               {dialog.canPick ? <OptionRow key="pick" icon="check-square" title="Seleccionar varias" onPress={run(() => nav.startPicking(track))} /> : null}
             </ListGroup>
-            {nav.inHistory(track) || nav.canHide(track) || nav.isImported(track) ? <ListGroup>
-              {nav.inHistory(track) ? <OptionRow key="history" icon="clock" title="Quitar del historial" onPress={run(() => nav.removeFromHistory(track))} /> : null}
-              {nav.canHide(track) ? <OptionRow key="hide" icon={nav.isHidden(track) ? 'eye' : 'eye-off'}
-                title={nav.isHidden(track) ? 'Volver a recomendar' : 'No recomendar esta canción'}
-                detail={nav.isHidden(track) ? undefined : 'No aparecerá en tus mezclas ni en Para ti'} onPress={run(() => nav.toggleHidden(track))} /> : null}
-              {nav.isImported(track) ? <OptionRow key="delete" icon="trash-2" title="Eliminar del dispositivo" detail="Borra el archivo importado"
+            {heard || canHide || imported ? <ListGroup>
+              {heard ? <OptionRow key="history" icon="clock" title="Quitar del historial" onPress={run(() => nav.removeFromHistory(track))} /> : null}
+              {canHide ? <OptionRow key="hide" icon={hidden ? 'eye' : 'eye-off'}
+                title={hidden ? 'Volver a recomendar' : 'No recomendar esta canción'}
+                detail={hidden ? undefined : 'No aparecerá en tus mezclas ni en Para ti'} onPress={run(() => nav.toggleHidden(track))} /> : null}
+              {imported ? <OptionRow key="delete" icon="trash-2" title="Eliminar del dispositivo" detail="Borra el archivo importado"
                 destructive disabled={!actions.editable} onPress={run(() => nav.deleteImported(track))} /> : null}
             </ListGroup> : null}
           </View> : null}

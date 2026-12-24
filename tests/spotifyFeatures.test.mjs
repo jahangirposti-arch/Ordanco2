@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parsePlaylistLink, plainSpotifyTitle, readSpotify } from '../src/services/playlistImport.js';
+import { importFailure, parsePlaylistLink, plainSpotifyTitle, readSpotify } from '../src/services/playlistImport.js';
 import { firstCredit } from '../src/services/youtubeCredit.js';
 import { getYouTubeAudio, resetVisitorData } from '../src/services/youtubeAudio.js';
 
@@ -58,4 +58,9 @@ test('the YouTube audio source carries the song loudness YouTube measured, for v
     : new Response(null, { status: 206 }));
   const source = await getYouTubeAudio('video123456', { platform: 'android', fetchImpl });
   assert.equal(source.loudnessDb, 6.03);
+});
+
+test('a playlist that does not come is explained in the words of the app', () => {
+  assert.equal(importFailure(new Error('Spotify no respondió.')), 'Spotify no respondió.');
+  for (const error of [new TypeError('Network request failed'), new SyntaxError('JSON Parse error'), undefined]) assert.match(importFailure(error), /^No se pudo importar la playlist\./);
 });

@@ -36,8 +36,10 @@ export function usePictureTheme({ enabled, urls, fallback, keep = false }) {
   const key = urls.join('|');
   const tone = useQuery({ ...toneQuery(urls), enabled: enabled && Boolean(key), placeholderData: keep ? keepPreviousData : undefined });
   const ready = !key || !tone.isPending;
-  const rgb = tone.data?.rgb ?? null;
-  const pictureLight = tone.data?.light ?? .5;
+  // Without a picture there is nothing to wait for, and what was kept belongs to the previous one.
+  const known = key ? tone.data : undefined;
+  const rgb = known?.rgb ?? null;
+  const pictureLight = known?.light ?? .5;
   const toned = useMemo(() => {
     if (!enabled) return theme;
     const color = tonedPalette(rgb ?? (fallback && ready ? rgbOf(fallback) : null));

@@ -213,8 +213,9 @@ export function QueueEditor({ audio, radio, onSave, onNotice, inside = false, pa
     </>
   );
   if (!inside) return content;
+  // It goes on under the air above the controls, where its rows finish dissolving.
   return (
-    <Animated.ScrollView style={[styles.grow, { marginBottom: covered }]} contentContainerStyle={{ paddingHorizontal: padding, paddingBottom: spacing.xxl }}
+    <Animated.ScrollView style={[styles.grow, { marginBottom: Math.max(0, covered - spacing.lg) }]} contentContainerStyle={{ paddingHorizontal: padding, paddingBottom: spacing.xxl }}
       onScroll={onScroll} scrollEventThrottle={16} onLayout={event => { bottom.set(event.nativeEvent.layout.height); }} showsVerticalScrollIndicator={false}>
       {content}
     </Animated.ScrollView>

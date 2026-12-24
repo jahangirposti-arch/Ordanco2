@@ -1,15 +1,17 @@
-import React, { useState } from 'react';
+import React, { use, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import { splitTitle } from '../catalog/cleanTitle.js';
 import { youtubeVideoId } from '../services/youtubeData.js';
+import { NowPlaying } from '../playback/nowPlaying.js';
 import { useFolioTheme } from '../theme/appearance.js';
 import { heroColor } from '../theme/styles.js';
 import { useShelfEdge } from '../theme/useLayout.js';
-import { corner, fallbackCover, spacing } from '../theme/tokens.js';
+import { corner, spacing } from '../theme/tokens.js';
 import { Artwork, ArtworkCollage, CreatorAvatar, artworkTone } from './Artwork.js';
 import { Filters, IconButton, PlayButton, SectionHeader, TextButton } from './Controls.js';
 import { CoverTile } from './CoverShelf.js';
+import { GenreTiles } from './GenreTiles.js';
 import { PlayingBars } from './PlayingBars.js';
 import { longPress } from './longPress.js';
 import { PressableScale } from './motion.js';
@@ -67,8 +69,11 @@ function SongGrid({ songs, layout, nav }) {
  * A short list of songs as rows, for the rhythm of Home between shelves of covers. The song that plays is marked
  * with the stylus icon and bold accent type, so it reads without colour too.
  */
-export function SongList({ songs, nav, currentId, playing, largeText }) {
+export function SongList({ songs, nav, largeText }) {
   const { styles, color } = useFolioTheme();
+  const now = use(NowPlaying);
+  const currentId = now?.track?.id;
+  const playing = Boolean(now?.playing);
   return songs.map(song => {
     const active = song.id === currentId;
     return (
@@ -220,32 +225,15 @@ export function ArtistRadios({ artists, layout, nav }) {
   );
 }
 
-/**
- * "Ánimos y géneros": YouTube Music's categories, each opening its playlists. Their colour stays as a spine on
- * a quiet tile, like records on a shelf, so thirty saturated blocks never fight the covers around them.
- */
+/** "Ánimos y géneros": YouTube Music's categories, each opening its playlists. The first eight, and the rest when asked for. */
 export function MoodGrid({ moods, layout, nav }) {
-  const { styles, color } = useFolioTheme();
   const [expanded, setExpanded] = useState(false);
   if (!moods.length) return null;
-  const columns = layout.largeText ? 1 : 2;
-  const width = Math.floor((layout.contentWidth - spacing.sm * (columns - 1)) / columns);
   const shown = expanded ? moods : moods.slice(0, 8);
   return (
     <>
       <SectionHeader title="Ánimos y géneros" caption="Playlists para cada momento" />
-      <View style={ui.shortcuts}>
-        {shown.map(mood => (
-          <PressableScale key={mood.browseId + mood.params} accessibilityRole="button" accessibilityLabel={'Abrir ' + mood.title}
-            style={{ width }} onPress={() => nav.openShelves(mood)}>
-            <View style={[ui.mood, { backgroundColor: color.wash }]}>
-              {/* The spine takes a hue of the identity, not the catalogue's own colour for the mood. */}
-              <View style={[ui.moodSpine, { backgroundColor: fallbackCover(mood).edge }]} />
-              <Text style={[styles.trackTitle, ui.moodTitle]} numberOfLines={2}>{mood.title}</Text>
-            </View>
-          </PressableScale>
-        ))}
-      </View>
+      <GenreTiles items={shown.map(mood => ({ id: mood.browseId + mood.params, title: mood.title }))} layout={layout} onOpen={at => nav.openShelves(shown[at])} />
       {moods.length > 8 ? <TextButton onPress={() => setExpanded(value => !value)}>{expanded ? 'Ver menos' : `Ver los ${moods.length}`}</TextButton> : null}
     </>
   );
@@ -266,8 +254,4 @@ const ui = StyleSheet.create({
     paddingHorizontal: spacing.sm, paddingVertical: 3, borderRadius: corner.round },
   wideMix: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xs },
   wideMixTitle: { fontWeight: '700', fontSize: 17, lineHeight: 22 },
-  mood: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingEnd: spacing.md, borderRadius: corner.md,
-    borderCurve: 'continuous', overflow: 'hidden' },
-  moodSpine: { alignSelf: 'stretch', width: 6 },
-  moodTitle: { flex: 1, fontWeight: '700' },
 });

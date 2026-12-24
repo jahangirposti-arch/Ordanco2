@@ -369,6 +369,8 @@ export function usePlayback({
   volume = 1,
   resumeAt,
 }) {
+  // The audio engine runs exactly as it is written: the React Compiler leaves it alone.
+  'use no memo';
   const deckA = useAudioPlayer(null, { updateInterval: 500, downloadFirst: false });
   const deckB = useAudioPlayer(null, { updateInterval: 500, downloadFirst: false });
   const [decks] = useState(() => createDecks([deckA, deckB]));

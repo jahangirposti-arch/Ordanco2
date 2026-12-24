@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cardFrame, coverFrame, dismisses, dockPlace, thrownVelocity } from '../src/playback/playerCard.js';
+import { cardFrame, coverFrame, dismisses, dockPlace, thrownVelocity, underCover } from '../src/playback/playerCard.js';
 
 const screen = { width: 402, height: 874 };
 const dock = { x: 21, y: 742, width: 360, height: 48, radius: 30, cover: { x: 29, y: 747, size: 38, radius: 7 } };
@@ -62,6 +62,19 @@ test('the cover flies between its place in the page and the cover of the mini pl
   near(card.top + end.y * card.scale, dock.cover.y, 'y');
   near(end.scale * from.size * card.scale, dock.cover.size, 'size');
   near(end.radius * end.scale * card.scale, dock.cover.radius, 'radius');
+});
+
+test('the cover of the page travels right under the one that flies', () => {
+  const from = { x: 24, y: 120, size: 354, radius: 16 };
+  for (const open of [0, .3, .9, 1]) {
+    const at = coverFrame(open, from, screen, dock);
+    const moved = underCover(at, from);
+    // It is scaled about its centre, and has to end with the same corner and the same size.
+    const centre = { x: from.x + from.size / 2 + moved.x, y: from.y + from.size / 2 + moved.y };
+    near(centre.x - from.size * moved.scale / 2, at.x, `x at ${open}`);
+    near(centre.y - from.size * moved.scale / 2, at.y, `y at ${open}`);
+  }
+  assert.deepEqual(underCover(coverFrame(1, from, screen, dock), from), { x: 0, y: 0, scale: 1 }, 'at rest it is where the page puts it');
 });
 
 test('only a mini player that is really on screen is a place to go back to', () => {

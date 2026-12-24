@@ -45,16 +45,12 @@ function useArtist(entry) {
 /** "Radio del artista": YouTube Music's radio of the artist, as on Spotify. */
 function ArtistRadio({ artist, nav }) {
   const [state, setState] = useState('idle');
-  const start = async () => {
+  const start = () => {
     setState('loading');
-    try {
-      const songs = await youtubeMusicProvider.artistRadio(artist.id);
-      if (!songs.length) throw new Error('empty');
-      nav.play(songs[0], songs);
-      setState('idle');
-    } catch {
-      setState('failed');
-    }
+    youtubeMusicProvider.artistRadio(artist.id).then(songs => {
+      if (songs.length) nav.play(songs[0], songs);
+      setState(songs.length ? 'idle' : 'failed');
+    }).catch(() => setState('failed'));
   };
   return <PageAction icon={state === 'failed' ? 'alert-circle-outline' : 'radio-outline'} disabled={state === 'loading'} onPress={start}
     label={state === 'failed' ? `No se pudo cargar la radio de ${artist.name}. Reintentar` : `Radio de ${artist.name}`} />;

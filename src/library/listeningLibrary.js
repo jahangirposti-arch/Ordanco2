@@ -57,6 +57,7 @@ import { normalizeFolders } from './playlistFolders.js';
  * @property {boolean} [queued] put in the queue by hand
  * @property {boolean} [recommended] a recommendation in the queue
  * @property {boolean} [blended] a recommendation mixed among the listener's songs (aleatorio inteligente)
+ * @property {boolean} [wave] a song of "Tu onda", in the queue
  */
 /** @typedef {{id: string, title?: string, kind?: string, artist?: string, artistId?: string, mbid?: string}} SavedAlbum */
 /** @typedef {{id: string, name?: string, handle?: string, artworkUrl?: string, mbid?: string}} ArtistProfile */
@@ -70,7 +71,7 @@ import { normalizeFolders } from './playlistFolders.js';
  *   reduceMotion: boolean, libraryView: 'grid' | 'list', librarySort: 'recent' | 'alpha' | 'plays', librarySections: string[], privateUntil: number,
  *   normalizeVolume: boolean, crossfade: number, pinned: string[], swipeRight: string, swipeLeft: string,
  *   welcomed: boolean, lastBackupAt: number, volume: number, playerVolume: boolean, highContrast: boolean, reduceTransparency: boolean,
- *   largeLyrics: boolean, bigControls: boolean, longNotices: boolean, announceSongs: boolean}} Preferences
+ *   largeLyrics: boolean, bigControls: boolean, longNotices: boolean, announceSongs: boolean, wave: import('./wave.js').WaveKind}} Preferences
  */
 /** @typedef {{name: string, photo?: string}} Profile */
 /** @typedef {{id: string, title: string, ids: string[], description?: string, cover?: string, sort?: 'recent' | 'title' | 'artist', source?: string}} Playlist */
@@ -114,7 +115,7 @@ export const initialLibrary = Object.freeze({
     reduceMotion: false, libraryView: 'grid', librarySort: 'recent', librarySections: librarySectionIds, privateUntil: 0,
     normalizeVolume: true, crossfade: 0, pinned: [], swipeRight: 'queue', swipeLeft: 'favorite',
     welcomed: false, lastBackupAt: 0, volume: 1, playerVolume: true, highContrast: false, reduceTransparency: false,
-    largeLyrics: false, bigControls: false, longNotices: false, announceSongs: false,
+    largeLyrics: false, bigControls: false, longNotices: false, announceSongs: false, wave: 'mixed',
   }),
   profile: Object.freeze({ name: '' }),
 });
@@ -277,6 +278,8 @@ export function updatePreferences(library, patch = {}) {
     bigControls: typeof patch.bigControls === 'boolean' ? patch.bigControls : preferences.bigControls,
     longNotices: typeof patch.longNotices === 'boolean' ? patch.longNotices : preferences.longNotices,
     announceSongs: typeof patch.announceSongs === 'boolean' ? patch.announceSongs : preferences.announceSongs,
+    // How much of "Tu onda" is new (wave.js).
+    wave: patch.wave === 'mixed' || patch.wave === 'known' || patch.wave === 'new' ? patch.wave : preferences.wave,
   };
   const keys = /** @type {(keyof Preferences)[]} */ (Object.keys(next));
   return keys.every(key => next[key] === library.preferences[key]) ? library : { ...library, preferences: next };

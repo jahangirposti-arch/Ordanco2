@@ -12,6 +12,7 @@ web-build/
 
 # Native build output
 **/build/
+!/.eas/build/
 .gradle/
 *.apk
 *.aab

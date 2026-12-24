@@ -73,7 +73,8 @@ function DraggableRow({ id, index, count, rowHeight, slots, activeId, start, dra
   const fading = useAnimatedStyle(() => {
     const bottom = edge?.bottom.get();
     if (!edge || !bottom || activeId.get() === id) return { opacity: 1 };
-    return { opacity: edgeFade(edge.top.get() + index * rowHeight - edge.offset.get(), rowHeight, 0, bottom, rowHeight * .75, rowHeight * .4) };
+    // What is drawn ends before the row does, so a row half in sight is still a hint that the list goes on.
+    return { opacity: edgeFade(edge.top.get() + index * rowHeight - edge.offset.get(), rowHeight, 0, bottom + rowHeight * .15, rowHeight * .6, rowHeight * .4) };
   });
 
   return (

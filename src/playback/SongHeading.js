@@ -10,6 +10,7 @@ import { alpha, durations, touch } from '../theme/tokens.js';
 import { chorusTimes, mayHaveLyrics, playFrom } from './lyricLines.js';
 import { useLyrics } from './LyricsView.js';
 import { rateText } from './rateText.js';
+import { playbackSeconds } from './usePlaybackTime.js';
 
 export const actionSize = 38;
 export const actionGap = 8;
@@ -99,7 +100,10 @@ export function SongChips({ audio, onSound }) {
   // The search tells versions of a song apart by how long they are.
   const lyrics = useLyrics(track, audio, mayHaveLyrics(track) && Boolean(track.duration || status.duration > 0));
   const chorus = useMemo(() => chorusTimes(lyrics.data?.lines ?? []), [lyrics.data]);
-  const toChorus = () => playFrom(audio, chorus.find(time => time > status.currentTime + 1) ?? chorus[0]);
+  const toChorus = () => {
+    const now = playbackSeconds(audio);
+    playFrom(audio, chorus.find(time => time > now + 1) ?? chorus[0]);
+  };
   return (
     <View style={ui.chips}>
       <SongChip label={rate === 1 ? 'Sonido' : `Sonido ${rateText(rate)}`} lit={rate !== 1} opens hint="Velocidad, fundido y volumen" onPress={onSound} />

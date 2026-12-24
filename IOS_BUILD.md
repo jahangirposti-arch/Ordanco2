@@ -50,6 +50,14 @@ When **Unsigned IPA** stays queued and after 15 minutes fails with "The job was 
 2. Codemagic reads [codemagic.yaml](codemagic.yaml): start the **iOS unsigned IPA** workflow on `main`.
 3. Download the `.ipa` from the finished build's **Artifacts** and install it as in step 4.
 
+### Without GitHub: Expo's Macs
+
+[EAS Build](https://docs.expo.dev/build/introduction/) takes the project straight from this computer, uncommitted changes included. The free plan has 15 iOS builds a month, a low-priority queue and a limit of 45 minutes per build. It needs an [Expo account](https://expo.dev/signup), but no Apple one: [eas.json](eas.json) asks for no credentials, and [.eas/build/unsigned-ipa.yml](.eas/build/unsigned-ipa.yml) runs the same script as the other two.
+
+1. Once: `npx eas-cli@latest login`, then `npx eas-cli@latest init`, which creates the project in the account and writes its id into [app.json](app.json).
+2. `npm run lint`, `npm run typecheck` and `npm test`: this route doesn't run them.
+3. `npm run ios:ipa:eas`. It prints the address of the build, where the `.ipa` can be downloaded when it finishes.
+
 ## 3. Download the IPA
 
 - **Artifact**: open the finished run → **Artifacts** → `Ondarco-<version>-<run>-unsigned`. The version goes up on its own: the one in `app.json` plus the run number. GitHub delivers it as a `.zip`; extract it to get the `.ipa`.

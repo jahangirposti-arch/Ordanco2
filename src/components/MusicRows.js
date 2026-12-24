@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { createContext, use, useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -87,10 +87,23 @@ function SwipeRow({ saved, right, left, onSwipe, children }) {
 /** What a screen reader can do with a song without opening its options: what its swipes and its buttons do. */
 const spokenActions = [{ name: 'longpress', label: 'Opciones' }, { name: 'next', label: 'Reproducir a continuación' }, { name: 'queue', label: 'Añadir a la cola' }];
 
-const TrackRow = React.memo(function TrackRow({
-  track, onPlay, onSave, onOptions, onSwipe, swipeRight, swipeLeft, onPick, picked, saved, active, playing, expandedText, editable, showSource, number, ownArtist, offline,
-}) {
+/**
+ * What the rows show of the app, from the one place that knows it (Listener): the song that sounds, the saved ones and the
+ * ones being chosen. `manner` is how every row is and what it does, and it hardly ever changes. The lists do not hear of
+ * any of it, only their rows: a new song draws two of them again, not the pages they are on.
+ * @typedef {{ expandedText: boolean, editable: boolean, hideUnplayable: boolean, swipeRight: string, swipeLeft: string, onPlay: Function, onSave: Function,
+ *   onOptions: Function, onSwipe: Function, onPick: Function | null }} RowManner
+ */
+export const SongRows = createContext(/** @type {{ currentId?: string, playing: boolean, savedIndex: { find: Function }, picked?: Map<string, any>, manner: RowManner } | null} */ (null));
+
+const TrackRow = React.memo(function TrackRow({ track, playOrder, manner, picked, saved, active, playing, showSource, number, ownArtist, offline }) {
   const { color, styles } = useFolioTheme();
+  const { expandedText, editable, swipeRight, swipeLeft } = manner;
+  const onPlay = () => manner.onPlay(track, playOrder);
+  const onSave = () => manner.onSave(track);
+  const onOptions = () => manner.onOptions(track);
+  const onSwipe = action => manner.onSwipe(action, track);
+  const onPick = manner.onPick ? () => manner.onPick(track) : undefined;
   const catalog = remoteCatalogId(track.id);
   const subtitle = showSource ? track.providerId === 'musicbrainz' ? 'Catálogo' : catalog ? remoteCatalogName(track.id) : 'En el dispositivo'
     : number ? null : track.genre;
@@ -105,12 +118,12 @@ const TrackRow = React.memo(function TrackRow({
         accessibilityState={picking ? { checked: picked } : { selected: active, disabled: unavailable }}
         accessibilityLabel={picking ? `${track.title}, ${track.artist ?? ''}` : `${playing ? 'Sonando: ' : 'Reproducir '}${track.title}, ${track.artist ?? ''}${offline ? ', necesita conexión' : ''}`}
         accessibilityHint={picking ? undefined : 'Mantén pulsado para ver más opciones'}
-        accessibilityActions={picking ? undefined : !onSwipe || !editable ? spokenActions.slice(0, 1)
+        accessibilityActions={picking ? undefined : !editable ? spokenActions.slice(0, 1)
           : [...spokenActions, { name: 'favorite', label: saved ? 'Quitar de favoritos' : 'Añadir a favoritos' }]}
         onAccessibilityAction={event => {
           const action = event.nativeEvent.actionName;
           if (action === 'longpress') onOptions();
-          else onSwipe?.(action);
+          else onSwipe(action);
         }}
         disabled={unavailable && !picking} onPress={onPick ?? onPlay} onLongPress={picking ? undefined : onOptions} delayLongPress={380}
         style={({ pressed }) => [styles.trackTap, pressed && styles.pressed]}>
@@ -150,7 +163,7 @@ const TrackRow = React.memo(function TrackRow({
   );
   const right = swipeActionFor(swipeRight);
   const left = swipeActionFor(swipeLeft);
-  if (picking || unavailable || !editable || !onSwipe || (!right && !left)) return row;
+  if (picking || unavailable || !editable || (!right && !left)) return row;
   return <SwipeRow saved={saved} right={right} left={left} onSwipe={onSwipe}>{row}</SwipeRow>;
 });
 
@@ -165,20 +178,23 @@ function albumArtist(entries) {
  * Short track lists inside a scrolling screen. Long collections use a virtualized list at screen level,
  * so this never nests a vertical list inside another one.
  */
-export const TrackRows = React.memo(function TrackRows({
-  entries, playOrder = entries, onPlay, onSave, onOptions, onSwipe, swipeRight, swipeLeft, onPick, picked, savedIndex, currentId, playing, expandedText, editable, showSource, numbered = false,
-}) {
+export const TrackRows = React.memo(function TrackRows({ entries, playOrder = entries, showSource = false, numbered = false }) {
   const online = useOnline();
-  const artist = useMemo(() => (numbered ? albumArtist(entries) : null), [entries, numbered]);
-  return entries.map((entry, index) => (
-    <TrackRow key={entry.id} offline={!online && !playsOffline(entry)} track={entry} active={entry.id === currentId} playing={playing && entry.id === currentId} number={numbered ? index + 1 : undefined} ownArtist={numbered && entry.artist === artist}
-      expandedText={expandedText} editable={editable} showSource={showSource} saved={!!savedIndex.find(entry)} onSave={() => onSave(entry)}
-      onPlay={() => onPlay(entry, playOrder)} onOptions={() => onOptions(entry)} swipeRight={swipeRight} swipeLeft={swipeLeft}
-      onSwipe={onSwipe && (id => onSwipe(id, entry))} onPick={onPick && (() => onPick(entry))} picked={picked?.has(entry.id) ?? false} />
+  const { currentId, playing, savedIndex, picked, manner } = use(SongRows);
+  const { hideUnplayable } = manner;
+  const shown = useMemo(() => (hideUnplayable ? entries.filter(entry => entry.isPlayable !== false) : entries), [entries, hideUnplayable]);
+  const artist = useMemo(() => (numbered ? albumArtist(shown) : null), [shown, numbered]);
+  return shown.map((entry, index) => (
+    <TrackRow key={entry.id} track={entry} playOrder={playOrder} manner={manner} offline={!online && !playsOffline(entry)} active={entry.id === currentId}
+      playing={playing && entry.id === currentId} number={numbered ? index + 1 : undefined} ownArtist={numbered && entry.artist === artist}
+      showSource={showSource} saved={!!savedIndex.find(entry)} picked={picked?.has(entry.id) ?? false} />
   ));
 });
 
-export { TrackRow };
+/** The rows of some songs, for the pages, which are given it (`nav.renderTracks`). `playOrder` is what sounds after the one pressed. */
+export function renderTracks(entries, playOrder = entries, showSource = false, numbered = false) {
+  return <TrackRows entries={entries} playOrder={playOrder} showSource={showSource} numbered={numbered} />;
+}
 
 export function CreatorRow({ creator, onPress, onLongPress, caption }) {
   const { color, styles } = useFolioTheme();

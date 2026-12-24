@@ -168,8 +168,9 @@ function TopBar({ title, actions, onBack, backLabel, style, offset, headingTop, 
  *   actions?: React.ReactNode | ((named: boolean) => React.ReactNode), title?: string, onBack: () => void, backLabel?: string, frame: { paddingHorizontal: number }, bottomInset: number,
  *   list?: any, children?: React.ReactNode }} props
  */
-export function ImmersivePage({ picture, pictureHeight, headingHeight = pictureHeight + spacing.sm, headingStart, fade = .42, compact = false, heading, actions, onBack,
+export function ImmersivePage({ picture, pictureHeight, headingHeight: given, headingStart, fade = .42, compact = false, heading, actions, onBack,
   backLabel = 'Volver', frame, bottomInset, list, title, children }) {
+  const headingHeight = given ?? pictureHeight + spacing.sm;
   const { color, styles } = useFolioTheme();
   const { top } = useSafeAreaInsets();
   const rows = useRef(null);

@@ -29,8 +29,9 @@ function addWeight(weights, key, delta) {
   if (key) weights.set(key, (weights.get(key) ?? 0) + delta);
 }
 
+/** How much a song of the history is liked, by what was heard of it and how long ago. */
 /** @param {HistoryEntry} entry @param {number} now */
-function listeningWeight(entry, now) {
+export function listeningWeight(entry, now) {
   const days = numeric(now - (entry.lastActivityAt || entry.lastPlayedAt)) / day;
   return (Math.log1p(entry.seconds / 30) + Math.log1p(entry.plays)
     + Math.min(4, entry.completed) * 1.6 - Math.min(6, entry.skipped) * 1.1) / (1 + days / 45);

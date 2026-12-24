@@ -1,0 +1,17 @@
+{
+  "cli": {
+    "appVersionSource": "remote",
+    "promptToConfigurePushNotifications": false
+  },
+  "build": {
+    "unsigned-ipa": {
+      "withoutCredentials": true,
+      "node": "24.11.1",
+      "ios": {
+        "image": "macos-tahoe-26.5-xcode-26.6",
+        "config": "unsigned-ipa.yml",
+        "autoIncrement": "buildNumber"
+      }
+    }
+  }
+}

@@ -37,6 +37,7 @@ test('migrates legacy favorites, playlists and imported files while preserving o
     normalizeVolume: true, crossfade: 0, pinned: [], swipeRight: 'queue', swipeLeft: 'favorite', welcomed: false, lastBackupAt: 0,
     volume: 1, playerVolume: true, highContrast: false, reduceTransparency: false, largeLyrics: false, bigControls: false, longNotices: false,
     announceSongs: false,
+    wave: 'mixed',
   });
   assert.deepEqual(library.hidden, []);
   assert.throws(() => normalizeLibrary('not JSON'), SyntaxError);

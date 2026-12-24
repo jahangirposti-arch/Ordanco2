@@ -180,8 +180,7 @@ export function YouTubePlayer({ audio, layout, presented = true, ...screen }) {
       : !fits ? 'Amplía la ventana para reproducir esta canción.'
         : searching ? 'Buscando la canción…'
           : held === 'background' && !audio.videoSuspended ? 'El vídeo se pausa al salir de la app.'
-            // Why the audio-only player handed over, so a failure can be diagnosed.
-            : audio.videoReason ? 'Modo vídeo. ' + audio.videoReason : '';
+            : audio.videoReason ? 'Suena el vídeo: el audio no está disponible ahora.' : '';
   const player = {
     ...audio,
     format: { label: 'Vídeo', lossless: false },
@@ -191,6 +190,8 @@ export function YouTubePlayer({ audio, layout, presented = true, ...screen }) {
     playIcon: result?.error ? 'rotate-ccw' : playing || loading ? 'pause' : 'play',
     playLabel: result?.error ? 'Reintentar' : loading ? 'Cancelar carga' : playing ? 'Pausar' : 'Reproducir',
     playbackNotice: notice,
+    // Why the audio-only player handed over, for whoever asks: a failure can still be diagnosed.
+    noticeDetail: notice && !offline && !result?.error ? audio.videoReason : '',
   };
   const renderStage = size => {
     const width = Math.min(layout.playerWidth, Math.max(minimumPlayer, size));

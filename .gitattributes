@@ -1,2 +1,4 @@
 *.sh text eol=lf
 *.yml text eol=lf
+# A Mac applies it to its own copy of the package: Windows line endings would end up in the code it adds.
+*.patch text eol=lf

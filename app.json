@@ -68,6 +68,9 @@
           "recordAudioAndroid": false
         }
       ]
-    ]
+    ],
+    "experiments": {
+      "reactCompiler": true
+    }
   }
 }

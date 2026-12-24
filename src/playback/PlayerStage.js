@@ -10,6 +10,7 @@ import { immersiveCoverHeight, immersiveStageHeight } from '../theme/layout.js';
 import { elevation, motion, springs } from '../theme/tokens.js';
 import { coverSeed, coverTilt } from './coverMotion.js';
 import { PlayerArtwork, useCoverCamera } from './PlayerArtwork.js';
+import { LandingCover } from './PlayerSheet.js';
 import { swipeTurn } from './swipeTurn.js';
 
 // Points per second from which letting go counts as a flick.
@@ -55,16 +56,18 @@ export function ArtworkStage({ audio, size, coverRef, entering, markSwipe }) {
     transitionProperty: 'transform', transitionDuration: reduceMotion ? 0 : 320, transitionTimingFunction: motion.cssEaseOut,
   };
   return (
-    <GestureDetector gesture={gesture}>
-      <Animated.View collapsable={false} style={drag}>
-        {/* The cover's shadow is in its own colour (the player's accent is drawn from it), so it glows rather than greys. */}
-        <Animated.View style={[breathing, elevation(playing ? 2 : 1, { shadow: color.accent }), { borderRadius: 16, backgroundColor: color.wash }]}>
-          <Animated.View key={track.id} entering={entering}>
-            <PlayerArtwork track={track} coverRef={coverRef} size={size} camera={camera} />
+    <LandingCover>
+      <GestureDetector gesture={gesture}>
+        <Animated.View collapsable={false} style={drag}>
+          {/* The cover's shadow is in its own colour (the player's accent is drawn from it), so it glows rather than greys. */}
+          <Animated.View style={[breathing, elevation(playing ? 2 : 1, { shadow: color.accent }), { borderRadius: 16, backgroundColor: color.wash }]}>
+            <Animated.View key={track.id} entering={entering}>
+              <PlayerArtwork track={track} coverRef={coverRef} size={size} camera={camera} />
+            </Animated.View>
           </Animated.View>
         </Animated.View>
-      </Animated.View>
-    </GestureDetector>
+      </GestureDetector>
+    </LandingCover>
   );
 }
 

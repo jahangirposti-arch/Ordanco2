@@ -11,11 +11,12 @@ export const NowPlaying = createContext(/** @type {Playing | null} */ (null));
 
 /**
  * Whether what plays was started from some songs, given as their recordingIndex: they hold the first one of its queue, and
- * the one that sounds unless it is a recommendation. A song they share with another playlist is not enough.
+ * the one that sounds unless it is a recommendation. A song they share with another playlist is not enough, and "Tu onda"
+ * takes its songs from everywhere: it comes from none of them.
  * @param {Playing | null} now @param {{ find: (track: FolioTrack) => FolioTrack | undefined }} songs
  */
 export function playsFrom(now, songs) {
-  if (!now?.track || !now.order.length || !songs.find(now.order[0])) return false;
+  if (!now?.track || !now.order.length || now.order[0].wave || !songs.find(now.order[0])) return false;
   return Boolean(now.track.recommended || songs.find(now.track));
 }
 

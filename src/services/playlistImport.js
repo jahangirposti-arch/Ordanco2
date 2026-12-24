@@ -38,6 +38,12 @@ export function plainSpotifyTitle(title) {
   return String(title ?? '').replace(/\s+-\s+(?:.*\b(?:remaster(?:ed)?|remix|version|versión|live|en vivo|edit|mono|stereo|acoustic|feat\.?)\b.*)$/i, '').trim();
 }
 
+/** What to tell the listener when a playlist does not come: the app's own words, never those of the network or the parser. */
+export function importFailure(error) {
+  const ours = error?.message && !['TypeError', 'SyntaxError', 'RangeError', 'AbortError'].includes(error.name);
+  return ours ? error.message : 'No se pudo importar la playlist. Comprueba tu conexión e inténtalo de nuevo.';
+}
+
 /** The songs of a public Spotify playlist or album: title, artists and length. */
 export async function readSpotify({ kind, id }, { signal, fetchImpl = (...args) => globalThis.fetch(...args) } = {}) {
   const html = await withRequestTimeout(signal, 15_000, async deadline => {

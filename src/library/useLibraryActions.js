@@ -48,24 +48,21 @@ export function useLibraryActions({ setLibrary, tracksById, editable, ready }) {
     if (editable) setLibrary(library => toggleSavedAlbum(library, album));
   }, [editable, setLibrary]);
 
-  const addMusic = useCallback(async () => {
+  const addMusic = useCallback(() => {
     if (!ready || importInProgress.current) return;
     importInProgress.current = true;
     setImporting(true);
-    try {
-      const { added, failed } = await importMusic();
+    importMusic().then(({ added, failed }) => {
       if (added.length) setLibrary(library => ({ ...library, imports: [...library.imports, ...added] }));
       if (failed) {
         showAlert('Importación incompleta', failed === 1
           ? 'No se pudo importar un archivo. Comprueba el formato y el espacio disponible.'
           : 'No se pudieron importar ' + failed + ' archivos. Comprueba el formato y el espacio disponible.');
       }
-    } catch {
-      showAlert('No se pudieron abrir los archivos', 'Vuelve a seleccionar tus archivos.');
-    } finally {
+    }).catch(() => showAlert('No se pudieron abrir los archivos', 'Vuelve a seleccionar tus archivos.')).finally(() => {
       importInProgress.current = false;
       setImporting(false);
-    }
+    });
   }, [ready, setLibrary]);
 
   /** A new playlist, with a song or none. `source` is where an imported one came from. */

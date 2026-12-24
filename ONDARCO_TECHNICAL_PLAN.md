@@ -13,6 +13,29 @@ Quedan dos cosas:
 1. **Probarla en teléfonos.** Sin un Mac ni un Android conectado, el Liquid Glass de Apple, la barra nativa, los gestos, el audio en segundo plano y la fluidez solo se han revisado en el código. [Esta lista](#prueba-en-teléfonos) dice qué mirar.
 2. **Decidir** sobre las actualizaciones de Expo, los paquetes sin uso y las funciones nuevas de iOS. Están reunidas en la [auditoría](ONDARCO_AUDIT.md#necesita-una-decisión).
 
+### Actualización del 24 de diciembre
+
+Este informe describe la primera entrega. Después se ha hecho un repaso de fluidez y de identidad, que cambia algunas cosas de las que se dicen más abajo:
+
+- **El compilador de React está activado** (`reactCompiler` en `app.json`). Guarda lo que ya está dibujado y solo repite lo que cambia. Deja fuera, sin avisar, el componente que contiene algo que no entiende; [compiler.test.mjs](tests/compiler.test.mjs) falla si le pasa a uno de los que están siempre en pantalla.
+- **La app ya no se redibuja con cada aviso del reproductor.** [shownPlayer.js](src/playback/shownPlayer.js) solo deja pasar lo que se ve, [useHandlers.js](src/app/useHandlers.js) da siempre las mismas funciones a las pantallas y cada fila escucha por su cuenta qué canción suena. Lo que está tapado se pone al día después (`Behind`, en `Listener.js`).
+- **Hay un parche nuevo**, [@shopify+flash-list+2.3.2.patch](patches/@shopify+flash-list+2.3.2.patch): la lista cerraba la app si una fila terminaba de medirse cuando ya se había quitado. Se aplica solo con `npm install`.
+- **«Tu onda»** es nueva en Inicio, y los géneros, las secciones vacías y los avisos tienen otro diseño. Está en el [sistema de diseño](ONDARCO_DESIGN_SYSTEM.md).
+
+Tiempo que dedica React a dibujar, medido en el mismo ordenador con la versión de desarrollo. En un teléfono las cifras serán otras; lo que vale es la proporción:
+
+| Situación | Antes | Ahora |
+| --- | --- | --- |
+| 10 segundos de música en la Biblioteca | 57,8 ms | 1,2 ms |
+| 6 segundos con el reproductor abierto | 334 ms | 12 ms |
+| 6 segundos de letra | 127 ms | 38 ms |
+| Empezar una canción | 227 ms | 76 ms |
+| Pasar a la siguiente con la cola abierta | 193 ms | 90 ms |
+| Cerrar el reproductor | 55 ms | 15 ms |
+| Volver a Inicio | 60 ms | 23 ms |
+
+Las pruebas son ahora 337 y pasan todas. Sigue sin probarse en teléfonos reales.
+
 ## Qué no se ha tocado
 
 - **Base de datos y cola.** `sqliteLibrary.js` y `playbackQueue.js` están igual. En [listeningLibrary.js](src/library/listeningLibrary.js) cambia un cálculo, el de tus artistas más escuchados. Lo que se guarda no cambia.

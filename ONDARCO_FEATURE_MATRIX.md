@@ -86,7 +86,8 @@ Las tablas describen la app compilada. En Expo Go faltan los botones anterior y 
 | Función | iPhone | Android | Comprobación |
 | --- | --- | --- | --- |
 | Saludo, filtros por ánimo, seguir escuchando y accesos directos | Sí | Sí | Web |
-| «Radio para ti» y mezclas: Daylist, Descubrimiento semanal y Radar | Sí | Sí | Prueba, Web |
+| «Tu onda» en tres modos: equilibrada, solo lo tuyo o por descubrir | Sí | Sí | Prueba, Web |
+| Canciones parecidas a la última y mezclas: Daylist, Descubrimiento semanal y Radar | Sí | Sí | Prueba, Web |
 | Tus playlists y lo último que añadiste | Sí | Sí | Prueba, Web |
 | Estantes por género, radios de artistas y «Porque escuchaste» | Sí | Sí | Web |
 | Tus artistas, sus novedades y artistas parecidos | Sí | Sí | Web |

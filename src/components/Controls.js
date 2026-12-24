@@ -5,6 +5,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { GlassFill, GlassPressable, GlassSurface, useFolioTheme, useNativeGlass, useOnGlass } from '../theme/appearance.js';
 import { alpha, corner, durations, spacing, springs, touch } from '../theme/tokens.js';
 import { useShelfEdge } from '../theme/useLayout.js';
+import { BrandArcs } from './BrandArcs.js';
 import { selection } from './haptics.js';
 import { FavoriteIcon, PressableScale } from './motion.js';
 
@@ -396,7 +397,7 @@ export function SettingRow({ icon, label, detail, value, onPress, toggle, onTogg
 
 const glass = {
   clear: { backgroundColor: 'transparent', borderColor: 'transparent' },
-  back: { marginStart: 0 },
+  back: { marginStart: 0, marginBottom: spacing.sm },
   row: { gap: spacing.xs },
   segment: { flexBasis: /** @type {'auto'} */ ('auto'), flexShrink: 0 },
   action: { gap: spacing.sm },
@@ -407,11 +408,14 @@ const glass = {
  * that fills it, centred and without a box. It fades in, so a list that empties does not blink.
  */
 export function EmptyState({ icon, title, text, children, style }) {
-  const { color, styles } = useFolioTheme();
+  const { color, styles, reduceMotion } = useFolioTheme();
   return (
     <Animated.View entering={FadeIn.duration(durations.base)} style={[emptyUi.box, style]}>
-      <View style={[emptyUi.icon, { backgroundColor: alpha(color.accent, .14) }]}>
-        <Feather accessible={false} name={icon} size={28} color={color.accent} />
+      {/* The logo, with what is missing where its point goes. */}
+      <View style={emptyUi.icon}>
+        <BrandArcs size={92} tint={color.accent} soft={alpha(color.accent, .36)} sweep={!reduceMotion}>
+          <Feather accessible={false} name={icon} size={24} color={color.accent} />
+        </BrandArcs>
       </View>
       <Text accessibilityRole="header" style={[styles.trackTitle, emptyUi.centered]}>{title}</Text>
       {text ? <Text style={[styles.muted, emptyUi.centered, emptyUi.text]}>{text}</Text> : null}
@@ -422,7 +426,7 @@ export function EmptyState({ icon, title, text, children, style }) {
 
 const emptyUi = {
   box: { alignItems: 'center', paddingVertical: spacing.xxl, paddingHorizontal: spacing.lg, gap: spacing.sm },
-  icon: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.xs },
+  icon: { marginBottom: spacing.sm },
   centered: { textAlign: 'center' },
   text: { maxWidth: 300 },
   actions: { marginTop: spacing.sm, alignItems: 'center', gap: spacing.sm },

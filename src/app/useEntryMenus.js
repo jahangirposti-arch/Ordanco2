@@ -43,18 +43,13 @@ export function useEntryMenus({ library, actions, savedIndex, setPreference, onF
   const { pinned } = library.preferences;
 
   /** The songs of an entry, given to `then`: asked for if its page has not been open. */
-  const withSongs = useCallback(async (find, then) => {
+  const withSongs = useCallback((find, then) => {
     const waiting = setTimeout(() => onFeedback(preparing), patience);
-    try {
-      const songs = await find();
+    find().then(songs => {
       onFeedback(current => (current === preparing ? '' : current));
       if (songs.length) then(songs);
       else onFeedback('Aún no tiene canciones que puedan sonar.');
-    } catch {
-      onFeedback('No se pudieron cargar sus canciones. Comprueba tu conexión.');
-    } finally {
-      clearTimeout(waiting);
-    }
+    }).catch(() => onFeedback('No se pudieron cargar sus canciones. Comprueba tu conexión.')).finally(() => clearTimeout(waiting));
   }, [onFeedback]);
 
   const pinItem = useCallback(entry => {
@@ -92,7 +87,7 @@ export function useEntryMenus({ library, actions, savedIndex, setPreference, onF
   const playlistSheet = useCallback(list => ({
     playlistId: list.id,
     onShare: () => shareText(shareMessage(list.title, list.ids.map(id => tracksById.get(id)).filter(entry => entry?.title), list.description), list.title),
-    onEnqueue: () => withSongs(() => collectionSongs(list, { queryClient, tracksById }), enqueueAll),
+    onEnqueue: () => withSongs(async () => collectionSongs(list, { queryClient, tracksById }), enqueueAll),
     onDuplicate: () => { if (actions.duplicatePlaylist(list.id)) onFeedback('Playlist duplicada.'); },
     onMoved: folder => onFeedback(folder ? `«${list.title}» está ahora en «${folder.title}».` : `«${list.title}» ya no está en ninguna carpeta.`),
     // iOS cannot present an alert while the sheet is still closing.

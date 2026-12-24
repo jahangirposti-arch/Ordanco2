@@ -29,6 +29,8 @@ const noWords = [];
 // The lines dissolve over this many points before the controls, where the buttons of the lyrics are, and over fewer at the top.
 const fade = 64;
 const topFade = 28;
+// The buttons over the foot of the lyrics (PlayerScreen): a line is gone by the middle of them.
+const underButtons = 22;
 // The sung line rests this far down the open part of the view.
 const restingAt = .24;
 const glideSpring = { duration: 620, dampingRatio: 1 };
@@ -200,7 +202,7 @@ function TimedLyrics({ lyrics, audio, padding, covered, away, full, bottomInset 
   const still = useSharedValue(0);
   const leaving = away ?? still;
   // Where the open part of the view ends: at the controls, or at the foot of the screen once they are away.
-  const bottom = useDerivedValue(() => (height.get() ? height.get() - covered + (covered - bottomInset) * leaving.get() : 0));
+  const bottom = useDerivedValue(() => (height.get() ? height.get() - covered - underButtons + (covered - bottomInset) * leaving.get() : 0));
   useAnimatedReaction(() => glide.get(), (y, before) => {
     if (y >= 0 && before !== null && y !== before) scrollTo(list, 0, y, false);
   });

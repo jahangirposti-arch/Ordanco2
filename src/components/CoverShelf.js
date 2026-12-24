@@ -17,7 +17,7 @@ import { useShelfEdge } from '../theme/useLayout.js';
  * picture whose colours that page takes, for them to be ready when it comes.
  * @param {any} props
  */
-export function CoverTile({ title, detail, size, label, cover, onPress, onLongPress, centered = false, opens = false, tone = undefined }) {
+export function CoverTile({ title, detail, size, label, cover, onPress, onLongPress, centered = false, opens = false, tone = undefined, titleLines = 2 }) {
   const { styles, reduceMotion } = useFolioTheme();
   const screen = useSafeAreaFrame();
   const view = useRef(null);
@@ -27,7 +27,7 @@ export function CoverTile({ title, detail, size, label, cover, onPress, onLongPr
     <PressableScale accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={label} disabled={!onPress} onPress={press} onPressIn={tone && (() => warm(tone()))} {...longPress(onLongPress)}
       style={[{ width: size }, centered && ui.centered]}>
       {opens ? <View ref={view} collapsable={false}>{cover}</View> : cover}
-      <Text style={[styles.releaseTitle, centered && ui.centerText]} numberOfLines={2}>{title}</Text>
+      <Text style={[styles.releaseTitle, centered && ui.centerText]} numberOfLines={titleLines}>{title}</Text>
       {detail ? <Text style={[styles.muted, centered && ui.centerText]} numberOfLines={1}>{detail}</Text> : null}
     </PressableScale>
   );

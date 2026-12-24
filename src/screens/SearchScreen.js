@@ -14,16 +14,17 @@ import { isMusicBrainzConfigured, searchArtists as searchMusicBrainzArtists, sea
 import { ActionButton, EmptyState, Filters, IconButton, SectionHeader, SegmentedControl, TextButton } from '../components/Controls.js';
 import { RowSkeleton } from '../components/Skeletons.js';
 import { CollectionRow, CreatorRow } from '../components/MusicRows.js';
+import { GenreTiles, GenreTilesSkeleton } from '../components/GenreTiles.js';
 import { MoodGrid } from '../components/MusicShelves.js';
 import { longPress } from '../components/longPress.js';
-import { PressableScale } from '../components/motion.js';
 import { clearSearchHistory, forgetSearch, isPrivateSession, searchSuggestions } from '../library/listeningLibrary.js';
 import { GlassSurface, useFolioTheme, useNativeGlass } from '../theme/appearance.js';
 import { rememberMusicEntities } from '../library/deviceLibrary.js';
 import { useChromeScroll } from '../app/chrome.js';
-import { corner, spacing, touch } from '../theme/tokens.js';
+import { spacing, touch } from '../theme/tokens.js';
 
-let nextSearch = 0;
+let searches = 0;
+const nextSearch = () => ++searches;
 const categories = [
   { id: 'songs', label: 'Canciones', placeholder: 'Canciones, artistas o géneros' },
   { id: 'albums', label: 'Álbumes', placeholder: 'Álbum o artista' },
@@ -45,20 +46,8 @@ function SearchField({ glass, style, children }) {
   return glass ? <GlassSurface radius={24} style={style}>{children}</GlassSurface> : <View style={style}>{children}</View>;
 }
 
-// Genres read as a set of words to pick from, not a wall of coloured cards.
-function GenreGrid({ onOpen }) {
-  const { styles, color } = useFolioTheme();
-  return (
-    <View style={ui.genreGrid}>
-      {audiusGenres.map(name => (
-        <PressableScale key={name} accessibilityRole="button" accessibilityLabel={`Explorar ${genreLabels[name] ?? name}`} onPress={() => onOpen(name)}
-          style={[ui.genre, { borderColor: color.lineStrong }]}>
-          <Text style={[styles.buttonText, ui.genreLabel, { color: color.ink }]} numberOfLines={1}>{genreLabels[name] ?? name}</Text>
-        </PressableScale>
-      ))}
-    </View>
-  );
-}
+// The genres of the other catalogue, for when YouTube Music's do not come.
+const otherGenres = audiusGenres.map(name => ({ id: name, title: genreLabels[name] ?? name }));
 
 const plain = text => String(text ?? '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 
@@ -175,7 +164,7 @@ export const SearchScreen = React.memo(function SearchScreen({
 
   useEffect(() => {
     if (!term || enabled) return;
-    const debounce = setTimeout(() => setSubmission({ term, kind, id: ++nextSearch }), 320);
+    const debounce = setTimeout(() => setSubmission({ term, kind, id: nextSearch() }), 320);
     return () => clearTimeout(debounce);
   }, [enabled, kind, term]);
 
@@ -184,7 +173,7 @@ export const SearchScreen = React.memo(function SearchScreen({
   }, [kind, term]);
 
   function submit(value) {
-    setSubmission({ term: value.trim(), kind, id: ++nextSearch });
+    setSubmission({ term: value.trim(), kind, id: nextSearch() });
     onRememberQuery(value);
     Keyboard.dismiss();
   }
@@ -292,9 +281,10 @@ export const SearchScreen = React.memo(function SearchScreen({
           </View>
         ))}
       </> : null}
-      {moods.data?.length ? <MoodGrid moods={moods.data} layout={layout} nav={nav} /> : moods.isLoading ? null : <>
-        <SectionHeader title="Explorar géneros" caption="Lo más escuchado ahora" />
-        <GenreGrid onOpen={nav.openGenre} />
+      {moods.data?.length ? <MoodGrid moods={moods.data} layout={layout} nav={nav} /> : <>
+        <SectionHeader title={moods.isLoading ? 'Ánimos y géneros' : 'Explorar géneros'} caption={moods.isLoading ? 'Playlists para cada momento' : 'Lo más escuchado ahora'} />
+        {moods.isLoading ? <GenreTilesSkeleton layout={layout} />
+          : <GenreTiles items={otherGenres} layout={layout} onOpen={at => nav.openGenre(audiusGenres[at])} />}
       </>}
     </>
   ) : null;
@@ -343,10 +333,6 @@ const ui = StyleSheet.create({
   // A capsule, like the segmented bar under it.
   field: { borderRadius: 24, paddingStart: spacing.lg },
   glassField: { backgroundColor: 'transparent' },
-  genreGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  genre: { minHeight: touch.min, paddingHorizontal: spacing.lg, borderRadius: corner.round, borderWidth: StyleSheet.hairlineWidth * 2,
-    justifyContent: 'center' },
-  genreLabel: { fontSize: 16, fontWeight: '600' },
   skeleton: { gap: spacing.xs },
   skeletonRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 64 },
   skeletonCopy: { flex: 1, gap: 8 },

@@ -5,6 +5,7 @@ import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeIn, interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { splitTitle } from '../catalog/cleanTitle.js';
+import { showAlert } from '../components/AppAlert.js';
 import { Artwork } from '../components/Artwork.js';
 import { GlassButton } from '../components/Controls.js';
 import { selection } from '../components/haptics.js';
@@ -18,6 +19,7 @@ import { CoverVeil, coverRadius } from './PlayerArtwork.js';
 import { ArtworkStage, ImmersiveStage, pausedCover } from './PlayerStage.js';
 import { NoticeHost } from '../app/DockNotice.js';
 import { usePlaybackNotice } from './LoadingRing.js';
+import { LandingCover } from './PlayerSheet.js';
 import { PlayerTools } from './PlayerTools.js';
 import { paneCoverFrame, paneSpring, restingCover } from './playerPane.js';
 import { SongChips, SongTitle, TrackActions, actionGap, actionSize } from './SongHeading.js';
@@ -39,7 +41,8 @@ function Controls({ audio, layout, compact, crossfade, volume, pane, onPage }) {
         ? <VolumeControl volume={volume} onPreview={audio.previewVolume} /> : null}
       {/* What goes wrong is said here, under the controls, so it never shifts the cover and the buttons. */}
       <View style={[ui.statusSlot, layout.shortLandscape && ui.statusSlotLying]}>
-        {notice ? <Text accessibilityLiveRegion="polite" numberOfLines={2} style={[styles.notice, ui.centered]}>{notice}</Text> : null}
+        {notice ? <Text accessibilityLiveRegion="polite" numberOfLines={2} accessibilityHint={audio.noticeDetail ? 'Toca para saber por qué' : undefined}
+          onPress={audio.noticeDetail ? () => showAlert('Por qué suena el vídeo', audio.noticeDetail) : undefined} style={[styles.notice, ui.centered]}>{notice}</Text> : null}
       </View>
       <PlayerTools audio={audio} pane={pane} hasLyrics={mayHaveLyrics(track)} onPage={onPage} />
     </View>
@@ -201,9 +204,10 @@ function StagedPlayer({ audio, layout, saved, hidden, editable, onSave, onHide, 
           {immersive ? <ImmersiveStage audio={audio} swipe={pull} markSwipe={markSwipe} compact={compact} />
             : <ArtworkStage audio={audio} size={artSize} coverRef={coverRef} entering={entering} markSwipe={markSwipe} />}
         </Animated.View>
-        <Animated.View pointerEvents={pane ? 'none' : 'auto'} accessibilityElementsHidden={Boolean(pane)} importantForAccessibility={pane ? 'no-hide-descendants' : 'auto'}
+        <Animated.View pointerEvents={pane || notice ? 'none' : 'auto'} accessibilityElementsHidden={Boolean(pane)} importantForAccessibility={pane ? 'no-hide-descendants' : 'auto'}
           style={[{ width, marginTop: immersive ? 0 : spaces.gap, marginBottom: compact ? 8 : 12 }, largeTitle]}>
-          <SongChips audio={audio} onSound={() => onPage('sound')} />
+          {/* They give their place to what is said over the title. */}
+          <Animated.View style={[ui.giveWay, { opacity: notice ? 0 : 1 }]}><SongChips audio={audio} onSound={() => onPage('sound')} /></Animated.View>
         </Animated.View>
         <View pointerEvents="box-none" onLayout={onHeading} style={[ui.titleRow, { width }]}>
           <Animated.View pointerEvents={pane ? 'none' : 'auto'} accessibilityElementsHidden={Boolean(pane)} importantForAccessibility={pane ? 'no-hide-descendants' : 'auto'}
@@ -231,7 +235,9 @@ function StagedPlayer({ audio, layout, saved, hidden, editable, onSave, onHide, 
           onPress={() => { selection(); onPage('player'); }} style={({ pressed }) => [ui.paneSong, pressed && styles.pressed]}>
           {/* Two views: the entrance of a new song ends fully opaque, and in one with `smallCover` it would undo it. */}
           <Animated.View style={smallCover}>
-            <Animated.View key={track.id} entering={entering}><Artwork track={track} size={paneHeader.cover} radius={paneHeader.radius} /></Animated.View>
+            <LandingCover>
+              <Animated.View key={track.id} entering={entering}><Artwork track={track} size={paneHeader.cover} radius={paneHeader.radius} /></Animated.View>
+            </LandingCover>
           </Animated.View>
           <Animated.View style={[styles.grow, smallTitle]}>
             <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={[ui.paneTitle, { color: color.ink }]}>{name}</Text>
@@ -283,6 +289,7 @@ const ui = StyleSheet.create({
   // Lying down there is no room to spare: the notice is written over the gap between the controls and the bar.
   statusSlotLying: { height: 0, minHeight: 0 },
   centered: { textAlign: 'center' },
+  giveWay: { transitionProperty: 'opacity', transitionDuration: durations.fast },
   column: { ...StyleSheet.absoluteFill, alignItems: 'center' },
   area: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
   flying: { position: 'absolute', top: 0, left: 0, overflow: 'hidden', borderCurve: 'continuous', transformOrigin: 'top left' },
