@@ -67,12 +67,12 @@ const preparedLifetime = 10 * 60_000;
 /**
  * The audio of the recording's YouTube match, for Expo Audio. When the upload is gone the next match
  * is tried; when YouTube withholds the audio, a `YouTubeAudioUnavailable` error lets the caller fall
- * back to the visible player.
+ * back to the visible player. `light` is for the audio that spends less data.
  */
-export async function resolveYouTubeAudio(track, signal) {
+export async function resolveYouTubeAudio(track, signal, { light = false } = {}) {
   const ready = prepared.get(track.id);
   prepared.delete(track.id);
-  if (ready && ready.at > Date.now() - preparedLifetime) {
+  if (ready && ready.light === light && ready.at > Date.now() - preparedLifetime) {
     const source = await ready.source.catch(() => null);
     if (source && !signal?.aborted) return source;
   }
@@ -88,7 +88,7 @@ export async function resolveYouTubeAudio(track, signal) {
     if (signal?.aborted) throw Object.assign(new Error('Se canceló la reproducción.'), { name: 'AbortError' });
     if (!videoId) throw unavailable('No encontramos esta canción con el mismo título, artista y duración.');
     try {
-      return await getYouTubeAudio(videoId, { platform: Platform.OS, signal });
+      return await getYouTubeAudio(videoId, { platform: Platform.OS, light, signal });
     } catch (error) {
       if (error?.name !== 'YouTubeAudioUnavailable' || !error.videoGone) throw error;
       await rejectYouTubeVideo(track, videoId);
@@ -101,11 +101,11 @@ export async function resolveYouTubeAudio(track, signal) {
  * Resolve the next song while the current one ends, so it starts without a pause. It is not cancelled
  * when the song changes: that is exactly when the result is needed.
  */
-export function prepareYouTubeAudio(track) {
+export function prepareYouTubeAudio(track, { light = false } = {}) {
   const previous = prepared.get(track.id);
-  if (previous && previous.at > Date.now() - preparedLifetime) return previous.source;
-  const source = resolveYouTubeAudio(track);
-  prepared.set(track.id, { at: Date.now(), source });
+  if (previous && previous.light === light && previous.at > Date.now() - preparedLifetime) return previous.source;
+  const source = resolveYouTubeAudio(track, undefined, { light });
+  prepared.set(track.id, { at: Date.now(), light, source });
   source.catch(() => { if (prepared.get(track.id)?.source === source) prepared.delete(track.id); });
   return source;
 }

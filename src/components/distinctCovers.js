@@ -1,10 +1,13 @@
+import { coverIndex } from '../theme/coverIndex.js';
+
 /** What tells one cover from another: the album, else the image itself whatever size it is asked for in. */
 function coverKey(track) {
   if (track.albumId) return 'album:' + track.albumId;
   const url = track.artworkUrl ?? track.artworkUrls?.[0] ?? track.thumbnailUrl ?? track.thumbnailUrls?.[0];
   // Google's image links end in their size: "…=w120-h120-l90-rj".
   if (url) return url.replace(/=[whs]\d+[\w-]*$/, '');
-  return track.artworkAsset ? 'asset:' + track.artworkAsset : 'id:' + track.id;
+  // Songs without a picture share the drawn covers.
+  return track.artworkAsset ? 'asset:' + track.artworkAsset : 'drawn:' + coverIndex(track);
 }
 
 /**

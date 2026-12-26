@@ -22,7 +22,7 @@ import { usePlaybackNotice } from './LoadingRing.js';
 import { LandingCover } from './PlayerSheet.js';
 import { PlayerTools } from './PlayerTools.js';
 import { paneCoverFrame, paneSpring, restingCover } from './playerPane.js';
-import { SongChips, SongTitle, TrackActions, actionGap, actionSize } from './SongHeading.js';
+import { SongTitle, SoundChip, TrackActions, actionGap, actionSize } from './SongHeading.js';
 import { Transport } from './Transport.js';
 import { VolumeControl } from './VolumeSlider.js';
 
@@ -30,7 +30,7 @@ const paneTop = paneHeader.top + paneHeader.cover + paneHeader.gap;
 const paneIn = FadeIn.duration(durations.base).easing(curves.easeOut);
 
 /** The timeline, the controls, the volume, what the player has to say and the tools: the same in every layout. */
-function Controls({ audio, layout, compact, crossfade, volume, pane, onPage }) {
+export function Controls({ audio, layout, compact, crossfade, volume, pane, withQueue, onPage }) {
   const { styles } = useFolioTheme();
   const { track } = audio;
   const notice = usePlaybackNotice(audio);
@@ -44,7 +44,7 @@ function Controls({ audio, layout, compact, crossfade, volume, pane, onPage }) {
         {notice ? <Text accessibilityLiveRegion="polite" numberOfLines={2} accessibilityHint={audio.noticeDetail ? 'Toca para saber por qué' : undefined}
           onPress={audio.noticeDetail ? () => showAlert('Por qué suena el vídeo', audio.noticeDetail) : undefined} style={[styles.notice, ui.centered]}>{notice}</Text> : null}
       </View>
-      <PlayerTools audio={audio} pane={pane} hasLyrics={mayHaveLyrics(track)} onPage={onPage} />
+      <PlayerTools audio={audio} pane={pane} withQueue={withQueue} hasLyrics={mayHaveLyrics(track)} onPage={onPage} />
     </View>
   );
 }
@@ -61,7 +61,7 @@ function useFollowing(swipe) {
  * Where the player does not fit whole or has a video in it: tablets, lying down, large text. The cover and the controls
  * are a page that scrolls, and the lyrics and the queue open as pages of their own (PlayerModal).
  */
-function ScrollingPlayer({ audio, layout, saved, hidden, editable, onSave, onHide, onOpenCreator, onPage, coverRef, renderStage, immersive, onOptions, crossfade,
+function ScrollingPlayer({ audio, layout, saved, editable, onSave, onOpenCreator, onPage, coverRef, renderStage, immersive, onOptions, crossfade,
   volume, swipe, list, onScroll }) {
   const { styles } = useFolioTheme();
   const { track, session } = audio;
@@ -80,14 +80,14 @@ function ScrollingPlayer({ audio, layout, saved, hidden, editable, onSave, onHid
           : immersive ? <ImmersiveStage audio={audio} swipe={pull} markSwipe={markSwipe} compact={compact} scrolling />
           : <ArtworkStage audio={audio} size={layout.playerArtSize} coverRef={coverRef} entering={entering} markSwipe={markSwipe} />}
         <View style={[ui.panel, compact && ui.panelCompact, { width: playerPanelWidth }]}>
-          <SongChips audio={audio} onSound={() => onPage('sound')} />
-          <View style={ui.titleRow}>
+          <SoundChip audio={audio} onPress={() => onPage('sound')} />
+          <View style={[ui.titleRow, compact && ui.titleRowCompact]}>
             <Animated.View style={[ui.titleCopy, following]}>
               <Animated.View key={track.id} entering={entering} style={ui.titleText}>
                 <SongTitle track={track} compact={compact} largeText={largeText} onOpenCreator={onOpenCreator} />
               </Animated.View>
             </Animated.View>
-            <TrackActions track={track} saved={saved} hidden={hidden} editable={editable} onSave={onSave} onHide={onHide} onOptions={onOptions} />
+            <TrackActions track={track} saved={saved} editable={editable} onSave={onSave} onOptions={onOptions} />
           </View>
           <Controls audio={audio} layout={layout} compact={compact} crossfade={crossfade} volume={volume} onPage={onPage} />
         </View>
@@ -113,7 +113,7 @@ function useFrame() {
  * The buttons beside the title go up with it, and the controls slide away when the lyrics take the whole screen. Glass is
  * never drawn under a view that is fading, so the buttons of the lyrics, which are made of it, only move.
  */
-function StagedPlayer({ audio, layout, saved, hidden, editable, onSave, onHide, onOpenCreator, onPage, coverRef, immersive, onOptions, crossfade, volume,
+function StagedPlayer({ audio, layout, saved, editable, onSave, onOpenCreator, onPage, coverRef, immersive, onOptions, crossfade, volume,
   notice, swipe, pane, renderQueue, onShareLyrics }) {
   const { color, styles, reduceMotion } = useFolioTheme();
   const insets = useSafeAreaInsets();
@@ -206,8 +206,8 @@ function StagedPlayer({ audio, layout, saved, hidden, editable, onSave, onHide, 
         </Animated.View>
         <Animated.View pointerEvents={pane || notice ? 'none' : 'auto'} accessibilityElementsHidden={Boolean(pane)} importantForAccessibility={pane ? 'no-hide-descendants' : 'auto'}
           style={[{ width, marginTop: immersive ? 0 : spaces.gap, marginBottom: compact ? 8 : 12 }, largeTitle]}>
-          {/* They give their place to what is said over the title. */}
-          <Animated.View style={[ui.giveWay, { opacity: notice ? 0 : 1 }]}><SongChips audio={audio} onSound={() => onPage('sound')} /></Animated.View>
+          {/* It gives its place to what is said over the title. */}
+          <Animated.View style={[ui.giveWay, { opacity: notice ? 0 : 1 }]}><SoundChip audio={audio} onPress={() => onPage('sound')} /></Animated.View>
         </Animated.View>
         <View pointerEvents="box-none" onLayout={onHeading} style={[ui.titleRow, { width }]}>
           <Animated.View pointerEvents={pane ? 'none' : 'auto'} accessibilityElementsHidden={Boolean(pane)} importantForAccessibility={pane ? 'no-hide-descendants' : 'auto'}
@@ -219,7 +219,7 @@ function StagedPlayer({ audio, layout, saved, hidden, editable, onSave, onHide, 
             </Animated.View>
           </Animated.View>
           <Animated.View style={lifted}>
-            <TrackActions track={track} saved={saved} hidden={hidden} editable={editable} onSave={onSave} onHide={onHide} onOptions={onOptions} open={open} folded={Boolean(pane)} />
+            <TrackActions track={track} saved={saved} editable={editable} onSave={onSave} onOptions={onOptions} />
           </Animated.View>
         </View>
         <Animated.View pointerEvents={full ? 'none' : 'auto'} accessibilityElementsHidden={full} importantForAccessibility={full ? 'no-hide-descendants' : 'auto'}
@@ -282,6 +282,8 @@ const ui = StyleSheet.create({
   panel: { gap: 8 },
   panelCompact: { gap: 2 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  // The name of the chorus rises a little over the timeline, and must not touch the artist's.
+  titleRowCompact: { paddingBottom: 6 },
   titleCopy: { flex: 1, minWidth: 0 },
   titleText: { gap: 2 },
   glassTools: { flexDirection: 'row', alignItems: 'center', gap: 8 },

@@ -18,7 +18,12 @@
       },
       "requireFullScreen": true,
       "infoPlist": {
-        "UIViewControllerBasedStatusBarAppearance": true
+        "UIViewControllerBasedStatusBarAppearance": true,
+        "NSLocalNetworkUsageDescription": "Ondarco busca tu ordenador en la Wi‑Fi para tener la misma música en los dos.",
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": false,
+          "NSAllowsLocalNetworking": true
+        }
       }
     },
     "android": {
@@ -35,6 +40,12 @@
         "android.permission.WRITE_EXTERNAL_STORAGE"
       ]
     },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "lang": "es",
+      "name": "Ondarco"
+    },
     "plugins": [
       [
         "expo-audio",
@@ -48,6 +59,7 @@
       "expo-font",
       "expo-image",
       "./plugins/withLongPathNativeBuild.js",
+      "./plugins/withHomeNetwork.js",
       [
         "expo-splash-screen",
         {
@@ -63,7 +75,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Ondarco usa la cámara para leer el código QR de una playlist.",
+          "cameraPermission": "Ondarco usa la cámara para leer el código QR de una playlist o el de Ondarco en el ordenador.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }

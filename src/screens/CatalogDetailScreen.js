@@ -8,6 +8,8 @@ import { getBrowseShelves } from '../services/youtubeMusic.js';
 import { MusicShelf } from '../components/MusicShelves.js';
 import { ShelfSkeleton } from '../components/Skeletons.js';
 import { useCatalogResults } from '../catalog/useCatalogResults.js';
+import { AliveCover } from '../components/AliveCover.js';
+import { AmbientLight } from '../components/AmbientLight.js';
 import { Artwork, ArtworkCollage, artworkSource, artworkTone } from '../components/Artwork.js';
 import { ActionButton, BackButton, GlassButton, PlayButton, RoundAction, TextButton } from '../components/Controls.js';
 import { CoverHeading, CoverPage, PictureTheme, TopActions } from '../components/ImmersivePage.js';
@@ -17,17 +19,24 @@ import { totalDuration } from '../library/playlistText.js';
 import { usePrepareFirst } from '../playback/usePrepareFirst.js';
 import { useFolioTheme } from '../theme/appearance.js';
 import { elevation, spacing } from '../theme/tokens.js';
+import { heroSize } from './heroSize.js';
 
 function count(value, singular, plural) {
   return `${value} ${value === 1 ? singular : plural}`;
 }
 
-/** A centred hero on phones and a side-by-side hero on tablets, shared by albums, mixes and genres. */
-function Hero({ layout, cover, overline, title, subtitle, onSubtitle, meta, description }) {
+/**
+ * A centred hero on phones and a side-by-side hero on tablets, shared by albums, mixes and genres. In the window of a computer
+ * the buttons (`children`) are beside the cover too, and the light of it is over the page (`light`).
+ */
+function Hero({ layout, cover, light, overline, title, subtitle, onSubtitle, meta, description, children }) {
   const { styles, color } = useFolioTheme();
   const [expanded, setExpanded] = useState(false);
   const wide = layout.wide;
+  const beside = layout.desk && wide;
   return (
+    <>
+    {beside ? <AmbientLight track={light} /> : null}
     <View style={[ui.hero, wide && ui.heroWide]}>
       <View style={[elevation(2, color), ui.coverShadow]}>{cover}</View>
       <View style={[ui.heroCopy, wide && ui.heroCopyWide]}>
@@ -42,11 +51,14 @@ function Hero({ layout, cover, overline, title, subtitle, onSubtitle, meta, desc
         ) : <Text style={[styles.featureArtist, !wide && ui.centered]}>{subtitle}</Text> : null}
         {meta ? <Text style={[styles.muted, !wide && ui.centered]}>{meta}</Text> : null}
         {description ? <>
-          <Text style={[styles.intro, ui.description, !wide && ui.centered]} numberOfLines={expanded ? undefined : 3}>{description}</Text>
+          <Text style={[styles.intro, ui.description, !wide && ui.centered]} numberOfLines={expanded ? undefined : beside ? 2 : 3}>{description}</Text>
           {description.length > 140 ? <TextButton onPress={() => setExpanded(value => !value)}>{expanded ? 'Menos' : 'Más'}</TextButton> : null}
         </> : null}
+        {beside ? <View style={ui.actionsBeside}>{children}</View> : null}
       </View>
     </View>
+    {beside ? <View style={ui.after} /> : <View style={ui.actions}>{children}</View>}
+    </>
   );
 }
 
@@ -87,7 +99,7 @@ function CollectionDetail({ entry, layout, nav, actions, library, immersive, fra
   const duration = complete ? totalDuration(tracks) : null;
   const creator = entry.creatorId ? { creatorId: entry.creatorId, artist: entry.artist, providerId }
     : tracks.find(track => track.creatorId && track.artist === entry.artist);
-  const size = Math.round(Math.min(layout.wide ? 240 : 260, layout.contentWidth * (layout.wide ? .3 : .64)));
+  const size = heroSize(layout);
   const kind = album ? 'Álbum' : 'Playlist';
   const facts = [year, total ? count(total, 'canción', 'canciones') : null, duration];
   const openCreator = creator ? () => nav.openCreator({ id: creator.creatorId, name: creator.artist,
@@ -132,9 +144,8 @@ function CollectionDetail({ entry, layout, nav, actions, library, immersive, fra
   return (
     <>
       <PlainBar nav={nav} options={options} />
-      <Hero layout={layout} cover={<Artwork track={entry} size={size} />} overline={kind} title={entry.title}
-        subtitle={entry.artist} onSubtitle={openCreator} meta={facts.filter(Boolean).join(' · ')} description={entry.description} />
-      <View style={ui.actions}>{buttons}</View>
+      <Hero layout={layout} cover={<AliveCover track={entry} size={size}><Artwork track={entry} size={size} /></AliveCover>} light={entry} overline={kind} title={entry.title}
+        subtitle={entry.artist} onSubtitle={openCreator} meta={facts.filter(Boolean).join(' · ')} description={entry.description}>{buttons}</Hero>
       {list}
     </>
   );
@@ -153,7 +164,7 @@ function MixDetail({ entry, layout, nav, actions, library, immersive, frame, bot
         disabled={!actions.editable || !entry.tracks.length} onPress={() => (kept ? nav.openPlaylist(copy) : setCopy(nav.saveMix(entry)))} />
     </PageActions>
   );
-  const size = Math.round(Math.min(layout.wide ? 220 : 240, layout.contentWidth * (layout.wide ? .3 : .6)));
+  const size = heroSize(layout, 240);
   const description = entry.caption ?? mixCollections.find(item => item.id === entry.id)?.caption
     ?? (entry.id === 'forYou' ? 'Música nueva de los artistas y géneros que escuchas.' : null);
   const meta = [count(entry.tracks.length, 'canción', 'canciones'), totalDuration(entry.tracks)].filter(Boolean).join(' · ');
@@ -173,9 +184,8 @@ function MixDetail({ entry, layout, nav, actions, library, immersive, frame, bot
   return (
     <>
       <PlainBar nav={nav} options={options} />
-      <Hero layout={layout} cover={<ArtworkCollage tracks={entry.tracks} size={size} />} overline={entry.kind ?? 'Hecho para ti'} title={entry.title}
-        meta={meta} description={description} />
-      <View style={ui.actions}>{buttons}</View>
+      <Hero layout={layout} cover={<AliveCover tracks={entry.tracks} size={size}><ArtworkCollage tracks={entry.tracks} size={size} /></AliveCover>} light={entry.tracks[0]}
+        overline={entry.kind ?? 'Hecho para ti'} title={entry.title} meta={meta} description={description}>{buttons}</Hero>
       {nav.renderTracks(entry.tracks)}
     </>
   );
@@ -246,8 +256,10 @@ const ui = StyleSheet.create({
   centered: { textAlign: 'center' },
   subtitleLink: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 32 },
   description: { marginVertical: 0 },
-  bar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm },
+  bar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: spacing.sm },
   actions: { marginTop: spacing.lg, marginBottom: spacing.sm },
+  actionsBeside: { marginTop: spacing.md, alignSelf: 'stretch' },
+  after: { height: spacing.lg },
   genreActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.xl, marginBottom: spacing.sm },
   about: { marginTop: spacing.sm },
   footer: { marginTop: spacing.xl },

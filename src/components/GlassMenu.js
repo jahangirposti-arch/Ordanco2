@@ -68,7 +68,7 @@ function MenuRow({ item, height, onChoose }) {
  *
  * Native glass is not drawn under a parent that fades: there the pane only grows, and what fades is what it holds.
  */
-function GlassMenu({ menu, onGone }) {
+function GlassMenu({ menu, dock, onGone }) {
   const { color, scheme, reduceMotion, highContrast } = useFolioTheme();
   const native = useNativeGlass();
   const screen = useWindowDimensions();
@@ -80,7 +80,7 @@ function GlassMenu({ menu, onGone }) {
   const height = Math.round(rowHeight * Math.min(1.7, scale));
   const width = Math.min(screen.width - insets.left - insets.right - menuGutter * 2, Math.round(paneWidth * Math.min(1.35, scale)));
   // Where it opened is where it stays, also if the keyboard was still going down.
-  const [place] = useState(() => menuPlace(menu.at, { width, height: height * menu.items.length + rowsPadding * 2 }, screen, insets));
+  const [place] = useState(() => menuPlace(menu.at, { width, height: height * menu.items.length + rowsPadding * 2 }, screen, insets, dock));
 
   const [leave] = useState(() => action => {
     if (leaving.current) return;
@@ -111,7 +111,7 @@ function GlassMenu({ menu, onGone }) {
   const rows = useAnimatedStyle(() => ({ opacity: interpolate(open.get(), [.25, .8], [0, 1], 'clamp') }));
 
   return (
-    <View style={StyleSheet.absoluteFill} accessibilityViewIsModal onAccessibilityEscape={() => leave()}>
+    <View style={ui.over} accessibilityViewIsModal onAccessibilityEscape={() => leave()}>
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: scheme === 'light' ? 'rgba(8, 24, 23, .3)' : 'rgba(0, 0, 0, .56)' }, dim]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Cerrar el menú" style={StyleSheet.absoluteFill} onPress={() => leave()} />
       </Animated.View>
@@ -135,20 +135,22 @@ function GlassMenu({ menu, onGone }) {
   );
 }
 
-/** Where the menus of `showMenu` appear. Drawn over the page, or over the player while it is open. */
-export function MenuHost() {
+/** Where the menus of `showMenu` appear. Drawn over the page and its dock, `dock` points tall, or over the player while it is open. */
+export function MenuHost({ dock = 0 }) {
   const [menu, setMenu] = useState(/** @type {OpenMenu | null} */ (null));
   useEffect(() => {
     present = setMenu;
     return () => { if (present === setMenu) present = null; };
   }, []);
   if (!menu) return null;
-  return <GlassMenu key={menu.id} menu={menu} onGone={() => setMenu(current => (current?.id === menu.id ? null : current))} />;
+  return <GlassMenu key={menu.id} menu={menu} dock={dock} onGone={() => setMenu(current => (current?.id === menu.id ? null : current))} />;
 }
 
 const radius = 36;
 
 const ui = StyleSheet.create({
+  // The dock (2) and the shade of the status bar (3) rise over their parents to where this is: it has to be over them.
+  over: { ...StyleSheet.absoluteFill, zIndex: 4 },
   pane: { position: 'absolute', borderRadius: radius, borderCurve: 'continuous', overflow: 'hidden' },
   fill: { flex: 1 },
   rows: { paddingVertical: rowsPadding },

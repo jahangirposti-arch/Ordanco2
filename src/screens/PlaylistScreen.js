@@ -3,6 +3,8 @@ import { BackHandler, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInp
 import { showAlert } from '../components/AppAlert.js';
 import Feather from '@expo/vector-icons/Feather';
 import Animated from 'react-native-reanimated';
+import { AliveCover } from '../components/AliveCover.js';
+import { AmbientLight } from '../components/AmbientLight.js';
 import { Artwork } from '../components/Artwork.js';
 import { ActionButton, BackButton, EmptyState, GlassButton, IconButton, RoundAction } from '../components/Controls.js';
 import { DraggableList } from '../components/DraggableList.js';
@@ -14,7 +16,8 @@ import { SlidingList } from '../components/SlidingList.js';
 import { ImportProgress } from '../library/ImportProgress.js';
 import { repeatedPositions } from '../library/playlistDuplicates.js';
 import { PlaylistSuggestions } from '../library/PlaylistSuggestions.js';
-import { PlaylistCover, playlistTone } from '../library/PlaylistCover.js';
+import { PlaylistCover, playlistArt, playlistTone } from '../library/PlaylistCover.js';
+import { heroSize } from './heroSize.js';
 import { shareMessage, totalDuration } from '../library/playlistText.js';
 import { playlistSorts, playlistView } from '../library/playlistView.js';
 import { uniqueRecordings } from '../playback/recordingIdentity.js';
@@ -83,7 +86,9 @@ function PlaylistPage({ list, tracksById, layout, actions, nav, editable, frame,
   const tracks = useMemo(() => playlistView(ordered, { query: reordering ? '' : query, sort }), [ordered, query, reordering, sort]);
   usePrepareFirst(nav, tracks[0]);
   const duration = totalDuration(ordered);
-  const coverSize = Math.round(Math.min(layout.wide ? 220 : 240, layout.contentWidth * (layout.wide ? .3 : .62)));
+  const beside = layout.desk && layout.wide;
+  const coverSize = heroSize(layout, 240);
+  const art = playlistArt(list, tracksById);
   const count = list.ids.length;
   const meta = [`${count} ${count === 1 ? 'canción' : 'canciones'}`, duration].filter(Boolean).join(' · ');
   // The same song twice is shown once: the menu offers to take the copies out.
@@ -123,6 +128,7 @@ function PlaylistPage({ list, tracksById, layout, actions, nav, editable, frame,
   };
   const openMenu = () => nav.showEntryMenu(list, { page: true, songs: tracks, sheet, more: [
     { icon: 'create-outline', label: 'Editar nombre y descripción', disabled: !editable, onPress: () => nav.showDialog('details', { playlistId: list.id }) },
+    { icon: 'color-palette-outline', label: 'Diseñar portada', disabled: !editable, onPress: () => nav.showDialog('cover', { playlistId: list.id, ...sheet }) },
     { icon: 'checkmark-done-outline', label: 'Seleccionar canciones', disabled: !tracks.length, onPress: () => nav.startPicking(null, tracks) },
   ] });
   const options = <GlassButton icon="more-horizontal" label="Más opciones de la playlist" onPress={openMenu} />;
@@ -145,21 +151,23 @@ function PlaylistPage({ list, tracksById, layout, actions, nav, editable, frame,
     onSort={() => nav.showDialog('sort', { sort, onSort: next => actions.updatePlaylist(list.id, { sort: next }) })} /> : null;
   const header = (
     <>
+      {beside ? <AmbientLight track={art.track ?? art.tracks?.[0]} /> : null}
       <View style={ui.bar}><BackButton onPress={onBack} label="Biblioteca" />{options}</View>
       <View style={[ui.hero, layout.wide && ui.heroWide]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Cambiar la portada" accessibilityHint="Elige una imagen de tu dispositivo"
           disabled={!editable} onPress={() => actions.chooseCover(list.id).catch(() => onFeedback('No se pudo usar esa imagen.'))}
           style={({ pressed }) => [pressed && styles.pressed]}>
-          <PlaylistCover list={list} tracksById={tracksById} size={coverSize} />
+          <AliveCover {...art} size={coverSize}><PlaylistCover list={list} tracksById={tracksById} size={coverSize} /></AliveCover>
         </Pressable>
         <View style={[ui.heroCopy, layout.wide && ui.heroCopyWide]}>
           <Text style={styles.overline}>Playlist</Text>
           <Text accessibilityRole="header" style={[styles.title, !layout.wide && ui.centered]}>{list.title}</Text>
           {list.description ? <Text style={[styles.intro, ui.description, !layout.wide && ui.centered]}>{list.description}</Text> : null}
           <Text style={[styles.muted, !layout.wide && ui.centered]}>{meta}</Text>
+          {beside ? <View style={ui.actionsBeside}>{buttons}</View> : null}
         </View>
       </View>
-      <View style={ui.actions}>{buttons}</View>
+      {beside ? <View style={ui.after} /> : <View style={ui.actions}>{buttons}</View>}
       {importing}
       {tools}
       {reorderBar}
@@ -242,7 +250,9 @@ const ui = StyleSheet.create({
   description: { marginVertical: 0 },
   centered: { textAlign: 'center' },
   actions: { marginTop: spacing.lg, marginBottom: spacing.lg },
-  bar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm },
+  actionsBeside: { marginTop: spacing.md, alignSelf: 'stretch' },
+  after: { height: spacing.lg },
+  bar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: spacing.sm },
   tools: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm },
   search: { minHeight: 44, borderRadius: 22 },
   input: { minHeight: 42, fontSize: 16, paddingVertical: 0 },

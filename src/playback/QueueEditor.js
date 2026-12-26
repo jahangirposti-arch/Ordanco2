@@ -1,5 +1,5 @@
 import React, { startTransition, useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Animated, { FadeIn, FadeOut, Keyframe, LinearTransition, useAnimatedScrollHandler, useDerivedValue, useSharedValue } from 'react-native-reanimated';
 import { splitTitle } from '../catalog/cleanTitle.js';
@@ -127,9 +127,10 @@ function QueuePart({ entries, start, dispatchQueue, marked = false, scroll, moti
  * What comes next, in the three parts it plays in (queueSections): the songs queued by hand, what follows of what was
  * put on, and the recommendations after it. `inside` the player, which already shows the song and its controls, it is only
  * shuffle, repeat and the list, and its first title says how much is left and carries its actions: a page of its own that scrolls, with `padding` at its sides, down
- * to `covered` points from the foot of the view, where the controls begin. `onNotice` says what was taken out, with a way back.
+ * to `covered` points from the foot of the view, where the controls begin. In the panel of a computer it leaves
+ * `foot` points free under the last song. `onNotice` says what was taken out, with a way back.
  */
-export function QueueEditor({ audio, radio, onSave, onNotice, inside = false, padding = 0, covered = 0 }) {
+export function QueueEditor({ audio, radio, onSave, onNotice, inside = false, padding = 0, covered = 0, foot = 0 }) {
   const { styles, reduceMotion } = useFolioTheme();
   const motion = reduceMotion ? {} : { layout: reflow, exiting: partOut };
   const { session, status, dispatchQueue, track, playIcon, playLabel, togglePlayback, cycleRepeat, toggleShuffle } = audio;
@@ -202,7 +203,7 @@ export function QueueEditor({ audio, radio, onSave, onNotice, inside = false, pa
       {count || inside ? null : <SectionHeader title="A continuación" />}
       {count ? null : (
         <EmptyState icon="list" title="La cola está vacía"
-          text={session.repeat === 'all' && track ? 'Con Repetir todo, la selección volverá a empezar al terminar.' : 'Mantén pulsada una canción para ponerla a continuación.'} />
+          text={session.repeat === 'all' && track ? 'Con Repetir todo, la selección volverá a empezar al terminar.' : Platform.OS === 'web' ? 'Haz clic derecho en una canción para ponerla a continuación.' : 'Mantén pulsada una canción para ponerla a continuación.'} />
       )}
       <Animated.View style={styles.spaceAbove} layout={motion.layout}>
         {count ? <RadioState radio={radio?.status === 'loading' ? radio : null} hasTrack={false} /> : <RadioState radio={radio} hasTrack={!!track} />}
@@ -215,8 +216,8 @@ export function QueueEditor({ audio, radio, onSave, onNotice, inside = false, pa
   if (!inside) return content;
   // It goes on under the air above the controls, where its rows finish dissolving.
   return (
-    <Animated.ScrollView style={[styles.grow, { marginBottom: Math.max(0, covered - spacing.lg) }]} contentContainerStyle={{ paddingHorizontal: padding, paddingBottom: spacing.xxl }}
-      onScroll={onScroll} scrollEventThrottle={16} onLayout={event => { bottom.set(event.nativeEvent.layout.height); }} showsVerticalScrollIndicator={false}>
+    <Animated.ScrollView style={[styles.grow, { marginBottom: Math.max(0, covered - spacing.lg) }]} contentContainerStyle={{ paddingHorizontal: padding, paddingBottom: spacing.xxl + foot }}
+      onScroll={onScroll} scrollEventThrottle={16} onLayout={event => { bottom.set(event.nativeEvent.layout.height - Math.max(0, foot - spacing.lg)); }} showsVerticalScrollIndicator={false}>
       {content}
     </Animated.ScrollView>
   );

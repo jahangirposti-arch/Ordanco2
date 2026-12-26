@@ -2,7 +2,7 @@ import React, { createContext, use } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { BlurTargetView, BlurView } from 'expo-blur';
 import { GlassContainer, GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
-import Animated from 'react-native-reanimated';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useFolioTheme } from '../theme/context.js';
 import { blur } from '../theme/tokens.js';
 import { glide } from './glide.js';
@@ -10,9 +10,11 @@ import { glide } from './glide.js';
 /**
  * Liquid Glass, in one place. Every glass surface of the app is drawn here and nowhere else.
  *
- * - iOS 26+: Apple's own material (GlassView). Nothing is added to it: no border, glow, shadow or gradient.
+ * - iOS 26+: Apple's own material (GlassView). Nothing is added to it: no border, glow, shadow or gradient. The dock has a
+ *   bed behind its own (FoldingDock), so that a piece never is without a ground.
  * - iOS before 26: a smooth semi-opaque surface with a 1 pt border. No blur imitating glass.
  * - Android: a live blur of the content behind (Android 12+) or a translucent surface.
+ * - Windows: the same live blur.
  * - Reduce Transparency or Increase Contrast: an opaque surface, on every platform.
  *
  * Glass never samples glass: a surface inside glass (InsideGlassContext) becomes a dense ListFill instead.
@@ -27,6 +29,9 @@ function detectNativeGlass() {
 
 export const NATIVE_GLASS = detectNativeGlass();
 const ANDROID_BLUR = Platform.OS === 'android' && Number(Platform.Version) >= 31;
+// The window of Windows blurs whatever is behind by itself, as iOS does.
+const WINDOW_BLUR = Platform.OS === 'web';
+const AnimatedGlass = Animated.createAnimatedComponent(GlassView);
 
 /** A ref to the content that floating glass blurs on Android. Provided around both the content and its chrome. */
 export const GlassTargetContext = createContext(null);
@@ -61,7 +66,7 @@ function hasTarget(target) {
 
 /**
  * Which material this place of the tree renders: `liquid` (native glass), `surface` (iOS before 26),
- * `blur` (Android 12+ over a blur target), `tinted` (other Android), `solid` (reduced transparency or increased
+ * `blur` (Windows, and Android 12+ over a blur target), `tinted` (other Android), `solid` (reduced transparency or increased
  * contrast) or `inside` (already within glass).
  */
 export function useGlassTier() {
@@ -72,7 +77,7 @@ export function useGlassTier() {
   if (inside) return 'inside';
   if (NATIVE_GLASS) return 'liquid';
   if (Platform.OS === 'ios') return 'surface';
-  return ANDROID_BLUR && hasTarget(target) ? 'blur' : 'tinted';
+  return WINDOW_BLUR || (ANDROID_BLUR && hasTarget(target)) ? 'blur' : 'tinted';
 }
 
 export function useNativeGlass() {
@@ -88,15 +93,21 @@ export function useOnGlass() {
   return use(InsideGlassContext) === true && NATIVE_GLASS && !solidSurfaces;
 }
 
+/** Native glass that changes size: its corners follow `rounded`, a shared value, as it does not make them smaller by itself. */
+function MovingGlass({ rounded, style, ...props }) {
+  const corners = useAnimatedStyle(() => ({ borderRadius: rounded.get() }));
+  return <AnimatedGlass {...props} style={[style, corners]} />;
+}
+
 /**
  * The material layer. It fills its parent (which clips it with the same radius) and goes as the parent's first
  * child, under the content. `interactive` lets the native glass answer the finger: the content above it must then
  * ignore touches (pointerEvents="none") so the touch reaches the glass and bubbles to the parent Pressable.
- * `role` names the material (see glassRoles); `variant` is Apple's `regular` or `clear` (controls over artwork); `dense` tints it for dialogs with paragraphs.
+ * `rounded` is a shared value with the radius, for glass that changes size. `role` names the material (see glassRoles); `variant` is Apple's `regular` or `clear` (controls over artwork); `dense` tints it for dialogs with paragraphs.
  */
 export function GlassFill({ radius = 22, interactive = false, role = 'regular', variant = glassRoles[role].variant, tintColor,
-  dense = Boolean(glassRoles[role].dense), appear = false }) {
-  const { scheme, color, highContrast, reduceMotion } = useFolioTheme();
+  dense = Boolean(glassRoles[role].dense), appear = false, rounded }) {
+  const { scheme, appScheme, color, highContrast, reduceMotion } = useFolioTheme();
   const target = use(GlassTargetContext);
   const tier = useGlassTier();
   const light = scheme === 'light';
@@ -107,12 +118,15 @@ export function GlassFill({ radius = 22, interactive = false, role = 'regular', 
   if (tier === 'inside') return <ListFill radius={radius} />;
   if (tier === 'liquid') {
     const style = variant === 'clear' && !dense ? 'clear' : 'regular';
-    return (
-      <GlassView pointerEvents={interactive ? 'auto' : 'none'} style={shape} isInteractive={interactive}
-        glassEffectStyle={appear && !reduceMotion ? { style, animate: true, animationDuration: 0.35 } : style}
-        colorScheme={light ? 'light' : 'dark'}
-        tintColor={tintColor ?? (dense ? color.glassDense : undefined)} />
-    );
+    // Glass in a group takes the appearance of the window, whatever its own is: over a dark page of a light app it is its tint
+    // that makes the dock as dark as it is by night.
+    const tint = dense ? color.glassDense : floating && !light && appScheme === 'light' ? color.glassVeil : undefined;
+    const material = {
+      pointerEvents: /** @type {'auto' | 'none'} */ (interactive ? 'auto' : 'none'), style: shape, isInteractive: interactive,
+      glassEffectStyle: appear && !reduceMotion ? { style, animate: true, animationDuration: 0.35 } : style,
+      colorScheme: /** @type {'light' | 'dark'} */ (light ? 'light' : 'dark'), tintColor: tintColor ?? tint,
+    };
+    return rounded ? <MovingGlass rounded={rounded} {...material} /> : <GlassView {...material} />;
   }
   if (tier === 'blur') {
     return (
@@ -155,10 +169,10 @@ export function GlassGroup({ children, style, spacing }) {
  * dense surfaces instead of more glass. `prominent` makes a denser pane for dialogs and popovers with text.
  */
 export function GlassSurface({ children, style, radius = 22, interactive = false, tintColor, prominent = false, appear = false,
-  role = prominent ? 'dialog' : 'regular', variant }) {
+  role = prominent ? 'dialog' : 'regular', variant, rounded }) {
   return (
     <View style={[style, { borderRadius: radius, borderCurve: 'continuous', overflow: 'hidden' }]}>
-      <GlassFill radius={radius} interactive={interactive} role={role} variant={variant} tintColor={tintColor} dense={prominent || undefined} appear={appear} />
+      <GlassFill radius={radius} interactive={interactive} role={role} variant={variant} tintColor={tintColor} dense={prominent || undefined} appear={appear} rounded={rounded} />
       <InsideGlassContext.Provider value={true}>{children}</InsideGlassContext.Provider>
     </View>
   );

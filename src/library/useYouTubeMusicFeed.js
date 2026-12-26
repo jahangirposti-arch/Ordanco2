@@ -1,16 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
-import { rememberYouTubeTracks } from '../catalog/providers/youtubeMusic.js';
-import { youtubeVideoId } from '../services/youtubeData.js';
+import { loadKnown, rememberYouTubeTracks } from '../catalog/providers/youtubeMusic.js';
 import { getCharts, getMoods, getMusicHome, getNewReleases } from '../services/youtubeMusic.js';
 
 const halfHour = 30 * 60_000;
 // Home is kept on the device (src/app/queryPersistence.js): within two hours, opening the app asks YouTube nothing.
 const twoHours = 4 * halfHour;
 
-/** Songs shown on Home are remembered, so a restored queue or favourite keeps its details. */
-function remember(shelves) {
-  rememberYouTubeTracks(shelves.flatMap(shelf => shelf.entries.filter(entry => youtubeVideoId(entry))));
-  return shelves;
+/** Songs shown on Home are remembered, so a restored queue or favourite keeps its details, and shown with the covers they are known by. */
+async function remember(shelves) {
+  await loadKnown();
+  return shelves.map(shelf => ({ ...shelf, entries: rememberYouTubeTracks(shelf.entries) }));
 }
 
 /**
@@ -20,7 +19,7 @@ function remember(shelves) {
  */
 export function useYouTubeMusicFeed({ chip = null, enabled = true, general = true } = {}) {
   const home = useQuery({ queryKey: ['ytm-home', 'all'], enabled, staleTime: twoHours,
-    queryFn: async ({ signal }) => { const page = await getMusicHome(null, { signal }); remember(page.shelves); return page; } });
+    queryFn: async ({ signal }) => { const page = await getMusicHome(null, { signal }); return { ...page, shelves: await remember(page.shelves) }; } });
   const mood = useQuery({ queryKey: ['ytm-home', chip], enabled: enabled && Boolean(chip), staleTime: twoHours,
     queryFn: async ({ signal }) => remember((await getMusicHome(chip, { signal })).shelves) });
   // New releases, charts and moods are for everyone: once Home knows the listener, it does not ask for them.

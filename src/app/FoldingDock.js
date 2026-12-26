@@ -1,114 +1,151 @@
-import React, { useState } from 'react';
-import { I18nManager, Pressable, StyleSheet, View } from 'react-native';
-import Animated, { Keyframe, interpolate, useAnimatedReaction, useAnimatedStyle } from 'react-native-reanimated';
+import React, { useEffect, useState } from 'react';
+import { I18nManager, StyleSheet, View } from 'react-native';
+import Animated, { interpolate, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
+import { SearchField } from '../components/SearchField.js';
 import { PlaybackDock } from '../playback/PlaybackDock.js';
-import { GlideIcon } from '../components/glide.js';
-import { GlassSurface, useFolioTheme } from '../theme/appearance.js';
-import { curves, durations, spacing } from '../theme/tokens.js';
-import { Navigation, tabs } from './Navigation.js';
+import { glide } from '../components/glide.js';
+import { GlassGroup, GlassSurface, useFolioTheme, useNativeGlass } from '../theme/appearance.js';
+import { durations, spacing } from '../theme/tokens.js';
+import { Arriving } from './Arriving.js';
+import { dockShape, dockSizes } from './dockShape.js';
+import { Navigation, SearchCircle, TabCircle, barHeight, pillTabs } from './Navigation.js';
 
-const gap = spacing.sm;
-const playerHeight = 60;
-export const foldedHeight = 50;
+const opening = { duration: 420, dampingRatio: 1 };
+// Pieces of glass closer than this melt into each other, as they do while the dock folds and never at rest.
+const melting = dockSizes.gap - 2;
+// Under the field of Buscar and under the keyboard, where the mini player waits while something is being written.
+const under = 160;
+const hidden = { accessibilityElementsHidden: true, importantForAccessibility: /** @type {'no-hide-descendants'} */ ('no-hide-descendants') };
 
-const playerEnter = new Keyframe({
-  0: { transform: [{ translateY: spacing.md }] },
-  100: { transform: [{ translateY: 0 }], easing: curves.easeOut },
-}).duration(durations.base);
-
-/** A tab on its own, as a round button of glass. */
-function TabCircle({ symbol, label, selected, onPress }) {
-  const { color, styles } = useFolioTheme();
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
-      style={({ pressed }) => [StyleSheet.absoluteFill, ui.center, pressed && styles.pressed]}>
-      <GlideIcon name={selected ? symbol : `${symbol}-outline`} size={22} color={selected ? color.accent : color.ink} />
-    </Pressable>
-  );
+/**
+ * What a piece of the dock has behind its native glass, in the colours of the page. The system leaves a small piece all but
+ * clear, and now and then draws none: the icon of Buscar would be alone over the page. It goes under the group of the glass,
+ * never in it, where it could cover it.
+ */
+function Bed({ radius }) {
+  const { color } = useFolioTheme();
+  return <Animated.View style={[StyleSheet.absoluteFill, ui.bed, { borderRadius: radius, backgroundColor: color.glassBed, borderColor: color.glassEdge }, glide]} />;
 }
 
 /**
- * The dock of Android phones. As the page scrolls down its two rows become one, as the tab bar of iOS 26 does: the bar
- * closes into the open tab, the mini player comes down beside it, and Search keeps a button of its own at the end. The
- * open tab, or scrolling up, brings it back. `progress` runs from 0 (in full) to 1 (folded) and `fold` is where it is
- * heading. The room it takes never changes, so the page under it does not move.
+ * The dock of phones held upright: the same one in every page of the app, which is never put away and only changes shape
+ * (dockShape). As the page scrolls down its two rows become one, as the tab bar of iOS 26 does: the pill closes into the
+ * open tab, the mini player comes down beside it, smaller, and Buscar stays in its circle at the end. The open tab, or
+ * scrolling up, brings it back. In Buscar the pill closes into the tab one comes from, which is the way back, and the circle
+ * opens into the field; there it folds as well, and the circle gives the field back.
+ *
+ * `progress` runs from 0 (in full) to 1 (folded), `aim` is where it is heading and `fold` what the page asks for. The room it
+ * takes does not change as it folds, so the page under it does not move. `bar` takes the place of the mini player while songs
+ * are being chosen. `search` is what the field needs, `searching` whether it is open and `typing` whether the keyboard is.
+ * `room` is the width there is, to start from before it is measured.
  */
-export function FoldingDock({ audio, song, fold, progress, hasPlayer, tab, onSelectTab, onOpenPlayer, onOpenQueue, frame, cover, showTools }) {
+export function FoldingDock({ audio, song, fold, aim, progress, hasPlayer, bar, tab, onSelectTab, search, searching, typing, onOpenPlayer, onOpenQueue, frame, cover, showTools, room }) {
   const { color, highContrast, reduceMotion } = useFolioTheme();
-  const [width, setWidth] = useState(0);
-  const [tabsHeight, setTabsHeight] = useState(58);
+  const [width, setWidth] = useState(room);
+  const [row, setRow] = useState(barHeight.full);
   // What can be touched and what is read aloud; the movement itself never waits for React.
   const [folded, setFolded] = useState(false);
-  useAnimatedReaction(() => fold.get() === 1, (now, before) => {
+  useAnimatedReaction(() => aim.get() === 1, (now, before) => {
     if (now !== before) scheduleOnRN(setFolded, now);
   });
-  const index = Math.max(0, tabs.findIndex(item => item.id === tab));
-  const current = tabs[index];
-  const search = tabs.find(item => item.id === 'search');
-  const searching = current === search;
-  const aside = foldedHeight + gap;
-  const playerWidth = Math.max(0, width - aside * (searching ? 1 : 2));
-  // The open tab stays in sight while the bar closes over it.
-  const center = spacing.xs + (width - spacing.xs * 2) / tabs.length * (index + .5);
-  const slide = (I18nManager.isRTL ? 1 : -1) * (center - foldedHeight / 2);
+  const open = useSharedValue(searching ? 1 : 0);
+  useEffect(() => { open.set(reduceMotion ? Number(searching) : withSpring(Number(searching), opening)); }, [open, reduceMotion, searching]);
+  const away = useDerivedValue(() => (reduceMotion ? Number(typing) : withTiming(Number(typing), { duration: durations.base })));
 
-  const player = useAnimatedStyle(() => ({
-    // React Native turns `left` round in right-to-left layouts.
-    left: interpolate(progress.get(), [0, 1], [0, aside]),
-    bottom: interpolate(progress.get(), [0, 1], [tabsHeight + gap, 0]),
-    width: interpolate(progress.get(), [0, 1], [width, playerWidth]),
-    height: interpolate(progress.get(), [0, 1], [playerHeight, foldedHeight]),
-  }));
-  const bar = useAnimatedStyle(() => ({
-    width: interpolate(progress.get(), [0, 1], [width, foldedHeight]),
-    height: interpolate(progress.get(), [0, 1], [tabsHeight, foldedHeight]),
-  }));
-  const full = useAnimatedStyle(() => ({
-    opacity: interpolate(progress.get(), [0, .6], [1, 0], 'clamp'),
-    transform: [{ translateX: slide * progress.get() }, { translateY: (foldedHeight - tabsHeight) / 2 * progress.get() }],
-  }));
-  const open = useAnimatedStyle(() => ({ opacity: interpolate(progress.get(), [.4, 1], [0, 1], 'clamp') }));
-  const end = useAnimatedStyle(() => ({
-    opacity: interpolate(progress.get(), [.3, .9], [0, 1], 'clamp'),
-    transform: [{ scale: interpolate(progress.get(), [0, 1], [.6, 1]) }],
-  }));
+  const { back } = search;
+  // On Buscar, and on a page opened from it, the pill closes into the tab one comes from.
+  const index = Math.max(0, pillTabs.findIndex(item => item.id === (tab === 'search' ? back.id : tab)));
+  const current = pillTabs[index];
+  const wide = Math.max(row, width - row - dockSizes.gap);
+  // That tab stays in sight while the pill closes over it.
+  const center = spacing.xs + (wide - spacing.xs * 2) / pillTabs.length * (index + .5);
+  const slide = (I18nManager.isRTL ? 1 : -1) * (center - dockSizes.folded / 2);
+
+  // React Native turns `left` round in right-to-left layouts.
+  const player = useAnimatedStyle(() => ({ ...dockShape(width, row, progress.get(), open.get()).player, transform: [{ translateY: away.get() * under }] }));
+  const start = useAnimatedStyle(() => dockShape(width, row, progress.get(), open.get()).start);
+  const end = useAnimatedStyle(() => dockShape(width, row, progress.get(), open.get()).end);
+  const rounded = useDerivedValue(() => dockShape(width, row, progress.get(), 0).start.height / 2);
+  const playerRounded = useDerivedValue(() => dockShape(width, row, progress.get(), 0).player.height / 2);
+  const lift = useSharedValue(0);
+  const lifted = useAnimatedStyle(() => ({ transform: [{ translateY: lift.get() }] }));
+  const native = useNativeGlass();
+
+  const closing = useAnimatedStyle(() => {
+    const closed = Math.max(progress.get(), open.get());
+    return {
+      opacity: interpolate(closed, [0, .5], [1, 0], 'clamp'),
+      transform: [{ translateX: slide * closed }, { translateY: (dockSizes.folded - row) / 2 * progress.get() }],
+    };
+  });
+  const closedIn = useAnimatedStyle(() => ({ opacity: interpolate(Math.max(progress.get(), open.get()), [.4, .9], [0, 1], 'clamp') }));
+  // The magnifier of the circle is where the field has its own: one becomes the other.
+  const glass = useAnimatedStyle(() => {
+    const size = dockShape(width, row, progress.get(), 0).start.height;
+    return { width: size, opacity: interpolate(open.get() * (1 - progress.get()), [.3, .8], [1, 0], 'clamp') };
+  });
+  const words = useAnimatedStyle(() => ({ opacity: interpolate(open.get() * (1 - progress.get()), [.35, .9], [0, 1], 'clamp') }));
+
   const edge = highContrast && { borderWidth: 1, borderColor: color.faint };
-  const hidden = { accessibilityElementsHidden: true, importantForAccessibility: /** @type {'no-hide-descendants'} */ ('no-hide-descendants') };
-
+  const closed = folded || searching;
+  const fielded = searching && !folded;
+  const unfold = () => fold.set(0);
+  const playing = hasPlayer && !bar;
   return (
-    <View pointerEvents="box-none" style={{ height: tabsHeight + (hasPlayer ? playerHeight + gap : 0) }}
+    <View pointerEvents="box-none" style={{ height: row + (bar || (playing && !typing) ? dockSizes.player + dockSizes.gap : 0) }}
       onLayout={event => setWidth(event.nativeEvent.layout.width)}>
-      {width > 0 ? <>
-        {hasPlayer ? <Animated.View key="player" entering={reduceMotion ? undefined : playerEnter} style={[ui.piece, player]}>
-          <PlaybackDock audio={audio} {...song} onOpenPlayer={onOpenPlayer} onOpenQueue={onOpenQueue} frame={frame} cover={cover} showTools={showTools} fold={progress} />
+      {native ? <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        {playing ? <Animated.View key="player" style={[ui.piece, player]}>
+          <Arriving style={ui.fill}><Animated.View style={[ui.fill, lifted]}><Bed radius={dockSizes.player / 2} /></Animated.View></Arriving>
         </Animated.View> : null}
-        <Animated.View collapsable={false} accessibilityRole={folded ? undefined : 'tablist'} style={[ui.piece, ui.bar, edge, bar]}>
-          <GlassSurface role="floating" radius={31} style={ui.fill}>
-            <Animated.View pointerEvents={folded ? 'none' : 'auto'} {...(folded ? hidden : null)} style={[ui.full, { width }, full]}
-              onLayout={event => setTabsHeight(Math.round(event.nativeEvent.layout.height))}>
+        <Animated.View style={[ui.piece, ui.start, start]}><Bed radius={row / 2} /></Animated.View>
+        <Animated.View style={[ui.piece, ui.end, end]}><Bed radius={row / 2} /></Animated.View>
+      </View> : null}
+      <GlassGroup style={StyleSheet.absoluteFill} spacing={melting}>
+        {playing ? <Animated.View key="player" pointerEvents={typing ? 'none' : 'box-none'} {...(typing ? hidden : null)} style={[ui.piece, player]}>
+          <Arriving style={ui.fill}>
+            <PlaybackDock audio={audio} {...song} onOpenPlayer={onOpenPlayer} onOpenQueue={onOpenQueue} frame={frame} cover={cover} showTools={showTools} fold={progress} rounded={playerRounded} lift={lift} />
+          </Arriving>
+        </Animated.View> : null}
+        {bar ? <Arriving key="bar" style={[ui.piece, ui.bar, { bottom: row + dockSizes.gap }]}>{bar}</Arriving> : null}
+        <Animated.View collapsable={false} accessibilityRole={closed ? undefined : 'tablist'} style={[ui.piece, ui.start, { borderRadius: row / 2 }, edge, start]}>
+          <GlassSurface role="floating" radius={row / 2} rounded={rounded} style={ui.fill}>
+            <Animated.View pointerEvents={closed ? 'none' : 'auto'} {...(closed ? hidden : null)} style={[ui.tabs, { width: wide }, closing]}
+              onLayout={event => setRow(Math.round(event.nativeEvent.layout.height))}>
               <Navigation tab={tab} onSelect={onSelectTab} />
             </Animated.View>
-            <Animated.View pointerEvents={folded ? 'auto' : 'none'} {...(folded ? null : hidden)} style={[StyleSheet.absoluteFill, open]}>
-              <TabCircle symbol={current.symbol} selected label={`${current.label}. Mostrar todas las pestañas`} onPress={() => fold.set(0)} />
+            <Animated.View pointerEvents={closed ? 'auto' : 'none'} {...(closed ? null : hidden)} style={[StyleSheet.absoluteFill, closedIn]}>
+              {searching ? <TabCircle symbol={back.symbol} label={`Volver a ${back.label}`} onPress={search.onBack} />
+                : <TabCircle symbol={current.symbol} selected={tab !== 'search'} onPress={unfold}
+                  label={tab === 'search' ? 'Mostrar todas las pestañas' : `${current.label}. Mostrar todas las pestañas`} />}
             </Animated.View>
           </GlassSurface>
         </Animated.View>
-        {searching ? null : <Animated.View pointerEvents={folded ? 'auto' : 'none'} {...(folded ? null : hidden)} style={[ui.piece, ui.end, edge, end]}>
-          <GlassSurface role="floating" radius={foldedHeight / 2} style={ui.fill}>
-            <TabCircle symbol={search.symbol} label={search.label} onPress={() => onSelectTab(search.id)} />
+        <Animated.View collapsable={false} style={[ui.piece, ui.end, { borderRadius: row / 2 }, edge, end]}>
+          <GlassSurface role="floating" radius={row / 2} rounded={rounded} style={ui.fill}>
+            <Animated.View pointerEvents={fielded ? 'none' : 'auto'} {...(fielded ? hidden : null)} style={[ui.glass, glass]}>
+              {searching ? <TabCircle symbol="search" selected label="Mostrar el buscador" onPress={unfold} />
+                : <SearchCircle selected={tab === 'search'} onSelect={onSelectTab} />}
+            </Animated.View>
+            <Animated.View pointerEvents={fielded ? 'auto' : 'none'} {...(fielded ? null : hidden)} style={[ui.words, { width: wide, height: row }, words]}>
+              <SearchField bare query={search.query} kind={search.kind} onChange={search.onQuery} onSubmit={search.onSubmit} />
+            </Animated.View>
           </GlassSurface>
-        </Animated.View>}
-      </> : null}
+        </Animated.View>
+      </GlassGroup>
     </View>
   );
 }
 
 const ui = StyleSheet.create({
   fill: { flex: 1 },
-  center: { alignItems: 'center', justifyContent: 'center' },
   piece: { position: 'absolute' },
-  bar: { left: 0, bottom: 0, borderRadius: 31 },
-  end: { right: 0, bottom: 0, width: foldedHeight, height: foldedHeight, borderRadius: foldedHeight / 2 },
-  full: { position: 'absolute', top: 0, left: 0 },
+  bed: { borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth },
+  bar: { left: 0, right: 0, height: dockSizes.player, justifyContent: 'center' },
+  start: { left: 0, bottom: 0 },
+  end: { right: 0, bottom: 0 },
+  tabs: { position: 'absolute', top: 0, left: 0 },
+  glass: { position: 'absolute', top: 0, bottom: 0, start: 0 },
+  words: { position: 'absolute', top: 0, start: 0 },
 });

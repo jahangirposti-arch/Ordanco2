@@ -4,12 +4,12 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Sharing from 'expo-sharing';
 import { captureRef } from 'react-native-view-shot';
 import { splitTitle } from '../catalog/cleanTitle.js';
-import { artworkSource, artworkTone } from '../components/Artwork.js';
+import { artworkTone, pictureSource } from '../components/Artwork.js';
 import { ActionButton } from '../components/Controls.js';
 import { success } from '../components/haptics.js';
 import { FolioTheme, useFolioTheme } from '../theme/appearance.js';
 import { usePictureTheme } from '../theme/pictureTone.js';
-import { fallbackHue, fonts, spacing } from '../theme/tokens.js';
+import { fonts, spacing } from '../theme/tokens.js';
 import { brandMark } from '../app/brandAssets.js';
 import { appName } from '../app/branding.js';
 
@@ -20,15 +20,14 @@ const imageHeight = 1920;
 /** The picture itself: the cover large, the song under it, in the colours of the cover. */
 function Card({ track, cardRef, width, onReady }) {
   const { color } = useFolioTheme();
-  const cover = artworkSource(track, 600);
+  const cover = pictureSource(track, 600);
   const { name, note } = splitTitle(track.title);
   const coverSize = Math.round(width * .74);
   return (
     <View ref={cardRef} collapsable={false} style={[ui.card, { width, height: Math.round(width * imageHeight / imageWidth), backgroundColor: color.paper }]}>
       <LinearGradient colors={[color.action ?? color.elevated, color.paper]} start={{ x: .2, y: 0 }} end={{ x: .8, y: 1 }} style={StyleSheet.absoluteFill} />
       {/* React Native's own image: the capture cannot read the pictures expo-image keeps in the graphics memory. */}
-      {cover ? <Image source={cover} onLoadEnd={onReady} fadeDuration={0} style={[ui.cover, { width: coverSize, height: coverSize }]} />
-        : <View onLayout={onReady} style={[ui.cover, { width: coverSize, height: coverSize, backgroundColor: fallbackHue(track) }]} />}
+      <Image source={cover} onLoadEnd={onReady} fadeDuration={0} style={[ui.cover, { width: coverSize, height: coverSize }]} />
       <View style={[ui.copy, { width: coverSize }]}>
         <Text style={[ui.title, { color: color.ink }]} numberOfLines={2} allowFontScaling={false}>{name}</Text>
         {note ? <Text style={[ui.note, { color: color.soft }]} numberOfLines={1} allowFontScaling={false}>{note}</Text> : null}

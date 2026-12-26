@@ -4,11 +4,11 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Sharing from 'expo-sharing';
 import { captureRef } from 'react-native-view-shot';
 import { splitTitle } from '../catalog/cleanTitle.js';
-import { artworkSource } from '../components/Artwork.js';
+import { pictureSource } from '../components/Artwork.js';
 import { ActionButton } from '../components/Controls.js';
 import { selection, success } from '../components/haptics.js';
 import { useFolioTheme } from '../theme/appearance.js';
-import { corner, fallbackHue, fonts, spacing } from '../theme/tokens.js';
+import { corner, fonts, spacing } from '../theme/tokens.js';
 import { brandMark } from '../app/brandAssets.js';
 import { appName } from '../app/branding.js';
 import { cardLines, pickLine } from './lyricLines.js';
@@ -19,7 +19,7 @@ const imageWidth = 1080;
 /** The picture itself: some lines of the song in the colours of its cover. */
 function Card({ track, lines, cardRef, onLayout, onReady }) {
   const { color } = useFolioTheme();
-  const cover = artworkSource(track, 120);
+  const cover = pictureSource(track, 120);
   const { name } = splitTitle(track.title);
   const length = lines.join(' ').length + lines.length * 8;
   const size = length < 70 ? 34 : length < 150 ? 28 : 23;
@@ -28,8 +28,7 @@ function Card({ track, lines, cardRef, onLayout, onReady }) {
       <LinearGradient colors={[color.action ?? color.elevated, color.paper]} start={{ x: 0, y: 0 }} end={{ x: .6, y: 1 }} style={StyleSheet.absoluteFill} />
       <View style={ui.song}>
         {/* React Native's own image: the capture cannot read the pictures expo-image keeps in the graphics memory. */}
-        {cover ? <Image source={cover} onLoadEnd={onReady} fadeDuration={0} style={ui.cover} />
-          : <View onLayout={onReady} style={[ui.cover, { backgroundColor: fallbackHue(track) }]} />}
+        <Image source={cover} onLoadEnd={onReady} fadeDuration={0} style={ui.cover} />
         <View style={ui.songCopy}>
           <Text style={[ui.title, { color: color.ink }]} numberOfLines={1} allowFontScaling={false}>{name}</Text>
           <Text style={[ui.artist, { color: color.soft }]} numberOfLines={1} allowFontScaling={false}>{track.artist}</Text>

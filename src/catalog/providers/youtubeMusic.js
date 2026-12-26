@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
+import { keepCover } from '../../library/videoThumbnails.js';
 import { getYouTubeAudio } from '../../services/youtubeAudio.js';
 import { youtubeVideoId } from '../../services/youtubeData.js';
 import { cleanYouTubeCredit } from '../../services/youtubeCredit.js';
@@ -25,7 +26,8 @@ function forgetOldest() {
   while (known.size > rememberedLimit) known.delete(known.keys().next().value);
 }
 
-function loadKnown() {
+/** Waits for the songs stored on the device, so that what comes next is compared with them. */
+export function loadKnown() {
   loading ??= AsyncStorage.getItem(storageKey).then(raw => {
     const stored = JSON.parse(raw ?? '[]');
     // Songs remembered before the stored ones arrived are newer, so they stay at the recent end.
@@ -34,27 +36,35 @@ function loadKnown() {
     for (const track of Array.isArray(stored) ? stored : []) {
       if (youtubeVideoId(track)) known.set(track.id, { ...track, artist: cleanYouTubeCredit(track.artist) });
     }
-    for (const track of recent) {
-      known.delete(track.id);
-      known.set(track.id, track);
-    }
+    for (const track of recent) keep(track);
     forgetOldest();
   }).catch(() => {});
   return loading;
 }
 
+/** Puts a song at the recent end. It never changes the cover of its album for a still of its video. */
+function keep(track) {
+  const kept = keepCover(track, known.get(track.id));
+  known.delete(track.id);
+  known.set(track.id, kept);
+  return kept;
+}
+
+/** Remembers these songs, and gives them back with the covers they are known by: those are the ones to show and to play. */
 export function rememberYouTubeTracks(tracks) {
-  for (const track of tracks) {
-    if (!youtubeVideoId(track) || !track.title) continue;
-    known.delete(track.id);
-    known.set(track.id, track);
-  }
+  const kept = tracks.map(track => (youtubeVideoId(track) && track.title ? keep(track) : track));
   forgetOldest();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     loadKnown().then(() => AsyncStorage.setItem(storageKey, JSON.stringify([...known.values()]))).catch(() => {});
   }, 2000);
-  return tracks;
+  return kept;
+}
+
+/** The same, for songs that have just arrived from YouTube. */
+async function remembered(tracks) {
+  await loadKnown();
+  return rememberYouTubeTracks(tracks);
 }
 
 // One artist page answers three tabs: popular songs, discography and similar artists.
@@ -114,7 +124,7 @@ export const youtubeMusicProvider = Object.freeze({
   }),
   async searchTracks(query, signal, offset = 0) {
     const page = await searchPage(query, 'songs', signal, offset);
-    return { tracks: rememberYouTubeTracks(page.entries), nextOffset: page.continuation };
+    return { tracks: await remembered(page.entries), nextOffset: page.continuation };
   },
   async searchArtists(query, signal, offset = 0) {
     const page = await searchPage(query, 'artists', signal, offset);
@@ -126,7 +136,7 @@ export const youtubeMusicProvider = Object.freeze({
   },
   async collectionTracks(id, signal, offset = 0) {
     const page = await getCollectionPage(id, { signal, continuation: firstPage(offset) ? undefined : offset });
-    return { tracks: rememberYouTubeTracks(page.tracks), nextOffset: page.continuation };
+    return { tracks: await remembered(page.tracks), nextOffset: page.continuation };
   },
   async getCollection(id, signal) {
     return (await getCollectionPage(id, { signal })).collection;
@@ -138,11 +148,11 @@ export const youtubeMusicProvider = Object.freeze({
   async artistTopTracks(id, signal, offset = 0) {
     if (firstPage(offset)) {
       const page = await artistPage(id, signal);
-      return { tracks: rememberYouTubeTracks(page.tracks), nextOffset: page.songsBrowseId ? 'songs:' + page.songsBrowseId : null };
+      return { tracks: await remembered(page.tracks), nextOffset: page.songsBrowseId ? 'songs:' + page.songsBrowseId : null };
     }
     const [kind, value] = [String(offset).slice(0, String(offset).indexOf(':')), String(offset).slice(String(offset).indexOf(':') + 1)];
     const page = kind === 'songs' ? await getCollectionPage(value, { signal }) : await getCollectionPage(null, { signal, continuation: value });
-    return { tracks: rememberYouTubeTracks(page.tracks), nextOffset: page.continuation ? 'more:' + page.continuation : null };
+    return { tracks: await remembered(page.tracks), nextOffset: page.continuation ? 'more:' + page.continuation : null };
   },
   async artistAlbums(id, signal) {
     return { collections: (await artistPage(id, signal)).albums, nextOffset: null };
@@ -157,20 +167,19 @@ export const youtubeMusicProvider = Object.freeze({
   async artistRadio(id, { signal } = {}) {
     const page = await artistPage(id, signal);
     const songs = page.radio ? await getArtistRadio(page.radio, { signal }) : [];
-    if (songs.length) return rememberYouTubeTracks(songs);
+    if (songs.length) return remembered(songs);
     const lead = page.tracks.find(track => track.externalId);
-    return lead ? rememberYouTubeTracks([lead, ...(await youtubeMusicProvider.radio(lead.externalId, { signal }))]) : [];
+    return lead ? remembered([lead, ...(await youtubeMusicProvider.radio(lead.externalId, { signal }))]) : [];
   },
   /** Songs that follow `videoId` on YouTube Music's radio, without the song itself. */
   async radio(videoId, { signal } = {}) {
     const songs = await getRadio(videoId, { signal });
-    return rememberYouTubeTracks(songs).filter(song => song.externalId !== videoId);
+    return (await remembered(songs)).filter(song => song.externalId !== videoId);
   },
   /** The YouTube Music song for a track from another catalog, to start its radio. */
   async findSong(track, { signal } = {}) {
     const song = await findSameSong(track, { signal });
-    if (song) rememberYouTubeTracks([song]);
-    return song;
+    return song ? (await remembered([song]))[0] : song;
   },
   async getTracks(ids, signal) {
     await loadKnown();

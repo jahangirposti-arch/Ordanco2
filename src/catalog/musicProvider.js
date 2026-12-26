@@ -121,6 +121,8 @@ export const localMusicProvider = Object.freeze({
       return { assetId: track.source.assetId };
     }
     const uri = typeof track.source === 'string' ? track.source : track.source?.uri;
+    // On Windows the recordings that come with the app are addresses of its own, not numbers.
+    if (typeof uri === 'string' && uri.startsWith('/')) return { uri };
     const directory = FileSystem.documentDirectory && `${FileSystem.documentDirectory}music/`;
     const inMusicDirectory = directory && typeof uri === 'string' && uri.startsWith(directory);
     const filename = track.filename ?? (inMusicDirectory ? uri.slice(directory.length) : '');

@@ -125,6 +125,26 @@ test('on iPhone the audio-only HLS rendition wins, or the lightest muxed variant
   assert.equal((await getYouTubeAudio(videoId, { platform: 'ios', fetchImpl: second.fetchImpl })).uri, muxed91);
 });
 
+test('the light audio is the one that weighs least, and its links are kept apart from the best ones', async () => {
+  const thin = { itag: 139, mimeType: 'audio/mp4; codecs="mp4a.40.5"', bitrate: 50000, averageBitrate: 48800, url: 'https://rr1.googlevideo.com/thin' };
+  const manifest = '#EXTM3U\n'
+    + `#EXT-X-MEDIA:URI="${audio233}",TYPE=AUDIO,GROUP-ID="233",NAME="Default",DEFAULT=YES\n`
+    + `#EXT-X-MEDIA:URI="${audio234}",TYPE=AUDIO,GROUP-ID="234",NAME="Default",DEFAULT=YES\n`;
+  const { fetchImpl, requests } = youtube({
+    players: { VISIONOS: playable([aac, thin, opus], { hlsManifestUrl: manifestUrl }) },
+    streams: { [manifestUrl]: manifest, [audio233]: '#EXTM3U\n', [audio234]: '#EXTM3U\n', [aac.url]: 206, [thin.url]: 206 },
+  });
+  const ask = (platform, light) => getYouTubeAudio(videoId, { platform, light, fetchImpl, clients: checked });
+  assert.equal((await ask('ios', true)).format, 'AAC 48 kbps · HLS');
+  assert.equal((await ask('ios', false)).uri, audio234, 'the light link is not given to who wants the best');
+  const direct = await ask('android', true);
+  assert.deepEqual([direct.uri, direct.format, direct.fallbackUri], [thin.url, 'AAC 49 kbps', aac.url]);
+  assert.equal((await ask('android', false)).uri, aac.url);
+  const players = requests.filter(request => request.kind === 'player').length;
+  assert.equal((await ask('ios', true)).uri, audio233, 'and it is reused when it is asked for again');
+  assert.equal(requests.filter(request => request.kind === 'player').length, players);
+});
+
 test('a refused HLS stream falls back to a checked direct link on iPhone', async () => {
   const { fetchImpl } = youtube({
     players: { IOS: playable([aac], { hlsManifestUrl: manifestUrl }) },

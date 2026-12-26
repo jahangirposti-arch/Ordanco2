@@ -81,13 +81,14 @@ function createHarness({ saved = null, getTracks = async () => [], resolve, sour
         deck.update({ playbackRate: rate });
       },
       setAudioSamplingEnabled(enabled) { deck.sampling = enabled; },
-      setActiveForLockScreen() {},
+      setActiveForLockScreen(active, metadata) { lockScreen.push(metadata); },
       clearLockScreenControls() {},
-      updateLockScreenMetadata() {},
+      updateLockScreenMetadata(metadata) { lockScreen.push(metadata); },
     };
     return deck;
   }
   const standbyReplacements = [];
+  const lockScreen = [];
   const decks = [createDeck(replacements), createDeck(standbyReplacements)];
   const update = decks[0].update;
   const sameDependencies = (previous, next) => previous?.length === next.length
@@ -200,7 +201,7 @@ function createHarness({ saved = null, getTracks = async () => [], resolve, sour
     get saved() { return saved; },
     /** The app draws the hook again with other options. */
     setProps(next) { Object.assign(props, next); dirty = true; },
-    replacements, standbyReplacements, settle,
+    replacements, standbyReplacements, lockScreen, settle,
     decks: decks.map(deck => ({ get player() { return deck.player; }, get volume() { return deck.volume; }, status: deck.update,
       // Changes with no report of it, as a native player that stopped reporting.
       quietly: patch => { deck.status = { ...deck.status, ...patch }; },
@@ -213,6 +214,29 @@ function createHarness({ saved = null, getTracks = async () => [], resolve, sour
     cleanup() { slots.forEach(slot => slot.cleanup?.()); },
   };
 }
+
+test('the lock screen gets the cover the app draws for a song without a picture', async t => {
+  const app = createHarness();
+  t.after(app.cleanup);
+  app.setProps({ coverAddress: track => track.artworkUrl ?? 'file:///covers/' + track.id + '.png' });
+  await app.settle();
+  app.playback.play({ ...local, artworkUrl: undefined }, [local]);
+  await app.settle();
+  assert.ok(app.lockScreen.length > 0);
+  assert.ok(app.lockScreen.every(metadata => metadata.artworkUrl === 'file:///covers/' + local.id + '.png' && metadata.title === local.title));
+});
+
+test('a cover that cannot be found never keeps a song from playing', async t => {
+  const app = createHarness();
+  t.after(app.cleanup);
+  app.setProps({ coverAddress() { throw new Error('no cover'); } });
+  await app.settle();
+  assert.doesNotThrow(() => app.playback.play({ ...local, artworkUrl: undefined }, [local]));
+  await app.settle();
+  assert.equal(app.playback.track?.id, local.id);
+  assert.ok(app.lockScreen.length > 0);
+  assert.ok(app.lockScreen.every(metadata => metadata.artworkUrl === undefined && metadata.title === local.title));
+});
 
 test('a player that stops reporting while it waits for data does not leave the app saying that it loads', async t => {
   const app = createHarness({ platform: 'ios' });
@@ -376,7 +400,7 @@ test('the playback format follows the source the native player actually loads', 
   let rejectFlac = false;
   const harness = createHarness({
     resolve: async (_track, _signal, settings) => {
-      assert.equal(settings.quality, 'lossless');
+      assert.equal(settings.quality, 'best');
       return { uri, headers, format: 'FLAC', lossless: true, fallbackUri, fallbackFormat: 'MP3' };
     },
     sourceError: source => rejectFlac && source?.uri === uri ? 'Unsupported' : null,

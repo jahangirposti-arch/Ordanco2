@@ -22,9 +22,10 @@ export const pausedCover = .88;
 
 /** The cover breathes back when paused, tilts slowly while it plays and can be flicked sideways to change recording. */
 export function ArtworkStage({ audio, size, coverRef, entering, markSwipe }) {
-  const { color, reduceMotion, ambient } = useFolioTheme();
+  const { color, reduceMotion, ambient, livingCovers } = useFolioTheme();
   const { track, status, canNext, skip } = audio;
-  const camera = useCoverCamera(status.playing && !reduceMotion && ambient !== false);
+  const alive = Boolean(status.playing) && !reduceMotion && ambient !== false && livingCovers !== false;
+  const camera = useCoverCamera(alive);
   const { clock, life } = camera;
   const seed = coverSeed(track.id);
   const offset = useSharedValue(0);
@@ -62,7 +63,7 @@ export function ArtworkStage({ audio, size, coverRef, entering, markSwipe }) {
           {/* The cover's shadow is in its own colour (the player's accent is drawn from it), so it glows rather than greys. */}
           <Animated.View style={[breathing, elevation(playing ? 2 : 1, { shadow: color.accent }), { borderRadius: 16, backgroundColor: color.wash }]}>
             <Animated.View key={track.id} entering={entering}>
-              <PlayerArtwork track={track} coverRef={coverRef} size={size} camera={camera} />
+              <PlayerArtwork track={track} coverRef={coverRef} size={size} camera={camera} playing={alive} />
             </Animated.View>
           </Animated.View>
         </Animated.View>

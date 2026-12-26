@@ -30,14 +30,16 @@ test('migrates legacy favorites, playlists and imported files while preserving o
   assert.deepEqual(library.savedAlbums, []);
   assert.deepEqual(library.followedArtists, []);
   assert.deepEqual(library.preferences, {
-    theme: 'system', autoplay: false, radio: true, historyEnabled: true, audioQuality: 'lossless',
-    cellularQuality: 'standard', dataSaver: false, haptics: true, ambientPlayer: true, hideUnplayable: false, restoreSession: true,
+    theme: 'system', autoplay: false, radio: true, historyEnabled: true, audioQuality: 'best',
+    cellularQuality: 'best', dataSaver: false, haptics: true, ambientPlayer: true, hideUnplayable: false, restoreSession: true,
     reduceMotion: false, libraryView: 'grid', librarySort: 'recent',
     librarySections: ['Playlists', 'Canciones', 'Álbumes', 'Artistas', 'Archivos'], privateUntil: 0,
     normalizeVolume: true, crossfade: 0, pinned: [], swipeRight: 'queue', swipeLeft: 'favorite', welcomed: false, lastBackupAt: 0,
     volume: 1, playerVolume: true, highContrast: false, reduceTransparency: false, largeLyrics: false, bigControls: false, longNotices: false,
     announceSongs: false,
     wave: 'mixed',
+    livingCovers: true,
+    deskPanel: 'queue',
   });
   assert.deepEqual(library.hidden, []);
   assert.throws(() => normalizeLibrary('not JSON'), SyntaxError);
@@ -97,6 +99,19 @@ test('saved playlists retain retired references and rehydrate credits from avail
   assert.equal(restored.history[0].track.copyright, audius.copyright);
   assert.equal(restored.onlineTracks.find(track => track.id === youtube.id).album, youtube.album);
   for (const id of [fma.id, jamendo.id, commons.id]) assert.deepEqual(restored.onlineTracks.find(track => track.id === id), { id });
+});
+
+test('fresh details and another play never change the cover of an album for the still of a video', () => {
+  const cover = 'https://lh3.googleusercontent.com/album=w544-h544-l90-rj';
+  const still = 'https://i.ytimg.com/vi/abcdefghijk/hq720.jpg';
+  const song = { id: 'youtube:abcdefghijk', title: 'Una', artist: 'Alguien', availability: 'public', artworkUrl: cover };
+  const video = { ...song, title: 'Una (Vídeo)', artworkUrl: still };
+  const played = recordListening({ ...initialLibrary, onlineTracks: [song] }, { type: 'start', track: song, at: timestamp });
+  const refreshed = hydrateLibrary(played, { tracks: [video] });
+  assert.deepEqual([refreshed.onlineTracks[0].title, refreshed.onlineTracks[0].artworkUrl], [video.title, cover]);
+  assert.equal(recordListening(played, { type: 'start', track: video, at: timestamp + 1 }).history[0].track.artworkUrl, cover);
+  // One that had already lost it gets it back from the history.
+  assert.equal(hydrateLibrary({ ...played, onlineTracks: [video] }, { tracks: [video] }).onlineTracks[0].artworkUrl, cover);
 });
 
 test('saves albums, follows artists, deduplicates searches, and exports no playback location', () => {
@@ -271,6 +286,9 @@ test('a private session records nothing until it ends, and hidden songs and phot
   assert.deepEqual(updatePreferences(initialLibrary, { librarySections: ['Playlists', 'Favoritos', 'Historial'] }).preferences.librarySections, ['Playlists', 'Canciones']);
   assert.equal(updatePreferences(initialLibrary, { librarySections: [] }), initialLibrary);
   assert.equal(updatePreferences(sections, { cellularQuality: 'ultra', dataSaver: 'yes' }), sections);
+  // What older versions kept was never heard: nobody gets a lighter sound without having asked for it.
+  assert.equal(updatePreferences(initialLibrary, { audioQuality: 'standard', cellularQuality: 'lossless' }), initialLibrary);
+  assert.equal(updatePreferences(initialLibrary, { cellularQuality: 'light' }).preferences.cellularQuality, 'light');
 });
 
 test('radio stations add listening time but never count as songs or artists', () => {

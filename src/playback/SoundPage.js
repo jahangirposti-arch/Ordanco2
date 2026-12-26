@@ -1,13 +1,13 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Filters, ListGroup, SectionHeader, SettingRow } from '../components/Controls.js';
+import { CrossfadeRow } from '../components/CrossfadeRow.js';
 import { useFolioTheme } from '../theme/appearance.js';
 import { rateText } from './rateText.js';
 import { playbackRates } from './usePlayback.js';
 import { Visualizer, analysable, canAnalyse } from './Visualizer.js';
 
 const rates = playbackRates.map(rate => ({ id: rate, label: rateText(rate) }));
-const fades = [{ id: 0, label: 'Sin fundido' }, ...[3, 6, 9, 12].map(seconds => ({ id: seconds, label: `${seconds} s` }))];
 
 /** How what plays sounds: its speed, the normalized volume and the crossfade, with the visualizer where iOS lends the sound. */
 export function SoundPage({ audio, crossfade, normalizeVolume, editable, onPreference }) {
@@ -20,10 +20,9 @@ export function SoundPage({ audio, crossfade, normalizeVolume, editable, onPrefe
       {analysable(audio) ? <View style={ui.visualizer}><Visualizer key={track.id} audio={audio} /></View> : null}
       <SectionHeader first title="Velocidad" caption={speedNote} />
       <Filters wrap items={rates} value={rate} onChange={setRate} disabled={!canSetRate} />
-      <SectionHeader title="Fundido entre canciones" caption="La canción que acaba baja mientras la siguiente empieza a sonar." />
-      <Filters wrap items={fades} value={crossfade} onChange={seconds => onPreference({ crossfade: seconds })} disabled={!editable} />
-      <SectionHeader title="Volumen" />
-      <ListGroup glass variant="clear">
+      <SectionHeader title="Mezcla" />
+      <ListGroup glass variant="clear" plain>
+        <CrossfadeRow value={crossfade} onChange={seconds => onPreference({ crossfade: seconds })} disabled={!editable} />
         <SettingRow icon="sliders" label="Normalizar volumen" detail="Baja las canciones que suenan más fuerte que el resto" toggle={normalizeVolume}
           disabled={!editable} onToggle={value => onPreference({ normalizeVolume: value })} />
       </ListGroup>

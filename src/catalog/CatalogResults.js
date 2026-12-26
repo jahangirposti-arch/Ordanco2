@@ -1,5 +1,6 @@
 import React from 'react';
 import { Text, View } from 'react-native';
+import { Columns } from '../components/Columns.js';
 import { ActionButton, Filters, IconButton, SectionHeader, TextButton } from '../components/Controls.js';
 import { CoverShelf } from '../components/CoverShelf.js';
 import { CollectionRow, CreatorRow } from '../components/MusicRows.js';
@@ -33,6 +34,9 @@ export function CatalogResults({
   const title = heading ?? headings[mode];
   const empty = query ? 'No hay coincidencias. Prueba con otro término.' : 'No hay resultados disponibles en este momento.';
 
+  // On a computer they share the width of the page. The songs of an album stay one under the other: they have an order.
+  const spread = rows => (layout && mode !== 'collection' ? <Columns layout={layout}>{rows}</Columns> : rows);
+
   // The optional shelf fits between other content without an empty section when unavailable.
   if (shelf && !entries.length) return null;
 
@@ -49,11 +53,11 @@ export function CatalogResults({
       {artShelf && entries.length ? <CoverShelf entries={entries} size={layout.shelfArtSize} playable={!collections} onLongPress={onLongPress}
         detail={providerId === 'radio' ? entry => [entry.genre, entry.streamFormatLabel].filter(Boolean).join(' · ') || 'En directo' : undefined}
         onSelect={collections ? onOpenCollection : entry => onPlay(entry, entries)} /> : null}
-      {artists ? entries.map(entry => <CreatorRow key={entry.id} creator={entry} onPress={() => onOpenCreator(entry)}
-        onLongPress={onLongPress && (() => onLongPress(entry))} />) : null}
-      {collections && !artShelf ? entries.map(entry => <CollectionRow key={entry.id} collection={entry} onPress={() => onOpenCollection(entry)}
-        onLongPress={onLongPress && (() => onLongPress(entry))} />) : null}
-      {!artists && !collections && !artShelf ? renderTracks(entries, entries, false, numbered) : null}
+      {artists ? spread(entries.map(entry => <CreatorRow key={entry.id} creator={entry} onPress={() => onOpenCreator(entry)}
+        onLongPress={onLongPress && (() => onLongPress(entry))} />)) : null}
+      {collections && !artShelf ? spread(entries.map(entry => <CollectionRow key={entry.id} collection={entry} onPress={() => onOpenCollection(entry)}
+        onLongPress={onLongPress && (() => onLongPress(entry))} />)) : null}
+      {!artists && !collections && !artShelf ? spread(renderTracks(entries, entries, false, numbered)) : null}
       {request.isPaused ? (
         <Text accessibilityLiveRegion="polite" style={styles.intro}>Sin conexión. La lista se actualizará al reconectar.</Text>
       ) : request.isPending || request.isFetchingNextPage ? (

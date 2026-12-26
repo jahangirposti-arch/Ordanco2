@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import { cubicBezier, Easing } from 'react-native-reanimated';
+import { coverIndex } from './coverIndex.js';
 
 /**
  * Ondarco design tokens — "Onda" (wave). Every screen reads colour, type, space, radius and motion from here.
@@ -17,7 +18,7 @@ import { cubicBezier, Easing } from 'react-native-reanimated';
  *
  * Glass roles (all drawn by components/LiquidGlass.jsx). Regular iOS 26 glass uses the system material.
  * Dialogs can use glassDense. iOS before 26 gets glassSurface with a 1 pt glassStroke. Android blurs
- * under glassVeil / glassClearVeil with a glassEdge hairline. listFill is the dense well of a row inside glass.
+ * under glassVeil / glassClearVeil with a glassEdge hairline. glassBed is what the dock has behind its native glass. listFill is the dense well of a row inside glass.
  * glassHighlight lights the selected tab on Android's own bar.
  *
  * Colour roles keep their historical names (paper, ink, soft, line, wash, dark) so every component stays
@@ -33,7 +34,7 @@ export const palettes = {
     accent: brand.tealOnDark, onAccent: brand.teal, accentSoft: alpha(brand.tealOnDark, .15), danger: '#FF8A9A',
     glass: 'rgba(11, 37, 37, .985)', glassVeil: 'rgba(7, 30, 30, .66)', glassClearVeil: 'rgba(1, 12, 12, .24)',
     glassEdge: 'rgba(246, 242, 235, .12)', glassHighlight: 'rgba(246, 242, 235, .16)',
-    glassSurface: 'rgba(14, 43, 42, .94)', glassStroke: 'rgba(246, 242, 235, .14)', glassDense: 'rgba(7, 30, 30, .5)', listFill: 'rgba(246, 242, 235, .07)',
+    glassSurface: 'rgba(14, 43, 42, .94)', glassStroke: 'rgba(246, 242, 235, .14)', glassDense: 'rgba(7, 30, 30, .5)', glassBed: 'rgba(11, 37, 37, .6)', listFill: 'rgba(246, 242, 235, .07)',
     scrim: 'rgba(1, 10, 10, .66)', glow: '#082222', shadow: '#000000',
   },
   light: {
@@ -43,7 +44,7 @@ export const palettes = {
     glass: 'rgba(247, 249, 246, .985)', glassVeil: 'rgba(247, 249, 246, .74)',
     glassClearVeil: 'rgba(247, 249, 246, .64)',
     glassEdge: 'rgba(10, 36, 35, .09)', glassHighlight: 'rgba(255, 255, 255, .9)',
-    glassSurface: 'rgba(247, 249, 246, .94)', glassStroke: 'rgba(13, 43, 42, .12)', glassDense: 'rgba(247, 249, 246, .72)', listFill: 'rgba(13, 43, 42, .05)',
+    glassSurface: 'rgba(247, 249, 246, .94)', glassStroke: 'rgba(13, 43, 42, .12)', glassDense: 'rgba(247, 249, 246, .72)', glassBed: 'rgba(255, 255, 255, .56)', listFill: 'rgba(13, 43, 42, .05)',
     scrim: 'rgba(8, 24, 23, .34)', glow: '#E1E9E3', shadow: '#0D2B2A',
   },
   amoled: {
@@ -52,7 +53,7 @@ export const palettes = {
     accent: brand.tealOnDark, onAccent: brand.teal, accentSoft: alpha(brand.tealOnDark, .15), danger: '#FF7A8C',
     glass: 'rgba(10, 12, 12, .985)', glassVeil: 'rgba(10, 12, 12, .72)', glassClearVeil: 'rgba(0, 0, 0, .28)',
     glassEdge: 'rgba(243, 238, 230, .1)', glassHighlight: 'rgba(243, 238, 230, .15)',
-    glassSurface: 'rgba(17, 21, 21, .95)', glassStroke: 'rgba(243, 238, 230, .13)', glassDense: 'rgba(10, 12, 12, .55)', listFill: 'rgba(243, 238, 230, .06)',
+    glassSurface: 'rgba(17, 21, 21, .95)', glassStroke: 'rgba(243, 238, 230, .13)', glassDense: 'rgba(10, 12, 12, .55)', glassBed: 'rgba(15, 18, 18, .62)', listFill: 'rgba(243, 238, 230, .06)',
     scrim: 'rgba(0, 0, 0, .72)', glow: '#000000', shadow: '#000000',
   },
 };
@@ -63,27 +64,23 @@ export function strongPalette(palette) {
 }
 
 /**
- * Covers for a song without a usable image, picked from its ID so the same song always gets the same one.
- * Their dark bases keep white type and the playback accent legible.
+ * The colours of the drawn covers (assets/covers, in this order; see Artwork.js), for a song without a usable image. The cover
+ * is picked from its ID, so the same song always gets the same one. Their dark bases keep white type and the playback accent legible.
  */
 export const fallbackCovers = Object.freeze([
-  { base: '#0D3030', edge: '#1F6B66', glow: '#F3EEE6' }, // Tide: the logo itself
-  { base: '#123E3C', edge: '#2E8077', glow: '#CFE9DF' }, // Lagoon
-  { base: '#6E2A12', edge: '#D2552B', glow: '#FFD9BF' }, // Ember
-  { base: '#0A2423', edge: '#285251', glow: brand.tealOnDark }, // Ink
-  { base: '#5A2E1E', edge: '#B0603A', glow: '#F6D7B8' }, // Clay
-  { base: '#1B3A40', edge: '#4D7C86', glow: '#D6E6E6' }, // Slate
-  { base: '#4E3A1C', edge: '#A8803E', glow: '#F3E2B8' }, // Sand
-  { base: '#173B3A', edge: '#3F6F5E', glow: '#F3EEE6' }, // Kelp
+  { base: '#46122A', edge: '#E56D38', glow: '#FBE9C4' }, // Sunset over the sea
+  { base: '#5A1C3C', edge: '#CB3A62', glow: '#F0C9D3' }, // Three circles that overlap
+  { base: '#141A48', edge: '#4259D3', glow: '#F8E3AC' }, // A road at night
+  { base: '#4A2F0C', edge: '#E3A52F', glow: '#F6EBD0' }, // Arches
+  { base: '#0C3A6B', edge: '#125AA3', glow: '#F2C659' }, // Waves
+  { base: '#17452F', edge: '#3F8B5C', glow: '#CFE3C3' }, // Squares
+  { base: '#6E1220', edge: '#DB2A41', glow: '#F7EFE2' }, // A record in two halves
+  { base: '#1B1A17', edge: '#3E8C86', glow: '#7DCBC4' }, // Bars
 ]);
-export const fallbackHues = Object.freeze(fallbackCovers.map(cover => cover.base));
 
-function coverIndex(entry) {
-  const key = String(entry?.id ?? entry?.title ?? entry?.name ?? '');
-  let hash = 0;
-  for (let index = 0; index < key.length; index++) hash = (hash * 31 + key.charCodeAt(index)) >>> 0;
-  return hash % fallbackCovers.length;
-}
+/** The plain colours of the genres, a warm one beside a cool one in rows of two and of four. White type is legible on all of them. */
+export const genreColours = Object.freeze(['#B5401F', '#1D7467', '#2B5B76', '#8A6420', '#5B4A8C', '#932A4B']);
+export const fallbackHues = Object.freeze(fallbackCovers.map(cover => cover.base));
 
 /** The fallback colour of a track or collection, stable across launches. */
 export function fallbackHue(entry) {

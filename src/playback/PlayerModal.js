@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Gesture, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { artworkSource, artworkTone } from '../components/Artwork.js';
+import { pictureSource } from '../components/Artwork.js';
 import { ActionButton, GlassButton, ListGroup, SettingRow } from '../components/Controls.js';
 import { selection } from '../components/haptics.js';
 import { RecordingCredits } from '../components/MusicDetails.js';
@@ -15,11 +15,10 @@ import { NoticeHost } from '../app/DockNotice.js';
 import { notePress } from '../components/menuPlace.js';
 import { SwipeHandle, useClock } from '../components/motion.js';
 import { FolioTheme, GlassGroup, GlassTarget, GlassTargetContext, useFolioTheme } from '../theme/appearance.js';
-import { useDarkTheme } from '../theme/OnDark.js';
-import { usePictureTheme } from '../theme/pictureTone.js';
 import { immersiveCoverHeight, modalOrientations, paneHeader } from '../theme/layout.js';
 import { alpha, blur, curves, durations, fallbackHue, motion } from '../theme/tokens.js';
 import { useLayout } from '../theme/useLayout.js';
+import { DeskPlayer } from './DeskPlayer.js';
 import { DriveMode } from './DriveMode.js';
 import { mayHaveLyrics } from './lyricLines.js';
 import { LyricsView } from './LyricsView.js';
@@ -32,6 +31,7 @@ import { Grabber, LandingCover, PlayerSheet } from './PlayerSheet.js';
 import { QueueEditor } from './QueueEditor.js';
 import { SoundPage } from './SoundPage.js';
 import { bigTransport } from './Transport.js';
+import { usePlayerTheme } from './usePlayerTheme.js';
 import { volumeHeight } from './VolumeSlider.js';
 import { YouTubePlayer } from './YouTubePlayer.js';
 
@@ -183,7 +183,7 @@ function SleepTimer({ sleep, onChange }) {
 }
 
 // The tab dock stays behind the player: "En reproducción" is a full-screen page of its own.
-function PlayerPage({ audio, radio, page, saved, hidden, editable, onSaveQueue, onBack, onSave, onHide, onOpenCreator, onPage, onOptions, crossfade, volume,
+function PlayerPage({ audio, radio, page, saved, editable, onSaveQueue, onBack, onSave, onOpenCreator, onPage, onOptions, crossfade, volume,
   driveSources, notice, onNotice, normalizeVolume, onPreference, origin, locateDock, closing, onLeaving, onClosed, videoVisible }) {
   const { styles, color, scheme, solidSurfaces, ambient, reduceMotion, bigControls } = useFolioTheme();
   const layout = useLayout((volume ? volumeHeight : 0) + (bigControls ? bigTransport : 0));
@@ -194,16 +194,18 @@ function PlayerPage({ audio, radio, page, saved, hidden, editable, onSaveQueue, 
   const [lyricsPicture, setLyricsPicture] = useState(null);
   const onLyrics = page === 'lyrics' && Boolean(track);
   const pickingLyrics = onLyrics && lyricsPicture === track.id;
-  // On a phone the lyrics and the queue open inside the player, under its cover (PlayerScreen); anywhere else they are pages.
-  const staged = Boolean(track) && layout.stagedPlayer && !audio.videoMode;
-  const inside = staged && !pickingLyrics && (page === 'lyrics' || page === 'queue');
+  // On a phone the lyrics and the queue open inside the player, under its cover (PlayerScreen), and in the window of a computer
+  // beside it (DeskPlayer); anywhere else they are pages.
+  const desk = Boolean(track) && layout.deskPlayer && !audio.videoMode;
+  const staged = Boolean(track) && !desk && layout.stagedPlayer && !audio.videoMode;
+  const inside = (staged || desk) && !pickingLyrics && (page === 'lyrics' || page === 'queue');
   const pane = inside && (page === 'queue' || mayHaveLyrics(track)) ? page : null;
   const showingTrack = (page === 'player' || inside) && track;
   const returnsToPlayer = !!track && !showingTrack;
   // Station logos often have transparent backgrounds. Use the station color for those pages.
-  const backdropSource = track && track.kind !== 'station' && !solidSurfaces && ambient !== false ? artworkSource(track, 120) : null;
+  const backdropSource = track && track.kind !== 'station' && !solidSurfaces && ambient !== false ? pictureSource(track, 120) : null;
   const driving = page === 'drive' && Boolean(track);
-  const largeSource = driving && backdropSource ? artworkSource(track, 480) : null;
+  const largeSource = driving && backdropSource ? pictureSource(track, 480) : null;
   const glassVariant = showingTrack && backdropSource ? 'clear' : 'regular';
   const edgeToEdge = isImmersive({ track, ambient, solidSurfaces, layout, videoMode: audio.videoMode });
   const immersive = !!showingTrack && !pane && edgeToEdge;
@@ -231,15 +233,16 @@ function PlayerPage({ audio, radio, page, saved, hidden, editable, onSaveQueue, 
   const smallLeft = insets.left + (width - insets.left - insets.right - layout.playerPanelWidth) / 2;
   const rest = audio.status.playing || audio.status.isBuffering || reduceMotion ? 1 : pausedCover;
   const flight = useMemo(() => (!coverTrack ? null
-    : pane ? { track: coverTrack, size: paneHeader.cover, from: { x: smallLeft, y: insets.top + paneHeader.top, size: paneHeader.cover, radius: paneHeader.radius } }
+    : pane && !desk ? { track: coverTrack, size: paneHeader.cover, from: { x: smallLeft, y: insets.top + paneHeader.top, size: paneHeader.cover, radius: paneHeader.radius } }
       : immersive ? { track: coverTrack, size: coverHeight, from: { x: (width - coverHeight) / 2, y: 0, size: coverHeight, radius: 0 } }
         : { track: coverTrack, size: layout.playerArtSize, view: framedCover, radius: coverRadius, rest }),
-  [coverHeight, coverTrack, framedCover, immersive, insets.top, layout.playerArtSize, pane, rest, smallLeft, width]);
+  [coverHeight, coverTrack, desk, framedCover, immersive, insets.top, layout.playerArtSize, pane, rest, smallLeft, width]);
   const header = (
     /* Both header controls share one glass container, so iOS renders them with a single backdrop. */
-    <GlassGroup spacing={0} style={[styles.masthead, styles.playerMasthead, lying && ui.headerLying, { paddingHorizontal: layout.gutter - 4 }]}>
+    <GlassGroup spacing={0} style={[styles.masthead, styles.playerMasthead, layout.desk && ui.headerDesk, lying && ui.headerLying, { paddingHorizontal: layout.gutter - 4 }]}>
       {returnsToPlayer ? <GlassButton icon="chevron-left" iconSize={22} variant={glassVariant} label="Volver al reproductor" onPress={pickingLyrics ? () => setLyricsPicture(null) : onBack} />
-        : lying ? null : <View style={styles.iconButton} />}
+        : lying ? null : layout.desk ? <GlassButton icon="chevron-down" iconSize={22} variant={glassVariant} label="Volver a la app" onPress={onLeaving} />
+          : <View style={styles.iconButton} />}
       {/* The page names itself in the identity's mono label, as the covers' tags do. Over a cover, which often has words of its own, only for screen readers. */}
       {immersive || lying ? <View accessible accessibilityRole="header" accessibilityLabel="En reproducción" style={ui.headerCopy} />
         : <Text accessibilityRole="header" style={[styles.screenTitle, styles.kickerTitle, ui.headerCopy, !returnsToPlayer && ui.headerUnderBar]}>
@@ -254,7 +257,7 @@ function PlayerPage({ audio, radio, page, saved, hidden, editable, onSaveQueue, 
   );
   // The whole page can be dragged down. Over a video, a web page with touches of its own, only its header; over the lyrics or
   // the queue, which scroll, the row of the small cover; and a page opened from the player goes back to it.
-  const handle = returnsToPlayer ? 0 : pane ? insets.top + paneHeader.top + paneHeader.cover + 8 : showingTrack && !audio.videoMode ? height * 2 : insets.top + 64;
+  const handle = returnsToPlayer ? 0 : desk ? insets.top + 64 : pane ? insets.top + paneHeader.top + paneHeader.cover + 8 : showingTrack && !audio.videoMode ? height * 2 : insets.top + 64;
   return (
     <GlassTargetContext.Provider value={backdrop}>
     <PlayerSheet origin={origin} locate={locateDock} closing={closing} onLeaving={onLeaving} onClosed={onClosed} pull={pull} handle={handle}
@@ -275,12 +278,17 @@ function PlayerPage({ audio, radio, page, saved, hidden, editable, onSaveQueue, 
         <Animated.View key={place} entering={entry} style={styles.grow}>
         {/* YouTube plays as audio; its visible player appears only when YouTube withholds the audio. */}
         {showingTrack && audio.videoMode ? (
-          <YouTubePlayer key={audio.session.revision} audio={audio} layout={layout} presented={videoVisible} saved={saved} hidden={hidden} editable={editable}
-            onSave={onSave} onHide={onHide} onPage={onPage} glassVariant={glassVariant} />
+          <YouTubePlayer key={audio.session.revision} audio={audio} layout={layout} presented={videoVisible} saved={saved} editable={editable}
+            onSave={onSave} onPage={onPage} glassVariant={glassVariant} />
+        ) : showingTrack && desk ? (
+          <DeskPlayer pane={pane}
+            renderQueue={(padding, covered) => <QueueEditor inside padding={padding} covered={covered} audio={audio} radio={radio} onSave={editable ? onSaveQueue : undefined} onNotice={onNotice} />}
+            volume={volume} audio={audio} layout={layout} saved={saved} editable={editable} onSave={onSave} onPage={onPage} coverRef={setFramedCover} onOptions={onOptions} crossfade={crossfade}
+            onOpenCreator={() => onOpenCreator({ id: track.creatorId, name: track.artist, handle: track.creatorHandle, verified: track.creatorVerified, providerId: track.providerId })} />
         ) : showingTrack ? (
           <PlayerScreen staged={staged} pane={pane} onShareLyrics={() => setLyricsPicture(track.id)}
             renderQueue={(padding, covered) => <QueueEditor inside padding={padding} covered={covered} audio={audio} radio={radio} onSave={editable ? onSaveQueue : undefined} onNotice={onNotice} />}
-            volume={volume} notice={notice} immersive={edgeToEdge} audio={audio} layout={layout} saved={saved} hidden={hidden} editable={editable} onSave={onSave} onHide={onHide} glassVariant={glassVariant}
+            volume={volume} notice={notice} immersive={edgeToEdge} audio={audio} layout={layout} saved={saved} editable={editable} onSave={onSave} glassVariant={glassVariant}
             onOpenCreator={() => onOpenCreator({ id: track.creatorId, name: track.artist, handle: track.creatorHandle, verified: track.creatorVerified, providerId: track.providerId })}
             onPage={onPage} coverRef={setFramedCover} onOptions={onOptions} crossfade={crossfade} swipe={swipe} list={list} onScroll={onScroll} />
         ) : page === 'drive' && track ? (
@@ -312,19 +320,6 @@ function PlayerPage({ audio, radio, page, saved, hidden, editable, onSaveQueue, 
     </PlayerSheet>
     </GlassTargetContext.Provider>
   );
-}
-
-/**
- * The player takes the colours of the cover, always dark, as the pages of albums and playlists do. A station keeps the
- * app's own dark colours; with solid surfaces or the ambient background off, it follows the app's theme.
- */
-function usePlayerTheme(track) {
-  const { ambient, solidSurfaces } = useFolioTheme();
-  const own = ambient !== false && !solidSurfaces;
-  const dark = useDarkTheme(own);
-  const coloured = own && Boolean(track) && track.kind !== 'station';
-  const { theme } = usePictureTheme({ enabled: coloured, ...(coloured ? artworkTone(track) : { urls: [] }), keep: true });
-  return coloured ? theme : dark;
 }
 
 /** Notes where a touch starts, for the menu it may open (GlassMenu). It never takes the touch. */
@@ -361,6 +356,7 @@ const ui = StyleSheet.create({
   clip: { overflow: 'hidden' },
   headerCopy: { flex: 1, minWidth: 0, paddingVertical: 4 },
   headerLying: { minHeight: 24 },
+  headerDesk: { maxWidth: '100%' },
   // Centred under the bar one drags the player down with.
   headerUnderBar: { textAlign: 'center', paddingTop: 10, paddingBottom: 0 },
   queueStart: { marginBottom: 16 },

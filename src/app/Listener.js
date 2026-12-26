@@ -14,17 +14,19 @@ import { albumOf, playlistSongs } from '../catalog/collectionSongs.js';
 import { remoteCatalogId } from '../catalog/remoteCatalog.js';
 import { useCatalogResults } from '../catalog/useCatalogResults.js';
 import { usePersonalTracks } from '../catalog/usePersonalTracks.js';
-import { setArtworkDataSaver } from '../components/Artwork.js';
+import { coverAddress, setArtworkDataSaver } from '../components/Artwork.js';
 import { selection, setHapticsEnabled, success } from '../components/haptics.js';
 import { SongRows, renderTracks } from '../components/MusicRows.js';
 import { ActionButton, IconButton } from '../components/Controls.js';
 import { MenuHost, closeMenu, showMenu } from '../components/GlassMenu.js';
 import { notePress } from '../components/menuPlace.js';
 import { takeLift } from '../components/coverLift.js';
+import { ThemeToggle } from '../components/ThemeToggle.js';
 import { isEdgeToEdge } from '../components/ImmersivePage.js';
 import { EnterScreen, ThemeBackdrop } from '../components/motion.js';
 import { initialLibrary, isNewLibrary, listeningSummary, recordListening, recordSearch, removeHistoryEntry, toggleHiddenTrack, updatePreferences, updateProfile } from '../library/listeningLibrary.js';
 import { playsOffline } from '../library/offline.js';
+import { mayHaveLyrics } from '../playback/lyricLines.js';
 import { WelcomeScreen } from '../screens/WelcomeScreen.js';
 import { ErrorBoundary } from './ErrorBoundary.js';
 import { eraseDeviceData } from './eraseData.js';
@@ -40,7 +42,6 @@ import { buildWave } from '../library/wave.js';
 import { useImportJob } from '../library/useImportJob.js';
 import { useLibraryActions } from '../library/useLibraryActions.js';
 import { usePlaybackNotice } from '../playback/LoadingRing.js';
-import { PlaybackDock } from '../playback/PlaybackDock.js';
 import { dockPlace } from '../playback/playerCard.js';
 import { PlayerModal } from '../playback/PlayerModal.js';
 import { recordingIndex, sameRecording, uniqueRecordings } from '../playback/recordingIdentity.js';
@@ -61,28 +62,35 @@ import { PlaylistScreen } from '../screens/PlaylistScreen.js';
 import { ProfileScreen } from '../screens/ProfileScreen.js';
 import { SearchScreen } from '../screens/SearchScreen.js';
 import { SettingsScreen } from '../screens/SettingsScreen.js';
+import { parseSyncLink } from '../sync/link.js';
+import { useSync } from '../sync/useSync.js';
 import { MusicBrainzScreen } from '../screens/MusicBrainzScreens.js';
 import { FolioTheme, GlassTarget, GlassTargetContext, useFolioTheme } from '../theme/appearance.js';
 import { PageThemeContext } from '../theme/context.js';
-import { getDockMetrics } from '../theme/layout.js';
+import { getDockMetrics, searchesBelow } from '../theme/layout.js';
 import { useLayout } from '../theme/useLayout.js';
 import { BottomDock } from './BottomDock.js';
 import { RouteScreen } from './RouteScreen.js';
 import { ChromeContext, useChromeController, useChromeScroll } from './chrome.js';
-import { Brand, Navigation, ThemeToggle, tabs } from './Navigation.js';
+import { DeskPanel } from './DeskPanel.js';
+import { DeskSidebar } from './DeskSidebar.js';
+import { Brand, Navigation, tabs } from './Navigation.js';
 import { NativeTabs } from './NativeTabs.js';
 import { SelectionBar } from './SelectionBar.js';
 import { alpha, spacing } from '../theme/tokens.js';
 import { rememberYouTubeTracks, youtubeMusicProvider } from '../catalog/providers/youtubeMusic.js';
 import { importFailure, parsePlaylistLink, readPlaylist, spotifyLimit } from '../services/playlistImport.js';
 import { parseSongList } from '../services/songList.js';
+import { lyricsQuery } from '../services/syncedLyrics.js';
 import { getSongs } from '../services/youtubeMusic.js';
 import { isYouTubeRecording, youtubeVideoId } from '../services/youtubeData.js';
 import { prepareYouTubeAudio } from '../services/youtubePlayback.js';
 import { TabScene } from './TabScene.js';
+import { focusSearch, useDesktop } from './useDesktop.js';
 import { useEntryMenus } from './useEntryMenus.js';
 import { useHandlers } from './useHandlers.js';
 import { useKeyboardOpen } from './useKeyboardOpen.js';
+import { windows } from './windows.js';
 
 const legacyIds = new Set(legacyTracks.map(track => track.id));
 const emptyStacks = Object.fromEntries(tabs.map(item => [item.id, []]));
@@ -168,14 +176,14 @@ const statusBands = [1, .74, .5, .28];
  * content passes under the bar. iOS stacks its materials; Android 12+ blurs the content view and fades the bands.
  * Older Android, and Reduce Transparency, keep a light fade of the page colour.
  */
-function StatusFade({ edge, height, top, target }) {
+function StatusFade({ edge, height, top, target, sides }) {
   const { color, scheme, reduceMotion, solidSurfaces } = useFolioTheme();
   const shown = useAnimatedStyle(() => ({ opacity: reduceMotion ? edge.get() : withTiming(edge.get(), { duration: 180 }) }));
   const ios = Platform.OS === 'ios';
   const android = Platform.OS === 'android' && Number(Platform.Version) >= 31;
   const tint = scheme === 'light' ? 'light' : 'dark';
   return (
-    <Animated.View pointerEvents="none" style={[ui.statusFade, { height }, shown]}>
+    <Animated.View pointerEvents="none" style={[ui.statusFade, { height }, sides, shown]}>
       {solidSurfaces || (!ios && !android) ? (
         <LinearGradient colors={[alpha(color.paper, .94), alpha(color.paper, .82), alpha(color.paper, 0)]}
           locations={[0, top / height, 1]} style={StyleSheet.absoluteFill} />
@@ -221,11 +229,12 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   const theme = useFolioTheme();
   const { screenReaderEnabled } = theme;
   const { color, styles, scheme, solidSurfaces } = theme;
-  const layout = useLayout();
   const insets = useSafeAreaInsets();
   const keyboardOpen = useKeyboardOpen();
   const [dockHeight, setDockHeight] = useState(0);
   const [tab, setTab] = useState('discover');
+  // The tab Buscar was opened from, which is the way back from it.
+  const [cameFrom, setCameFrom] = useState('discover');
   const [tabTransition, setTabTransition] = useState(null);
   const [visited, setVisited] = useState(() => ['discover']);
   const [stacks, setStacks] = useState(emptyStacks);
@@ -256,10 +265,6 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   const [closing, setClosing] = useState(false);
   const miniFrame = useRef(null);
   const miniCover = useRef(null);
-  // iOS keeps two mini players: above the system bar, and inside it while it is minimized.
-  const inlineFrame = useRef(null);
-  const inlineCover = useRef(null);
-  const openedFrom = useRef({ frame: miniFrame, cover: miniCover });
   // When the last sheet was closed: see closePlayer.
   const sheetClosedAt = useRef(0);
   const glassTarget = useRef(null);
@@ -302,7 +307,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   const onEvent = useCallback(event => listening.add(event), [listening]);
   const recommendNext = useCallback(({ session }) =>
     uniqueRecordings([...mixes.similar, ...mixes.daily, ...mixes.weekly], session.heard)[0] ?? null, [mixes]);
-  // Audio quality follows the network: Wi-Fi uses the main setting, mobile data its own, and Ahorro de datos forces standard.
+  // Audio quality follows the network: Wi-Fi uses the main setting, mobile data its own, and Ahorro de datos asks for the light one.
   // A long song played again picks up where it was left, with a way to start it over (resumePoint.js).
   const startOver = useRef(null);
   const historyById = useMemo(() => new Map(library.history.map(entry => [entry.track.id, entry])), [library.history]);
@@ -319,7 +324,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   const network = useNetworkState();
   const cellular = network.type === NetworkStateType.CELLULAR;
   const { audioQuality, cellularQuality, dataSaver, haptics, hideUnplayable, restoreSession } = library.preferences;
-  const effectiveQuality = cellular ? (dataSaver ? 'standard' : cellularQuality) : audioQuality;
+  const effectiveQuality = cellular ? (dataSaver ? 'light' : cellularQuality) : audioQuality;
   const savingData = cellular && dataSaver;
   useEffect(() => { setHapticsEnabled(haptics); }, [haptics]);
   useEffect(() => { setArtworkDataSaver(savingData); }, [savingData]);
@@ -334,7 +339,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
     audioQuality: effectiveQuality, recommendNext, restoreSession,
     normalizeVolume: library.preferences.normalizeVolume !== false, crossfade: library.preferences.crossfade ?? 0,
     // Where the bar moves the phone's volume, the app adds no level of its own: one chosen before would have no way back.
-    volume: movesSystemVolume ? 1 : library.preferences.volume ?? 1, resumeAt });
+    volume: movesSystemVolume ? 1 : library.preferences.volume ?? 1, resumeAt, coverAddress });
   const audio = useShownPlayer(player);
   const { track, session, play: playTrack, playShuffled, dispatchQueue, togglePlayback, clearSession } = audio;
   const playbackNotice = usePlaybackNotice(audio);
@@ -343,10 +348,14 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   const radio = useRadio({ session, dispatchQueue, enabled: editable && library.preferences.radio !== false, lean: savingData });
   const trackId = track?.id;
   const hasAccessory = Boolean(track || session.upNext.length || chosen);
+  // On a computer what sounds is also beside the page, with what comes next or its lyrics, where there is room (DeskPanel).
+  const { deskPanel } = library.preferences;
+  const layout = useLayout(0, Boolean(track) && deskPanel !== 'off');
+  const panelPage = !layout.panelWidth ? null : deskPanel === 'lyrics' && mayHaveLyrics(track) ? 'lyrics' : 'queue';
   const dock = useMemo(() => getDockMetrics(layout, { keyboardOpen, hasAccessory, height: dockHeight }), [layout, keyboardOpen, hasAccessory, dockHeight]);
-  // iPhone shows the system's tab bar; the other platforms, the app's own.
+  // The tabs of iPhone are the system's, under the same dock as everywhere.
   const nativeTabs = layout.isIPhone;
-  const { context: chromeContext, edge: scrollEdge, fold, hold, scrollToTop } = useChromeController(`${tab}:${route ? routeKey(route) : ''}`);
+  const { context: chromeContext, edge: scrollEdge, fold, scrollToTop } = useChromeController(`${tab}:${route ? routeKey(route) : ''}`);
 
   const savedIndex = useMemo(() => recordingIndex(library.saved.map(id => tracksById.get(id) ?? { id })), [library.saved, tracksById]);
   const savedTracks = useMemo(() => uniqueRecordings(library.saved.map(id => tracksById.get(id))), [library.saved, tracksById]);
@@ -554,6 +563,8 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
     }
   }, [upNext, track, dispatchQueue, clearSession]);
 
+  const sync = useSync({ library, setLibrary, ready, cellular, onGone: forgetFromQueue });
+
   const removeImported = useCallback(entries => {
     forgetFromQueue(entries.map(entry => entry.id));
     actions.removeImports(entries).then(() => {
@@ -601,7 +612,9 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
     [tracksById, library.history]);
 
   const shareText = useCallback((message, title) => {
-    Share.share({ message, title }).catch(() => setFeedback('No se pudo abrir el menú de compartir.'));
+    // On Windows it is copied, which nobody would notice.
+    Share.share({ message, title }).then(result => { if (result?.action === 'copiedAction') setFeedback('Copiado. Pégalo donde quieras compartirlo.'); },
+      () => setFeedback('No se pudo abrir el menú de compartir.'));
   }, []);
 
   const activateTab = useCallback(next => {
@@ -609,6 +622,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
     const from = tabs.findIndex(item => item.id === tab);
     const to = tabs.findIndex(item => item.id === next);
     setTabTransition({ from: tab, direction: Math.sign(to - from) });
+    if (next === 'search') setCameFrom(tab);
     setTab(next);
   }, [tab]);
 
@@ -622,7 +636,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
 
   const importer = useImportJob({
     ready, lists: library.lists,
-    onTracks: (listId, found) => { rememberYouTubeTracks(found); actions.addTracks(listId, found); },
+    onTracks: (listId, found) => actions.addTracks(listId, rememberYouTubeTracks(found)),
     onDone: job => {
       success();
       const count = `${job.found} ${job.found === 1 ? 'canción' : 'canciones'}`;
@@ -639,12 +653,12 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
    */
   const importLinkedPlaylist = useCallback((source, name) => {
     setFeedback('Leyendo la playlist…');
-    readSource(source, name, count => setFeedback(`Leyendo la playlist: ${count} canciones…`)).then(({ title, tracks: ready, songs, link, shared }) => {
+    readSource(source, name, count => setFeedback(`Leyendo la playlist: ${count} canciones…`)).then(({ title, tracks: found, songs, link, shared }) => {
       if (songs.length && importing) {
         setFeedback('Ya hay una importación en marcha. Espera a que termine.');
         return;
       }
-      rememberYouTubeTracks(ready);
+      const ready = rememberYouTubeTracks(found);
       const origin = importSource({ link, shared, name });
       /** Into a new playlist, or the new songs into `list`. */
       const keep = list => {
@@ -690,14 +704,6 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
     ]);
     return true;
   }, [importLinkedPlaylist]);
-  const onLink = useEffectEvent(url => { offerPlaylist(url); });
-  useEffect(() => {
-    if (!ready) return undefined;
-    Linking.getInitialURL().then(url => { if (url) onLink(url); }).catch(() => {});
-    const links = Linking.addEventListener('url', ({ url }) => onLink(url));
-    return () => links.remove();
-  }, [ready]);
-
   // The scanner and the file picker are presented once the sheet that asked for them has slid away.
   const afterSheet = useCallback(task => {
     setTimeout(() => task().catch(error => setFeedback(importFailure(error))), Platform.OS === 'ios' ? 600 : 250);
@@ -706,7 +712,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
     const text = await scanQr();
     if (text && !offerPlaylist(text)) {
       if (parsePlaylistLink(text)) importLinkedPlaylist(text);
-      else setFeedback('Ese código no es de una playlist.');
+      else setFeedback(parseSyncLink(text) ? 'Ese código es el del PC. Escanéalo en Ajustes, en Sincronizar con el PC.' : 'Ese código no es de una playlist.');
     }
   }), [afterSheet, importLinkedPlaylist, offerPlaylist]);
   const importSongFile = useCallback(() => afterSheet(async () => {
@@ -770,7 +776,8 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
     if (editable) setLibrary(previous => updatePreferences(previous, patch));
   }, [editable, setLibrary]);
   const { playerVolume, volume: level = 1 } = library.preferences;
-  const volume = useMemo(() => (playerVolume === false ? null : { value: level, onChange: value => setPreference({ volume: value }) }), [level, playerVolume, setPreference]);
+  const ownVolume = useMemo(() => ({ value: level, onChange: value => setPreference({ volume: value }) }), [level, setPreference]);
+  const volume = playerVolume === false ? null : ownVolume;
 
   const openCreator = useCallback(entry => {
     pushRoute({ type: 'creator', entry, section: 'creator' });
@@ -801,6 +808,8 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   const eraseAll = useCallback(async () => {
     forgetListening();
     dismissImport();
+    // Before anything is erased: the other device keeps what it has.
+    sync.forget().catch(() => {});
     setLibrary(() => initialLibrary);
     // An "undo" would bring part of it back.
     setFeedback('');
@@ -813,12 +822,36 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
     setQuery('');
     setWelcome(true);
     return true;
-  }, [dismissImport, forgetListening, queryClient, setLibrary]);
+  }, [dismissImport, forgetListening, queryClient, setLibrary, sync]);
   const refreshHome = useCallback(() => queryClient.refetchQueries({ type: 'active', predicate: query => homeQueries.has(query.queryKey[0]) }), [queryClient]);
   const openFolder = useCallback(id => pushRoute({ type: 'folder', id }), [pushRoute]);
   const openHistory = useCallback(() => pushRoute({ type: 'history', entry: { id: 'history' } }), [pushRoute]);
   const openMusicBrainz = useCallback(entry => pushRoute({ type: entry.kind, entry }), [pushRoute]);
   const openSettings = useCallback(section => pushRoute({ type: 'settings', section, entry: { id: 'settings:' + (section ?? 'home') } }), [pushRoute]);
+  /** The code of Ondarco for Windows, read with the camera of the phone: the two are only joined once the listener agrees. */
+  const offerSync = useCallback(source => {
+    const link = parseSyncLink(source);
+    if (!link) return false;
+    if (windows) {
+      setFeedback('Ese código es para el móvil.');
+      return true;
+    }
+    showAlert(`¿Sincronizar con «${link.name}»?`, 'Tus playlists, favoritos, historial y archivos importados serán los mismos en los dos. La primera vez se junta lo que hay en cada uno, sin borrar nada.', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Sincronizar', onPress: () => {
+        openSettings('sync');
+        sync.pair(link).then(joined => { if (joined) success(); }).catch(() => {});
+      } },
+    ]);
+    return true;
+  }, [openSettings, sync]);
+  const onLink = useEffectEvent(url => { if (!offerSync(url)) offerPlaylist(url); });
+  useEffect(() => {
+    if (!ready) return undefined;
+    Linking.getInitialURL().then(url => { if (url) onLink(url); }).catch(() => {});
+    const links = Linking.addEventListener('url', ({ url }) => onLink(url));
+    return () => links.remove();
+  }, [ready]);
   const changeArtistSection = useCallback(section => setStacks(previous => {
     const stack = previous[tab];
     return { ...previous, [tab]: [...stack.slice(0, -1), { ...stack.at(-1), section }] };
@@ -847,16 +880,18 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   // What the rows of songs show, wherever they are (SongRows): the pages do not hear of it.
   const rowHandlers = useHandlers({ onPlay: play, onSave: toggleSaved, onOptions: showRowOptions, onSwipe: swipeTrack });
   const { largeText } = layout;
-  const manner = useMemo(() => ({ ...rowHandlers, onPick: isPicking ? togglePicked : null, expandedText: largeText, editable, hideUnplayable, swipeRight, swipeLeft }),
-    [rowHandlers, isPicking, togglePicked, largeText, editable, hideUnplayable, swipeRight, swipeLeft]);
+  // The rows of a computer have room for the album and for how long the song is.
+  const roomy = layout.desk && layout.contentWidth >= 560;
+  const manner = useMemo(() => ({ ...rowHandlers, roomy, onPick: isPicking ? togglePicked : null, expandedText: largeText, editable, hideUnplayable, swipeRight, swipeLeft }),
+    [rowHandlers, roomy, isPicking, togglePicked, largeText, editable, hideUnplayable, swipeRight, swipeLeft]);
   const { playing: sounding } = audio.status;
   const picked = picking?.tracks;
   const songRows = useMemo(() => ({ currentId: trackId, playing: sounding, savedIndex, picked, manner }), [trackId, sounding, savedIndex, picked, manner]);
 
   /** Where the mini player is now, for the player to come out of it and go back into it: its frame and its cover's. */
   const locateDock = useCallback(done => {
-    const frame = openedFrom.current.frame.current;
-    const cover = openedFrom.current.cover.current;
+    const frame = miniFrame.current;
+    const cover = miniCover.current;
     if (!frame || !cover) { done(null); return; }
     let told = false;
     const tell = place => {
@@ -870,18 +905,18 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
       tell(dockPlace({ x, y, width, height }, { x: coverX, y: coverY, width: size }, Dimensions.get('window').height, size / 2));
     }));
   }, []);
-  /** Open the player from one of the mini players (its frame and its cover): it grows out of it. */
-  const presentFrom = useCallback(dock => {
-    openedFrom.current = dock;
+  // The window of a computer has room for more than the song: the player opens with its lyrics or, without them, with the queue.
+  const wholePlayer = layout.deskPlayer && !audio.videoMode;
+  /** Open the player from the mini player: it grows out of it. */
+  const presentPlayer = useCallback(() => {
+    const known = track ? queryClient.getQueryData([lyricsQuery, track.id]) : null;
     setClosing(false);
-    setPlayerPage('player');
+    setPlayerPage(!wholePlayer || !track ? 'player' : mayHaveLyrics(track) && known !== null ? 'lyrics' : 'queue');
     locateDock(place => {
       setOrigin(place);
       setShowPlayer(true);
     });
-  }, [locateDock]);
-  const presentPlayer = useCallback(() => presentFrom({ frame: miniFrame, cover: miniCover }), [presentFrom]);
-  const presentInline = useCallback(() => presentFrom({ frame: inlineFrame, cover: inlineCover }), [presentFrom]);
+  }, [locateDock, queryClient, track, wholePlayer]);
 
   // For every page that shows what plays or has a play button of its own (nowPlaying.js), a restored session included.
   const playingNow = audio.status.playing || audio.status.isBuffering;
@@ -901,10 +936,34 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   const openQueue = useCallback(() => showPlayerPage('queue'), [showPlayerPage]);
   const backFromPlayer = useCallback(() => {
     if (closeMenu()) return;
-    if (trackId && playerPage !== 'player') setPlayerPage('player');
+    // Beside the song, the lyrics and the queue are not a page one comes back from.
+    const beside = wholePlayer && (playerPage === 'lyrics' || playerPage === 'queue');
+    if (trackId && playerPage !== 'player' && !beside) setPlayerPage('player');
     else setClosing(true);
-  }, [trackId, playerPage]);
+  }, [trackId, playerPage, wholePlayer]);
   const leavePlayer = useCallback(() => setClosing(true), []);
+  /** The lyrics or the queue, by a key or by the bar: in the player when it is open, or else in the panel beside the page where it fits. The one that is open closes. */
+  const turnPlayer = page => {
+    if (!track || (page === 'lyrics' && !mayHaveLyrics(track))) return;
+    if (showPlayer && !closing) setPlayerPage(playerPage === page ? 'player' : page);
+    else if (layout.fitsPanel) setPreference({ deskPanel: panelPage === page ? 'off' : page });
+    else showPlayerPage(page);
+  };
+  const goTo = next => {
+    if (showPlayer) setClosing(true);
+    if (next === 'search' && next === tab && !hasRoute) focusSearch();
+    selectDockTab(next);
+  };
+  // Now Playing is dark whatever the theme is, unless it has no picture behind (PlayerModal).
+  const underPicture = showPlayer && theme.ambient !== false && !solidSurfaces;
+  useDesktop({ audio, volume: ownVolume, covered: showPlayer, colours: { ink: underPicture ? '#F6F2EB' : color.ink, paper: color.paper }, does: {
+    lyrics: () => turnPlayer('lyrics'), queue: () => turnPlayer('queue'), favorite: () => { if (track && editable && !track.live) saveSong(track); },
+    search: () => goTo('search'), tab: goTo, refresh: () => { refreshHome(); },
+  } });
+  // With a keyboard at hand, Buscar is opened to write.
+  const searchOpen = tab === 'search' && !hasRoute;
+  useEffect(() => { if (searchOpen) focusSearch(); }, [searchOpen]);
+
   // iOS cannot take the player away while the sheet that was open over it is still sliding off.
   const closePlayer = useCallback(() => {
     const wait = Platform.OS === 'ios' ? sheetClosedAt.current + 650 - Date.now() : 0;
@@ -921,10 +980,12 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
       entry.creatorId && { icon: 'person-outline', label: 'Ir al artista', onPress: () => openCreator({ id: entry.creatorId, name: entry.artist,
         handle: entry.creatorHandle, verified: entry.creatorVerified, providerId: entry.providerId }) },
       link && { icon: 'share-outline', label: 'Compartir', onPress: () => shareText(`${entry.title} — ${entry.artist ?? ''}\n${link}`, entry.title) },
-      { icon: 'car-sport-outline', label: 'Modo coche', onPress: onDrive },
-      { icon: 'ellipsis-horizontal', label: 'Más opciones', onPress: () => showDialog('actions', { track: entry, onDrive }) },
+      canHide(entry) && { icon: isHidden(entry) ? 'thumbs-down' : 'thumbs-down-outline', label: isHidden(entry) ? 'Volver a recomendar' : 'No recomendar', active: isHidden(entry),
+        disabled: !editable, onPress: () => toggleHidden(entry) },
+      !windows && { icon: 'car-sport-outline', label: 'Modo coche', onPress: onDrive },
+      { icon: 'ellipsis-horizontal', label: 'Más opciones', onPress: () => showDialog('actions', { track: entry, onDrive: windows ? undefined : onDrive }) },
     ]);
-  }, [editable, openCollection, openCreator, shareText, showDialog, showPlayerPage]);
+  }, [canHide, editable, isHidden, openCollection, openCreator, shareText, showDialog, showPlayerPage, toggleHidden]);
 
   function scheduleTrack(type, entry) {
     queueSong(entry, type === 'play-next');
@@ -951,7 +1012,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   }, [resumeTrack, audio.restored, track, togglePlayback, play, resume?.position]);
 
   // What the screens can do. It is the same object from beginning to end, so that nothing is drawn again because of it.
-  const playerDoes = useHandlers({ onSaveQueue: saveQueue, onOptions: playerOptions, onBack: backFromPlayer, onHide: toggleHidden });
+  const playerDoes = useHandlers({ onSaveQueue: saveQueue, onOptions: playerOptions, onBack: backFromPlayer });
   const does = useHandlers({
     play, shufflePlay, enqueueAll, shareText, openCreator, openCollection, openMix, openGenre, openPlaylist, openFolder, openHistory,
     openLibrarySection, browseOnline, browseRadio, showDialog, showTrackOptions, showEntryMenu, goBack, selectTab, selectDockTab, changeTheme, setPreference,
@@ -999,10 +1060,12 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
       onRemove={remove} removeLabel="Quitar de la playlist" />;
   }
 
-  const contentWidth = layout.contentWidth + layout.gutter * 2;
+  // The bar that scrolls a page of a computer is inside of it.
+  const contentWidth = layout.contentWidth + layout.gutter * 2 + (layout.desk ? spacing.md : 0);
   // Full screen: content and the cover light run under the status bar; each screen starts below it.
-  const frame = useMemo(() => ({ maxWidth: contentWidth, paddingHorizontal: layout.gutter, paddingTop: insets.top + spacing.sm }),
-    [contentWidth, layout.gutter, insets.top]);
+  const air = layout.desk ? spacing.xs : spacing.sm;
+  const frame = useMemo(() => ({ maxWidth: contentWidth, paddingHorizontal: layout.gutter, paddingTop: insets.top + air }),
+    [air, contentWidth, layout.gutter, insets.top]);
   // The iPhone has no room above its tabs for the storage warning of the other layouts: it goes over the bar.
   const storageNotice = nativeTabs && storageError ? { text: ready ? 'Quedan cambios por guardar.' : 'No se pudo abrir tu biblioteca.',
     action: 'Reintentar', onAction: onRetryStorage } : null;
@@ -1013,14 +1076,34 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   const selectionBar = picking ? selectionActions() : null;
   const trackSaved = Boolean(track && savedIndex.find(track));
   const song = { saved: trackSaved, editable, onSave: actions.toggleSaved };
-  const bottomDock = !nativeTabs && dock.visible ? <BottomDock audio={audio} song={song} fold={fold} dock={dock} layout={layout} tab={tab}
-    notice={notice} bar={selectionBar} onHeight={setDockHeight} onOpenPlayer={presentPlayer} onOpenQueue={openQueue} frame={miniFrame} cover={miniCover}
-    onSelectTab={nav.selectDockTab} firstAppearance={!dockHeight} /> : null;
+  const desk = { volume: ownVolume, panel: panelPage, onTurnQueue: () => turnPlayer('queue'), onTurnLyrics: () => turnPlayer('lyrics'), onOptions: nav.showTrackOptions };
+  // On a phone held upright the field of Buscar takes the place of the tabs, on its first screen.
+  const fieldBelow = searchesBelow(layout);
+  const searching = fieldBelow && tab === 'search' && !dockPage;
+  const fieldRow = useMemo(() => {
+    return { query, kind, onQuery: setQuery, onSubmit: value => { rememberQuery(value); Keyboard.dismiss(); },
+      back: tabs.find(item => item.id === cameFrom), onBack: () => selectTab(cameFrom) };
+  }, [cameFrom, kind, query, rememberQuery, selectTab]);
+  useEffect(() => {
+    if (!searching) return undefined;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      selectTab(cameFrom);
+      return true;
+    });
+    return () => back.remove();
+  }, [cameFrom, searching, selectTab]);
+  const bottomDock = dock.visible || searching ? <FolioTheme.Provider value={dockTheme}>
+    <BottomDock audio={audio} song={song} dock={dock} layout={layout} tab={tab} onSelectTab={nav.selectDockTab} fold={fold} notice={notice} bar={selectionBar}
+      search={fieldRow} searching={searching} keyboardOpen={keyboardOpen} onOpenPlayer={presentPlayer} onOpenQueue={openQueue} frame={miniFrame} cover={miniCover}
+      desk={desk} onHeight={setDockHeight} firstAppearance={!dockHeight} />
+  </FolioTheme.Provider> : null;
+  // With the keyboard open the list of Buscar still ends over the dock, which goes up with it.
+  const searchInset = Math.max(dockHeight, hasAccessory && !keyboardOpen ? 132 : 66);
 
   function renderRoot(id, inset = bottomInset) {
     if (id === 'search') return <SearchScreen library={library} setLibrary={setLibrary} query={query} onQuery={setQuery} kind={kind} onKind={setKind}
-      onRememberQuery={rememberQuery} keyboardOpen={keyboardOpen} deviceTracks={deviceTracks} nav={nav}
-      frame={frame} bottomInset={inset} layout={layout} />;
+      onRememberQuery={rememberQuery} keyboardOpen={keyboardOpen} fieldBelow={fieldBelow} deviceTracks={deviceTracks} nav={nav}
+      frame={frame} bottomInset={fieldBelow ? searchInset : inset} layout={layout} />;
     if (id === 'library') return <LibraryScreen library={library} layout={layout} collection={collection} onSection={setCollection}
       savedTracks={savedTracks} pendingSaved={pendingSaved} deviceTracks={deviceTracks}
       actions={actions} nav={nav} frame={frame} bottomInset={inset} />;
@@ -1030,8 +1113,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
     </ScreenScroll>;
     return <ScreenScroll fades frame={frame} bottomInset={inset} onRefresh={refreshHome}>
       <DiscoverScreen active={tab === 'discover' && !route && !showPlayer} library={library} layout={layout} summary={summary}
-        nav={nav} resume={resumeTrack} onResume={nav.resume} recentTracks={recentTracks} savedTracks={savedTracks} tracksById={tracksById}
-        header={layout.wide ? null : <ThemeToggle glass onChange={changeTheme} disabled={!editable} />} />
+        nav={nav} resume={resumeTrack} onResume={nav.resume} recentTracks={recentTracks} savedTracks={savedTracks} tracksById={tracksById} editable={editable} />
     </ScreenScroll>;
   }
 
@@ -1060,7 +1142,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
     </ScreenScroll>;
     if (current.type === 'settings') return <ScreenScroll frame={frame} bottomInset={inset}>
       <SettingsScreen section={current.section} library={library} setLibrary={setLibrary} nav={nav} imports={imports}
-        playbackSession={session} onClearSession={forgetListening} onEraseAll={eraseAll} trackFor={trackFor} themeEnabled={editable} cellular={cellular} />
+        playbackSession={session} onClearSession={forgetListening} onEraseAll={eraseAll} trackFor={trackFor} themeEnabled={editable} cellular={cellular} sync={sync} />
     </ScreenScroll>;
     if (current.type === 'creator') return <ArtistScreen entry={current.entry} section={current.section ?? 'creator'} onSection={changeArtistSection}
       library={library} summary={summary} layout={layout} nav={nav} actions={actions} frame={frame} bottomInset={inset} />;
@@ -1098,14 +1180,6 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
     </>;
   }
 
-  // The mini player: in the system bar's accessory on iOS 26, floating above the bar before it.
-  const accessory = nativeTabs && (track || session.upNext.length) ? environment => (
-    <FolioTheme.Provider value={dockTheme}><PlaybackDock audio={audio} {...song} onOpenPlayer={environment === 'inline' ? presentInline : presentPlayer} onOpenQueue={openQueue}
-      frame={environment === 'inline' ? inlineFrame : miniFrame} cover={environment === 'inline' ? inlineCover : miniCover}
-      showTools={dock.showTools && environment !== 'inline'} compact={environment === 'inline'} largeText={layout.largeText}
-      bare={environment !== 'floating'} /></FolioTheme.Provider>
-  ) : null;
-
   // iOS presents a modal only from the screen on top: while the player is open, its sheets are presented from the player.
   const dialogs = (
     <NowPlaying.Provider value={playingFrom}><PlaylistDialog dialog={dialog} lists={library.lists} folders={library.folders} tracks={tracks} legacyIds={legacyIds} seeds={playlistSeedTracks}
@@ -1142,20 +1216,21 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
       <NowPlaying.Provider value={showPlayer ? playingBehind : playingFrom}><SongRows.Provider value={showPlayer ? rowsBehind : songRows}>
       <GlassTargetContext.Provider value={glassTarget}>
       <View style={[styles.workspace, layout.wide && styles.workspaceWide]} onMagicTap={track ? togglePlayback : undefined}>
-        {layout.wide ? <View style={[styles.sidebar, { width: layout.sideNavWidth, paddingTop: insets.top + spacing.xl }]}>
+        {!layout.wide ? null : layout.desk ? <DeskSidebar tab={tab} onSelect={nav.selectDockTab} library={library} savedCount={savedTracks.length} tracksById={tracksById} nav={nav}
+          editable={editable} route={route} width={layout.sideNavWidth} top={insets.top} foot={spacing.sm} onTheme={nav.changeTheme} /> : <View style={[styles.sidebar, { width: layout.sideNavWidth, paddingTop: insets.top + spacing.xl }]}>
           <Brand /><Navigation tab={tab} onSelect={selectTab} side />
-          <View style={styles.sidebarActions}><ThemeToggle onChange={changeTheme} disabled={!editable} />
+          <View style={styles.sidebarActions}><ThemeToggle tint={color.soft} onChange={changeTheme} disabled={!editable} />
             <IconButton icon="settings" iconSize={20} label="Ajustes" tint={color.soft} onPress={() => openSettings()} /></View>
-        </View> : null}
+        </View>}
         {nativeTabs ? <View style={styles.mainPane}>
-          <NativeTabs tab={tab} visited={visited} onSelect={nav.selectDockTab} notice={notice} bar={selectionBar} barTheme={dockTheme} gutter={layout.gutter}
-            hold={hold} accessory={accessory} renderTab={(id, inset) => (
+          <View style={styles.grow}>
+            <NativeTabs tab={tab} visited={visited} onSelect={nav.selectDockTab} renderTab={id => (
               <KeyboardAvoidingView style={styles.grow} behavior="padding">
-                <TabScene active departing={false} direction={0} glow={id !== 'discover' && id !== 'profile' ? track : null}>
-                  {renderTab(id, id === tab, keyboardOpen ? 0 : inset)}
-                </TabScene>
+                <TabScene active departing={false} direction={0} glow={id !== 'discover' && id !== 'profile' ? track : null}>{renderTab(id, id === tab)}</TabScene>
               </KeyboardAvoidingView>
             )} />
+          </View>
+          {bottomDock}
         </View> : <View style={styles.mainPane}>
           <KeyboardAvoidingView style={styles.grow} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
             {storageError ? <View style={[styles.content, frame]}>
@@ -1175,21 +1250,26 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
               })}
             </GlassTarget>
           </KeyboardAvoidingView>
-          <FolioTheme.Provider value={dockTheme}>{bottomDock}</FolioTheme.Provider>
+          {dock.bar ? null : bottomDock}
         </View>}
+        {layout.panelWidth ? <DeskPanel audio={audio} radio={radio} saved={trackSaved} editable={editable} onSave={actions.toggleSaved} page={panelPage} width={layout.panelWidth}
+          top={insets.top} foot={spacing.sm} onPage={page => setPreference({ deskPanel: page })} onClose={() => setPreference({ deskPanel: 'off' })} onOpenPlayer={presentPlayer}
+          onOpenCreator={() => nav.openCreator({ id: track.creatorId, name: track.artist, handle: track.creatorHandle, verified: track.creatorVerified, providerId: track.providerId })}
+          onOptions={nav.showTrackOptions} onSaveQueue={playerDoes.onSaveQueue} onNotice={setFeedback} /> : null}
+        {/* On a computer the mini player floats over the page, between the library and what sounds. */}
+        {dock.bar ? bottomDock : null}
       </View>
       </GlassTargetContext.Provider>
       </SongRows.Provider></NowPlaying.Provider>
       {/* Keeps the clock and battery legible over content that scrolls beneath the status bar, and ends before content at rest.
           A page in the colours of its picture draws its own. */}
-      {ownColours ? null : <StatusFade edge={scrollEdge} height={insets.top + spacing.lg} top={insets.top} target={glassTarget} />}
+      {ownColours ? null : <StatusFade edge={scrollEdge} height={insets.top + spacing.lg} top={insets.top} target={glassTarget} sides={layout.desk ? { left: layout.sideNavWidth, right: layout.panelWidth } : undefined} />}
       <PlayerModal onSaveQueue={playerDoes.onSaveQueue} visible={showPlayer} page={playerPage} audio={audio} radio={radio} saved={trackSaved} editable={editable}
-        hidden={!!track && isHidden(track)} onHide={track && canHide(track) ? playerDoes.onHide : undefined}
         onOptions={playerDoes.onOptions} crossfade={library.preferences.crossfade ?? 0} normalizeVolume={library.preferences.normalizeVolume !== false}
         onPreference={setPreference} volume={volume} driveSources={driveSources} onSave={actions.toggleSaved} onOpenCreator={nav.openCreator} onPage={showPlayerPage} origin={origin}
         locateDock={locateDock} closing={closing} onLeaving={leavePlayer} onBack={playerDoes.onBack} onClosed={closePlayer} notice={feedback} onNotice={setFeedback} overlay={showPlayer ? <>{dialogs}<MenuHost /></> : null} />
       {showPlayer ? null : <FolioTheme.Provider value={dockTheme}>{dialogs}
-        <GlassTargetContext.Provider value={glassTarget}><MenuHost /></GlassTargetContext.Provider></FolioTheme.Provider>}
+        <GlassTargetContext.Provider value={glassTarget}><MenuHost dock={dockHeight} /></GlassTargetContext.Provider></FolioTheme.Provider>}
       <FolioTheme.Provider value={dockTheme}><AlertHost /></FolioTheme.Provider>
     </SafeAreaView>
   );

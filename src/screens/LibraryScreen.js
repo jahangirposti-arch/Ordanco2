@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Artwork, CreatorAvatar, artworkTone } from '../components/Artwork.js';
-import { ActionButton, Chip, EmptyState, Filters, GlassButton, IconButton, PlayButton, RoundAction } from '../components/Controls.js';
+import { ActionButton, ButtonCapsule, Chip, EmptyState, Filters, IconButton, PlayButton, RoundAction } from '../components/Controls.js';
 import { CoverTile } from '../components/CoverShelf.js';
+import { showMenu } from '../components/GlassMenu.js';
 import { CollectionRow, CreatorRow, PendingReference } from '../components/MusicRows.js';
 import { SlidingList } from '../components/SlidingList.js';
 import { PlaylistCover, playlistTone } from '../library/PlaylistCover.js';
@@ -14,23 +16,27 @@ import { uniqueRecordings } from '../playback/recordingIdentity.js';
 import { longPress } from '../components/longPress.js';
 import { selection } from '../components/haptics.js';
 import { firstCredit } from '../services/youtubeCredit.js';
-import { GlassGroup, useFolioTheme, useNativeGlass } from '../theme/appearance.js';
+import { useFolioTheme } from '../theme/appearance.js';
 import { useChromeScroll } from '../app/chrome.js';
 import { useOnline } from '../app/useOnline.js';
 import { playsOffline } from '../library/offline.js';
 import { spacing, touch } from '../theme/tokens.js';
 
 const sections = [
-  { id: 'Playlists', label: 'Playlists', icon: 'list' },
-  { id: 'Canciones', label: 'Canciones', icon: 'music' },
-  { id: 'Álbumes', label: 'Álbumes', icon: 'disc' },
-  { id: 'Artistas', label: 'Artistas', icon: 'mic' },
-  { id: 'Archivos', label: 'Archivos', icon: 'folder' },
+  { id: 'Playlists', label: 'Playlists' },
+  { id: 'Canciones', label: 'Canciones' },
+  { id: 'Álbumes', label: 'Álbumes' },
+  { id: 'Artistas', label: 'Artistas' },
+  { id: 'Archivos', label: 'Archivos' },
 ];
 const gridSections = new Set(['Playlists', 'Álbumes', 'Artistas']);
 const songSections = new Set(['Canciones', 'Archivos']);
-const sortLabels = { recent: 'Recientes', alpha: 'A–Z', plays: 'Más escuchadas' };
-const sortNames = { recent: 'reciente', alpha: 'alfabético', plays: 'de más escuchadas' };
+/** The orders of a section: how the menu names them, and how the line over the list tells the one in use. */
+const orders = {
+  recent: { label: 'Recientes primero', said: 'recientes primero', icon: 'time-outline' },
+  alpha: { label: 'De la A a la Z', said: 'de la A a la Z', icon: 'text-outline' },
+  plays: { label: 'Más escuchadas primero', said: 'más escuchadas primero', icon: 'stats-chart-outline' },
+};
 const nouns = {
   Playlists: ['playlist', 'playlists'], Álbumes: ['álbum', 'álbumes'],
   Artistas: ['artista', 'artistas'], Canciones: ['canción', 'canciones'], Archivos: ['archivo', 'archivos'],
@@ -77,7 +83,6 @@ export const LibraryScreen = React.memo(function LibraryScreen({
   library, layout, collection: chosen, onSection, savedTracks, pendingSaved, deviceTracks, actions, nav, frame, bottomInset,
 }) {
   const { styles, color } = useFolioTheme();
-  const native = useNativeGlass();
   const scrollProps = useChromeScroll();
   const { editable, canImport, tracksById, importing, addMusic, toggleSaved, toggleAlbum, toggleArtist } = actions;
   const pinned = useMemo(() => library.preferences.pinned ?? [], [library.preferences.pinned]);
@@ -113,10 +118,9 @@ export const LibraryScreen = React.memo(function LibraryScreen({
   // Only songs have play counts: the other sections then keep the recent order.
   const sorts = songSections.has(collection) ? ['recent', 'alpha', 'plays'] : ['recent', 'alpha'];
   const sort = sorts.includes(library.preferences.librarySort) ? library.preferences.librarySort : 'recent';
-  const nextSort = sorts[(sorts.indexOf(sort) + 1) % sorts.length];
   const playsOf = useMemo(() => sort === 'plays' ? playCounts(library.history) : undefined, [library.history, sort]);
   const grid = gridSections.has(collection) && library.preferences.libraryView !== 'list';
-  const columns = !grid ? 1 : layout.largeText ? (layout.contentWidth >= 520 ? 2 : 1)
+  const columns = !grid ? 1 : layout.desk && !layout.largeText ? layout.shelfCount : layout.largeText ? (layout.contentWidth >= 520 ? 2 : 1)
     : layout.contentWidth >= 800 ? 5 : layout.contentWidth >= 600 ? 4 : layout.contentWidth >= 420 ? 3 : 2;
   const tileSize = Math.max(0, Math.floor((layout.contentWidth - spacing.md * (columns - 1)) / columns));
 
@@ -213,22 +217,28 @@ export const LibraryScreen = React.memo(function LibraryScreen({
   const emptyText = onlyOffline && collection === 'Canciones' && !query.trim() ? ['Nada para escuchar sin conexión', 'Añade archivos de audio en Archivos y podrás oírlos siempre.', 'wifi-off']
     : query.trim() ? ['Sin resultados', `Nada coincide con «${query.trim()}».`, 'search'] : emptyCopy;
 
+  const chooseOrder = () => showMenu('Orden de la biblioteca', sorts.map(id => ({ icon: orders[id].icon, label: orders[id].label, active: id === sort, onPress: () => {
+    if (id === sort) return;
+    selection();
+    nav.setPreference({ librarySort: id });
+  } })));
+  const create = () => showMenu('Crear o añadir', [
+    { icon: 'add-circle-outline', label: 'Nueva playlist', onPress: () => nav.showDialog('create') },
+    { icon: 'folder-outline', label: 'Nueva carpeta', onPress: () => nav.showDialog('folder-create', { onCreated: folder => nav.openFolder(folder.id) }) },
+    { icon: 'musical-notes-outline', label: 'Añadir archivos de audio', disabled: !canImport || importing, onPress: () => {
+      onSection('Archivos');
+      addMusic();
+    } },
+  ]);
+
   const header = (
     <View style={ui.header}>
       <View style={styles.sectionRow}>
         <Text accessibilityRole="header" style={[styles.heading, styles.grow]}>Biblioteca</Text>
-        {native ? (
-          // iOS 26: the header actions are Liquid Glass, side by side in one container, as on Home.
-          <GlassGroup spacing={spacing.sm} style={ui.glassActions}>
-            <GlassButton icon="download" label="Importar playlist" disabled={!editable} onPress={() => nav.showDialog('import')} />
-            <GlassButton icon="plus" label="Crear playlist" disabled={!editable} onPress={() => nav.showDialog('create')} />
-          </GlassGroup>
-        ) : <>
-          <IconButton icon="download" label="Importar playlist" tint={color.ink} style={styles.iconCircle} disabled={!editable}
-            onPress={() => nav.showDialog('import')} />
-          <IconButton icon="plus" label="Crear playlist" tint={color.ink} style={styles.iconCircle} disabled={!editable}
-            onPress={() => nav.showDialog('create')} />
-        </>}
+        <ButtonCapsule>
+          <IconButton icon="download" iconSize={20} label="Importar playlist" disabled={!editable} onPress={() => nav.showDialog('import')} />
+          <IconButton icon="plus" iconSize={23} label="Crear o añadir" disabled={!editable} onPress={create} />
+        </ButtonCapsule>
       </View>
       {visibleSections.length > 1 ? <Filters items={visibleSections} value={collection} onChange={onSection} /> : null}
       {online ? null : <View style={ui.offline}>
@@ -241,21 +251,14 @@ export const LibraryScreen = React.memo(function LibraryScreen({
           items={[{ id: '', label: 'Todas' }, ...favoriteArtists.map(name => ({ id: name, label: name }))]} />
       ) : null}
       {data.length ? <View style={[styles.sectionRow, ui.toolbar]}>
-        <Text style={[styles.muted, styles.grow, ui.count]}>{`${data.length} ${data.length === 1 ? singular : plural}`}</Text>
+        <Text style={[styles.muted, styles.grow, ui.count]}>{data.length === 1 ? `1 ${singular}` : `${data.length} ${plural}, ${orders[sort].said}`}</Text>
         {data.length > 1 ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={`Orden ${sortNames[sort]}. Cambiar a orden ${sortNames[nextSort]}`}
-            onPress={() => { selection(); nav.setPreference({ librarySort: nextSort }); }} hitSlop={6}
-            style={({ pressed }) => [ui.sort, pressed && styles.pressed]}>
-            <Feather accessible={false} name="arrow-down" size={15} color={color.soft} />
-            <Text style={styles.buttonText}>{sortLabels[sort]}</Text>
-          </Pressable>
-        ) : null}
-        {collection === 'Playlists' ? (
-          <IconButton icon="folder-plus" iconSize={19} tint={color.soft} label="Nueva carpeta" disabled={!editable}
-            onPress={() => nav.showDialog('folder-create', { onCreated: folder => nav.openFolder(folder.id) })} />
+          <IconButton label={`Orden: ${orders[sort].said}`} hint="Elige otro orden" onPress={chooseOrder}>
+            <Ionicons accessible={false} name="filter" size={21} color={color.ink} />
+          </IconButton>
         ) : null}
         {gridSections.has(collection) ? (
-          <IconButton icon={grid ? 'list' : 'grid'} iconSize={19} tint={color.soft} label={grid ? 'Ver como lista' : 'Ver como cuadrícula'}
+          <IconButton icon={grid ? 'list' : 'grid'} iconSize={20} label={grid ? 'Ver como lista' : 'Ver como cuadrícula'}
             onPress={() => nav.setPreference({ libraryView: grid ? 'list' : 'grid' })} />
         ) : null}
         {/* The songs are played from the same row, so that the first of them is as near as it can be. */}
@@ -294,12 +297,10 @@ export const LibraryScreen = React.memo(function LibraryScreen({
 
 
 const ui = StyleSheet.create({
-  glassActions: { flexDirection: 'row', gap: spacing.sm },
   column: { width: '100%', alignSelf: 'center' },
   header: { gap: spacing.sm, marginBottom: spacing.md },
   toolbar: { minHeight: touch.min, marginTop: spacing.xs },
   count: { marginTop: 0 },
-  sort: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: touch.min, paddingHorizontal: spacing.xs },
   playRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.xs, marginBottom: spacing.sm },
   cell: { paddingBottom: spacing.lg },
   offline: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },

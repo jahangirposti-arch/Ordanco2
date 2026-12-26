@@ -5,13 +5,15 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { Artwork, CreatorAvatar } from './Artwork.js';
+import { InColumns } from './Columns.js';
 import { IconButton } from './Controls.js';
 import { PlayingBars } from './PlayingBars.js';
 import { SavedCheck } from './SavedCheck.js';
 import { impact } from './haptics.js';
 import { longPress } from './longPress.js';
 import { useFolioTheme } from '../theme/appearance.js';
-import { corner, spacing, springs } from '../theme/tokens.js';
+import { corner, fonts, spacing, springs } from '../theme/tokens.js';
+import { formatTime } from '../catalog/catalog.js';
 import { splitTitle } from '../catalog/cleanTitle.js';
 import { useOnline } from '../app/useOnline.js';
 import { remoteCatalogId, remoteCatalogName } from '../catalog/remoteCatalog.js';
@@ -91,12 +93,15 @@ const spokenActions = [{ name: 'longpress', label: 'Opciones' }, { name: 'next',
  * What the rows show of the app, from the one place that knows it (Listener): the song that sounds, the saved ones and the
  * ones being chosen. `manner` is how every row is and what it does, and it hardly ever changes. The lists do not hear of
  * any of it, only their rows: a new song draws two of them again, not the pages they are on.
- * @typedef {{ expandedText: boolean, editable: boolean, hideUnplayable: boolean, swipeRight: string, swipeLeft: string, onPlay: Function, onSave: Function,
+ * @typedef {{ roomy?: boolean, expandedText: boolean, editable: boolean, hideUnplayable: boolean, swipeRight: string, swipeLeft: string, onPlay: Function, onSave: Function,
  *   onOptions: Function, onSwipe: Function, onPick: Function | null }} RowManner
  */
 export const SongRows = createContext(/** @type {{ currentId?: string, playing: boolean, savedIndex: { find: Function }, picked?: Map<string, any>, manner: RowManner } | null} */ (null));
 
-const TrackRow = React.memo(function TrackRow({ track, playOrder, manner, picked, saved, active, playing, showSource, number, ownArtist, offline }) {
+// It answers the pointer whole (desktop/bridge/surface.js).
+const hover = { dataSet: { row: '' } };
+
+const TrackRow = React.memo(function TrackRow({ track, playOrder, manner, picked, saved, active, playing, showSource, number, ranked, ownArtist, offline }) {
   const { color, styles } = useFolioTheme();
   const { expandedText, editable, swipeRight, swipeLeft } = manner;
   const onPlay = () => manner.onPlay(track, playOrder);
@@ -112,8 +117,10 @@ const TrackRow = React.memo(function TrackRow({ track, playOrder, manner, picked
   const detail = [offline && 'Sin conexión', ...(track.live ? ['En directo', track.genre, countryNames[track.countryCode] ?? track.artist] : [ownArtist ? null : track.artist, note, subtitle])].filter(Boolean).join(' · ');
   const unavailable = track.isPlayable === false;
   const picking = Boolean(onPick);
+  // Alone in the width of the page of a computer, it says more.
+  const whole = manner.roomy && !use(InColumns);
   const row = (
-    <View style={[styles.trackRow, (unavailable || offline) && styles.disabled]}>
+    <View {...(manner.roomy ? hover : null)} style={[styles.trackRow, manner.roomy && ui.roomy, (unavailable || offline) && styles.disabled]}>
       <Pressable accessibilityRole={picking ? 'checkbox' : 'button'}
         accessibilityState={picking ? { checked: picked } : { selected: active, disabled: unavailable }}
         accessibilityLabel={picking ? `${track.title}, ${track.artist ?? ''}` : `${playing ? 'Sonando: ' : 'Reproducir '}${track.title}, ${track.artist ?? ''}${offline ? ', necesita conexión' : ''}`}
@@ -127,13 +134,14 @@ const TrackRow = React.memo(function TrackRow({ track, playOrder, manner, picked
         }}
         disabled={unavailable && !picking} onPress={onPick ?? onPlay} onLongPress={picking ? undefined : onOptions} delayLongPress={380}
         style={({ pressed }) => [styles.trackTap, pressed && styles.pressed]}>
-        {number ? (
+        {ranked ? <Text style={[ui.rank, { color: active ? color.accent : color.faint }]} maxFontSizeMultiplier={1.3}>{number}</Text> : null}
+        {number && !ranked ? (
           <View style={ui.number}>
             <Text style={[styles.muted, ui.numberText, active && { color: color.accent }]}>{number}</Text>
           </View>
         ) : (
           <View>
-            <Artwork track={track} size={48} />
+            <Artwork track={track} size={ranked ? 44 : 48} />
             {active ? (
               <View pointerEvents="none" style={[StyleSheet.absoluteFill, ui.activeArt, { backgroundColor: color.scrim }]}>
                 <PlayingBars playing={playing} size={18} tint="#FFFFFF" />
@@ -143,20 +151,22 @@ const TrackRow = React.memo(function TrackRow({ track, playOrder, manner, picked
         )}
         <View style={styles.grow}>
           <View style={ui.titleRow}>
-            {number && active ? <PlayingBars playing={playing} size={13} /> : null}
+            {number && !ranked && active ? <PlayingBars playing={playing} size={13} /> : null}
             <Text numberOfLines={expandedText ? undefined : 1} style={[styles.trackTitle, styles.flexText, active && styles.activeTrackTitle]}>{name}</Text>
           </View>
           {detail ? <Text numberOfLines={expandedText ? undefined : 1} style={styles.muted}>{detail}</Text> : null}
         </View>
+        {whole && !number && track.album ? <Text numberOfLines={1} style={[styles.muted, ui.album]}>{track.album}</Text> : null}
+        {manner.roomy && track.duration > 0 && !track.live ? <Text style={[styles.muted, ui.length]}>{formatTime(track.duration)}</Text> : null}
       </Pressable>
       {picking ? <View pointerEvents="none" style={styles.iconButton}>
         <Feather accessible={false} name={picked ? 'check-circle' : 'circle'} size={22} color={picked ? color.accent : color.faint} />
       </View> : <>
-      <Pressable accessibilityRole="button" accessibilityLabel={saved ? 'Quitar de favoritos: ' + track.title : 'Añadir a favoritos: ' + track.title}
+      {ranked ? null : <Pressable accessibilityRole="button" accessibilityLabel={saved ? 'Quitar de favoritos: ' + track.title : 'Añadir a favoritos: ' + track.title}
         accessibilityState={{ selected: saved, disabled: !editable }} disabled={!editable} onPress={onSave}
         style={({ pressed }) => [styles.iconButton, pressed && styles.pressed, !editable && styles.disabled]}>
         <SavedCheck saved={saved} size={23} tint={color.faint} />
-      </Pressable>
+      </Pressable>}
       <IconButton icon="more-horizontal" iconSize={20} label={`Opciones de ${track.title}`} tint={color.soft} onPress={onOptions} />
       </>}
     </View>
@@ -176,23 +186,26 @@ function albumArtist(entries) {
 
 /**
  * Short track lists inside a scrolling screen. Long collections use a virtualized list at screen level,
- * so this never nests a vertical list inside another one.
+ * so this never nests a vertical list inside another one. `numbered` puts the number of each in the place of its cover, as the
+ * songs of an album have it; 'rank' puts it beside the cover, for the most listened ones, whose heart is then in their options.
+ * @param {{ entries: any[], playOrder?: any[], showSource?: boolean, numbered?: boolean | 'rank' }} props
  */
 export const TrackRows = React.memo(function TrackRows({ entries, playOrder = entries, showSource = false, numbered = false }) {
   const online = useOnline();
   const { currentId, playing, savedIndex, picked, manner } = use(SongRows);
   const { hideUnplayable } = manner;
   const shown = useMemo(() => (hideUnplayable ? entries.filter(entry => entry.isPlayable !== false) : entries), [entries, hideUnplayable]);
-  const artist = useMemo(() => (numbered ? albumArtist(shown) : null), [shown, numbered]);
+  const ranked = numbered === 'rank';
+  const artist = useMemo(() => (numbered && !ranked ? albumArtist(shown) : null), [shown, numbered, ranked]);
   return shown.map((entry, index) => (
     <TrackRow key={entry.id} track={entry} playOrder={playOrder} manner={manner} offline={!online && !playsOffline(entry)} active={entry.id === currentId}
-      playing={playing && entry.id === currentId} number={numbered ? index + 1 : undefined} ownArtist={numbered && entry.artist === artist}
+      playing={playing && entry.id === currentId} number={numbered ? index + 1 : undefined} ranked={ranked} ownArtist={numbered === true && entry.artist === artist}
       showSource={showSource} saved={!!savedIndex.find(entry)} picked={picked?.has(entry.id) ?? false} />
   ));
 });
 
 /** The rows of some songs, for the pages, which are given it (`nav.renderTracks`). `playOrder` is what sounds after the one pressed. */
-export function renderTracks(entries, playOrder = entries, showSource = false, numbered = false) {
+export function renderTracks(entries, playOrder = entries, showSource = false, numbered = /** @type {boolean | 'rank'} */ (false)) {
   return <TrackRows entries={entries} playOrder={playOrder} showSource={showSource} numbered={numbered} />;
 }
 
@@ -252,10 +265,14 @@ export function PendingReference({ id, kind, onRemove }) {
 }
 
 const ui = StyleSheet.create({
+  roomy: { marginHorizontal: -spacing.sm, paddingHorizontal: spacing.sm, borderRadius: corner.md },
+  album: { flex: .7, minWidth: 0, marginTop: 0 },
+  length: { width: 46, marginTop: 0, textAlign: 'right', fontVariant: ['tabular-nums'] },
   number: { width: 28, alignItems: 'center' },
   numberText: { marginTop: 0, fontVariant: ['tabular-nums'] },
+  rank: { minWidth: 22, marginEnd: -spacing.xs, fontFamily: fonts.displayItalic, fontSize: 23, lineHeight: 28, fontWeight: 'normal' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  activeArt: { alignItems: 'center', justifyContent: 'center', borderRadius: 6 },
+  activeArt: { alignItems: 'center', justifyContent: 'center', borderRadius: corner.sm },
   hint: { position: 'absolute', top: spacing.xs, bottom: spacing.xs, overflow: 'hidden', borderRadius: corner.md, borderCurve: 'continuous' },
   hintStart: { left: 0 },
   hintEnd: { right: 0 },

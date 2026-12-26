@@ -6,6 +6,7 @@ import Animated, { Easing, cancelAnimation, interpolate, useAnimatedStyle, useSh
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { Artwork, artworkSource } from '../components/Artwork.js';
+import { LivingCover } from '../components/LivingCover.js';
 import { isVideoStill } from '../library/videoThumbnails.js';
 import { useFolioTheme } from '../theme/appearance.js';
 import { immersiveCoverHeight } from '../theme/layout.js';
@@ -69,9 +70,10 @@ function CoverLight({ camera: { clock, life }, width, height }) {
  * The cover of Now Playing. While the music plays it comes alive: a slow camera pushes in, wanders and turns over it,
  * along a path of its own for every song, and a soft light crosses it. Only transforms and an opacity run, on the UI
  * thread, over the image already loaded. Paused, with Reduce Motion, or with the ambient player turned off, it settles and
- * stands still (a video still keeps its closer crop). `camera` comes from useCoverCamera.
+ * stands still (a video still keeps its closer crop). `camera` comes from useCoverCamera. On a computer a cover drawn by its
+ * graphics card goes over it (LivingCover), and beats with the music while it is `playing`.
  */
-export const PlayerArtwork = React.memo(function PlayerArtwork({ track, size, coverRef, camera }) {
+export const PlayerArtwork = React.memo(function PlayerArtwork({ track, size, coverRef, camera, playing = false }) {
   const { styles } = useFolioTheme();
   const { clock, life } = camera;
   // A video still is cropped closer, and moves only sideways, so the bands of a letterboxed video stay outside.
@@ -89,6 +91,7 @@ export const PlayerArtwork = React.memo(function PlayerArtwork({ track, size, co
           <Artwork track={track} size={size} radius={0} highResolution />
         </Animated.View>
         <CoverLight camera={camera} width={size} height={size} />
+        <LivingCover track={track} size={size} playing={playing} zoom={base} />
       </View>
     </View>
   );
@@ -152,10 +155,10 @@ function CoverLayer({ layer: { key, track, revealed }, width, height, change, ca
  * `swipe` (points the finger has dragged, a shared value) makes it lean towards where it is taken.
  */
 export function ImmersiveCover({ track, playing, swipe }) {
-  const { reduceMotion } = useFolioTheme();
+  const { reduceMotion, livingCovers } = useFolioTheme();
   const { width, height } = useWindowDimensions();
   const coverHeight = immersiveCoverHeight(width, height, useSafeAreaInsets().bottom);
-  const camera = useCoverCamera(playing && !reduceMotion);
+  const camera = useCoverCamera(playing && !reduceMotion && livingCovers !== false);
   const [layers, change] = useReducer(coverLayersReducer, track, firstLayer);
   if (layers.at(-1).track !== track) change({ type: 'track', track });
   return (

@@ -89,8 +89,7 @@ async function stored(kind, period, build) {
   try {
     const saved = JSON.parse((await AsyncStorage.getItem(key)) ?? 'null');
     if (saved?.period === period && Array.isArray(saved.tracks) && saved.tracks.length) {
-      rememberYouTubeTracks(saved.tracks);
-      return saved;
+      return { ...saved, tracks: rememberYouTubeTracks(saved.tracks) };
     }
   } catch { /* rebuild */ }
   const playlist = { period, ...(await build()) };

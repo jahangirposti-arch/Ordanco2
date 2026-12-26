@@ -16,6 +16,14 @@ declare class AbortController {
   abort(reason?: any): void;
 }
 
+declare class TextEncoder {
+  encode(text?: string): Uint8Array;
+}
+
+declare class TextDecoder {
+  decode(bytes?: Uint8Array): string;
+}
+
 interface FetchResponse {
   readonly ok: boolean;
   readonly status: number;

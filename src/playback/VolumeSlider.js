@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { interpolate, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
@@ -11,6 +11,7 @@ import { SystemVolumeView, systemVolume } from './systemVolume.js';
 const settle = { duration: 180, dampingRatio: 1, overshootClamping: true };
 const glide = { duration: 140 };
 const steps = 20;
+const pointer = Platform.OS === 'web';
 
 /**
  * The volume bar of the player: the phone's own volume where the app can move it (systemVolume.js), which it then follows
@@ -42,8 +43,9 @@ function SystemVolume({ large }) {
  * The bar itself. The music follows the finger (`onPreview`), and the level is kept when
  * it lets go (`onChange`). It has no thumb: the bar grows under the finger, as the timeline does. `large` is the one for
  * the car, and `system` the one that moves the volume of the phone. A drag starts it from where it was, so that a touch never jumps to full volume; a tap goes a step that way.
+ * A mouse knows where it points: there it goes where it is clicked. `plain` is the bar alone, for who draws its icon.
  */
-function VolumeSlider({ value, onPreview, onChange, large = false, system = false }) {
+export function VolumeSlider({ value, onPreview, onChange, large = false, system = false, plain = false }) {
   const { color, reduceMotion } = useFolioTheme();
   const level = useSharedValue(value);
   const width = useSharedValue(1);
@@ -62,19 +64,20 @@ function VolumeSlider({ value, onPreview, onChange, large = false, system = fals
       onChange(next);
     };
     const drag = Gesture.Pan().maxPointers(1).activeOffsetX([-4, 4]).failOffsetY([-12, 12])
-      .onStart(() => { from.set(level.get()); held.set(true); })
+      .onStart(event => { from.set(pointer ? (event.x - event.translationX) / width.get() : level.get()); held.set(true); })
       .onUpdate(event => { level.set(Math.min(1, Math.max(0, from.get() + event.translationX / width.get()))); })
       .onFinalize((_, finished) => {
         if (!held.get()) return;
         held.set(false);
-        const next = Math.round((finished ? level.get() : from.get()) * 100) / 100;
+        const next = Math.round((finished ? level.get() : Math.min(1, Math.max(0, from.get()))) * 100) / 100;
         level.set(next);
         scheduleOnRN(keep, next);
       });
     const tap = Gesture.Tap().maxDistance(8).onEnd((event, finished) => {
       if (!finished) return;
-      const towards = event.x / width.get() > level.get() ? 1 : -1;
-      const next = Math.min(1, Math.max(0, (Math.round(level.get() * 10) + towards) / 10));
+      const pointed = event.x / width.get();
+      const towards = pointed > level.get() ? 1 : -1;
+      const next = Math.min(1, Math.max(0, pointer ? Math.round(pointed * 100) / 100 : (Math.round(level.get() * 10) + towards) / 10));
       level.set(next);
       scheduleOnRN(keep, next);
     });
@@ -82,7 +85,7 @@ function VolumeSlider({ value, onPreview, onChange, large = false, system = fals
   }, [from, held, level, onChange, onPreview, width]);
 
   const emphasis = useDerivedValue(() => (reduceMotion ? Number(held.get()) : withSpring(Number(held.get()), settle)));
-  const [thin, thick] = large ? [14, 20] : [7, 12];
+  const [thin, thick] = large ? [14, 20] : plain ? [4, 8] : [7, 12];
   const bar = useAnimatedStyle(() => ({ height: interpolate(emphasis.get(), [0, 1], [thin, thick]) }));
   const fill = useAnimatedStyle(() => ({ width: `${100 * level.get()}%` }));
   const step = by => {
@@ -93,7 +96,7 @@ function VolumeSlider({ value, onPreview, onChange, large = false, system = fals
   const icon = large ? 24 : 15;
   const tint = alpha(color.ink, .72);
   return (
-    <View accessible accessibilityRole="adjustable" accessibilityLabel={system ? 'Volumen' : 'Volumen de Ondarco'} accessibilityHint={system ? undefined : 'Se suma al volumen del teléfono'}
+    <View accessible accessibilityRole="adjustable" accessibilityLabel={system ? 'Volumen' : 'Volumen de Ondarco'} accessibilityHint={system ? undefined : pointer ? 'Se suma al volumen de Windows' : 'Se suma al volumen del teléfono'}
       accessibilityValue={{ min: 0, max: 100, now: Math.round(value * 100), text: `${Math.round(value * 100)} %` }}
       accessibilityActions={[{ name: 'increment', label: 'Subir' }, { name: 'decrement', label: 'Bajar' }]}
       onAccessibilityAction={event => {
@@ -101,7 +104,7 @@ function VolumeSlider({ value, onPreview, onChange, large = false, system = fals
         else if (event.nativeEvent.actionName === 'decrement') step(-1);
       }}
       style={[ui.row, { height: large ? 48 : volumeHeight, gap: large ? 14 : 10 }]}>
-      <Ionicons accessible={false} name={value > 0 ? 'volume-low' : 'volume-mute'} size={icon} color={tint} />
+      {plain ? null : <Ionicons accessible={false} name={value > 0 ? 'volume-low' : 'volume-mute'} size={icon} color={tint} />}
       <GestureDetector gesture={gesture}>
         <View collapsable={false} style={ui.touch} onLayout={event => width.set(Math.max(1, event.nativeEvent.layout.width))}>
           <Animated.View pointerEvents="none" style={[ui.bar, { backgroundColor: alpha(color.ink, .28) }, bar]}>
@@ -109,7 +112,7 @@ function VolumeSlider({ value, onPreview, onChange, large = false, system = fals
           </Animated.View>
         </View>
       </GestureDetector>
-      <Ionicons accessible={false} name="volume-high" size={icon} color={tint} />
+      {plain ? null : <Ionicons accessible={false} name="volume-high" size={icon} color={tint} />}
     </View>
   );
 }

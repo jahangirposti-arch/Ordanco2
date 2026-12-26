@@ -30,12 +30,14 @@ const within = (value, low, high) => Math.min(Math.max(value, low), Math.max(low
 
 /**
  * Below the finger where there is room, else above it, else as near as it fits. Without a finger, in the middle.
+ * It leaves the dock, `dock` points tall, in sight, unless it needs that room to show all it has.
  * @param {Point | null | undefined} at @param {{ width: number, height: number }} size @param {{ width: number, height: number }} screen
- * @param {{ top: number, bottom: number, left: number, right: number }} insets @returns {MenuPlace}
+ * @param {{ top: number, bottom: number, left: number, right: number }} insets @param {number} [dock] @returns {MenuPlace}
  */
-export function menuPlace(at, size, screen, insets) {
+export function menuPlace(at, size, screen, insets, dock = 0) {
   const top = insets.top + menuGutter;
-  const bottom = screen.height - insets.bottom - menuGutter;
+  const overDock = screen.height - Math.max(insets.bottom, dock) - menuGutter;
+  const bottom = overDock - top >= size.height ? overDock : screen.height - insets.bottom - menuGutter;
   const start = insets.left + menuGutter;
   const end = screen.width - insets.right - menuGutter - size.width;
   const height = Math.min(size.height, bottom - top);

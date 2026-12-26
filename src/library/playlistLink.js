@@ -6,6 +6,8 @@ import { youtubeVideoId } from '../services/youtubeData.js';
  * length, to be searched for on the other phone.
  */
 const prefix = 'ondarco://playlist?';
+// Windows hands it over with a slash before the question mark.
+const opening = /ondarco:\/\/playlist\/?\?/;
 const idLength = 11;
 // A QR of more than this is too dense for a phone to read off another's screen: about 140 songs.
 const qrLimit = 1600;
@@ -40,9 +42,9 @@ export function fitsInQr(url) {
 /** The playlist in a text that holds one of these links: `{ title, ids, songs }`, or null. */
 export function parsePlaylistShare(text) {
   const value = String(text ?? '');
-  const start = value.indexOf(prefix);
-  if (start < 0 || value.length > linkLimit) return null;
-  const fields = /^\S*/.exec(value.slice(start + prefix.length))[0].split('&').map(part => part.split('='));
+  const start = value.length > linkLimit ? null : opening.exec(value);
+  if (!start) return null;
+  const fields = /^\S*/.exec(value.slice(start.index + start[0].length))[0].split('&').map(part => part.split('='));
   const field = name => fields.find(([key]) => key === name)?.[1] ?? '';
   let title;
   let lines;

@@ -3,6 +3,7 @@ import { isSwipeAction } from './swipeActions.js';
 import { addListeningDay, normalizeListeningDays, rankedArtists } from './listeningStats.js';
 import { cleanYouTubeCredit } from '../services/youtubeCredit.js';
 import { normalizeFolders } from './playlistFolders.js';
+import { keepCover } from './videoThumbnails.js';
 
 /**
  * A catalog entry may have only an ID before the provider resolves it.
@@ -12,6 +13,7 @@ import { normalizeFolders } from './playlistFolders.js';
  * @property {string} [artist]
  * @property {string} [genre]
  * @property {string} [album]
+ * @property {string} [albumId]
  * @property {string[]} [contributors]
  * @property {number} [duration]
  * @property {string} [releaseDate]
@@ -66,12 +68,13 @@ import { normalizeFolders } from './playlistFolders.js';
 /** @typedef {ListeningTotals & {track: FolioTrack, lastPlayedAt: number, lastActivityAt: number, position: number, lastEventType?: EventType, lastEventId: string}} HistoryEntry */
 /** @typedef {{type: string, track: FolioTrack, at?: number, position?: number, seconds?: number, listenedSeconds?: number, id?: string, eventId?: string}} ListeningEvent */
 /**
- * @typedef {{theme: string, autoplay: boolean, radio: boolean, historyEnabled: boolean, audioQuality: 'lossless' | 'standard',
- *   cellularQuality: 'lossless' | 'standard', dataSaver: boolean, haptics: boolean, ambientPlayer: boolean, hideUnplayable: boolean, restoreSession: boolean,
+ * @typedef {{theme: string, autoplay: boolean, radio: boolean, historyEnabled: boolean, audioQuality: 'best' | 'light',
+ *   cellularQuality: 'best' | 'light', dataSaver: boolean, haptics: boolean, ambientPlayer: boolean, hideUnplayable: boolean, restoreSession: boolean,
  *   reduceMotion: boolean, libraryView: 'grid' | 'list', librarySort: 'recent' | 'alpha' | 'plays', librarySections: string[], privateUntil: number,
  *   normalizeVolume: boolean, crossfade: number, pinned: string[], swipeRight: string, swipeLeft: string,
  *   welcomed: boolean, lastBackupAt: number, volume: number, playerVolume: boolean, highContrast: boolean, reduceTransparency: boolean,
- *   largeLyrics: boolean, bigControls: boolean, longNotices: boolean, announceSongs: boolean, wave: import('./wave.js').WaveKind}} Preferences
+ *   largeLyrics: boolean, bigControls: boolean, longNotices: boolean, announceSongs: boolean, wave: import('./wave.js').WaveKind,
+ *   livingCovers: boolean, deskPanel: 'queue' | 'lyrics' | 'off'}} Preferences
  */
 /** @typedef {{name: string, photo?: string}} Profile */
 /** @typedef {{id: string, title: string, ids: string[], description?: string, cover?: string, sort?: 'recent' | 'title' | 'artist', source?: string}} Playlist */
@@ -110,12 +113,13 @@ export const initialLibrary = Object.freeze({
   savedAlbums: [], followedArtists: [], searchHistory: [], history: [], hidden: [],
   totals: emptyTotals, listeningDays: {},
   preferences: Object.freeze({
-    theme: 'system', autoplay: false, radio: true, historyEnabled: true, audioQuality: 'lossless',
-    cellularQuality: 'standard', dataSaver: false, haptics: true, ambientPlayer: true, hideUnplayable: false, restoreSession: true,
+    theme: 'system', autoplay: false, radio: true, historyEnabled: true, audioQuality: 'best',
+    cellularQuality: 'best', dataSaver: false, haptics: true, ambientPlayer: true, hideUnplayable: false, restoreSession: true,
     reduceMotion: false, libraryView: 'grid', librarySort: 'recent', librarySections: librarySectionIds, privateUntil: 0,
     normalizeVolume: true, crossfade: 0, pinned: [], swipeRight: 'queue', swipeLeft: 'favorite',
     welcomed: false, lastBackupAt: 0, volume: 1, playerVolume: true, highContrast: false, reduceTransparency: false,
     largeLyrics: false, bigControls: false, longNotices: false, announceSongs: false, wave: 'mixed',
+    livingCovers: true, deskPanel: 'queue',
   }),
   profile: Object.freeze({ name: '' }),
 });
@@ -245,8 +249,9 @@ export function updatePreferences(library, patch = {}) {
     autoplay: typeof patch.autoplay === 'boolean' ? patch.autoplay : preferences.autoplay,
     radio: typeof patch.radio === 'boolean' ? patch.radio : preferences.radio,
     historyEnabled: typeof patch.historyEnabled === 'boolean' ? patch.historyEnabled : preferences.historyEnabled,
-    audioQuality: patch.audioQuality === 'standard' || patch.audioQuality === 'lossless' ? patch.audioQuality : preferences.audioQuality,
-    cellularQuality: patch.cellularQuality === 'standard' || patch.cellularQuality === 'lossless' ? patch.cellularQuality : preferences.cellularQuality,
+    // Older versions kept other words here ('lossless', 'standard') that changed nothing in what was heard: they are the best one.
+    audioQuality: patch.audioQuality === 'light' || patch.audioQuality === 'best' ? patch.audioQuality : preferences.audioQuality,
+    cellularQuality: patch.cellularQuality === 'light' || patch.cellularQuality === 'best' ? patch.cellularQuality : preferences.cellularQuality,
     dataSaver: typeof patch.dataSaver === 'boolean' ? patch.dataSaver : preferences.dataSaver,
     haptics: typeof patch.haptics === 'boolean' ? patch.haptics : preferences.haptics,
     ambientPlayer: typeof patch.ambientPlayer === 'boolean' ? patch.ambientPlayer : preferences.ambientPlayer,
@@ -280,6 +285,9 @@ export function updatePreferences(library, patch = {}) {
     announceSongs: typeof patch.announceSongs === 'boolean' ? patch.announceSongs : preferences.announceSongs,
     // How much of "Tu onda" is new (wave.js).
     wave: patch.wave === 'mixed' || patch.wave === 'known' || patch.wave === 'new' ? patch.wave : preferences.wave,
+    // Whether the covers move, and what the panel beside the page shows on a computer (DeskPanel).
+    livingCovers: typeof patch.livingCovers === 'boolean' ? patch.livingCovers : preferences.livingCovers,
+    deskPanel: patch.deskPanel === 'queue' || patch.deskPanel === 'lyrics' || patch.deskPanel === 'off' ? patch.deskPanel : preferences.deskPanel,
   };
   const keys = /** @type {(keyof Preferences)[]} */ (Object.keys(next));
   return keys.every(key => next[key] === library.preferences[key]) ? library : { ...library, preferences: next };
@@ -412,7 +420,9 @@ export function hydrateLibrary(library, { tracks, artists, collections } = {}) {
     && album.kind === 'album' && label(album.title)).map(album => [album.id, album]));
   /** @template {{id: string}} T @param {T} entry @param {Map<string, T>} details */
   const resolve = (entry, details) => details.get(entry.id) ?? entry;
-  const onlineTracks = mergeById(library.onlineTracks, trackDetails, resolve);
+  const played = new Map(library.history.map(entry => [entry.track.id, entry.track]));
+  const onlineTracks = mergeById(library.onlineTracks, trackDetails, (entry, details) =>
+    keepCover(keepCover(resolve(entry, details), entry), played.get(entry.id)));
   const followedArtists = mergeById(library.followedArtists, artistDetails, resolve);
   const savedAlbums = mergeById(library.savedAlbums, albumDetails, resolve);
   const history = mergeById(library.history, trackDetails, (entry, details) => {
@@ -525,7 +535,7 @@ export function recordListening(library, event) {
     entryTotals[key] = (previous?.[key] ?? 0) + delta[key];
   }
   const entry = {
-    track, position, lastPlayedAt: Math.max(previous?.lastPlayedAt ?? 0, played ? at : 0),
+    track: keepCover(track, previous?.track), position, lastPlayedAt: Math.max(previous?.lastPlayedAt ?? 0, played ? at : 0),
     lastActivityAt: Math.max(previous?.lastActivityAt ?? 0, at),
     ...entryTotals,
     lastEventType: type, lastEventId: eventId,

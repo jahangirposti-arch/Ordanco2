@@ -2,15 +2,18 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import { useHandlers } from '../app/useHandlers.js';
 import { getMusicProvider } from '../catalog/musicProvider.js';
 import { selection } from '../components/haptics.js';
 import { PressableScale } from '../components/motion.js';
 import { useFolioTheme } from '../theme/appearance.js';
 import { alpha, curves, springs } from '../theme/tokens.js';
 import { LoadingRing } from './LoadingRing.js';
+import { playFrom } from './lyricLines.js';
 import { PlaybackIcon } from './PlaybackIcon.js';
 import { PlaybackTimeline } from './PlaybackTimeline.js';
 import { rateText } from './rateText.js';
+import { useChorus } from './useChorus.js';
 import { usePlaybackTime } from './usePlaybackTime.js';
 
 const livePulse = {
@@ -64,10 +67,12 @@ function SourceBadges({ track, format, crossfade, rate }) {
   );
 }
 
-/** The timeline, following every report of the player without re-rendering the rest of the screen. */
+/** The timeline, following every report of the player without re-rendering the rest of the screen, with the chorus marked on it. */
 function LiveTimeline({ audio, ...timeline }) {
   const { currentTime } = usePlaybackTime(audio);
-  return <PlaybackTimeline currentTime={currentTime} {...timeline} />;
+  const chorus = useChorus(audio);
+  const { onPart } = useHandlers({ onPart: seconds => { selection(); playFrom(audio, seconds); } });
+  return <PlaybackTimeline currentTime={currentTime} parts={chorus} onPart={onPart} {...timeline} />;
 }
 
 /** Previous, play and next as plain filled glyphs, with no disc around them. */

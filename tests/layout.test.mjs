@@ -124,13 +124,13 @@ test('the floating dock reserves scroll space in portrait and fits inline in sho
   // iPhone and Android phones float the same dock, and neither folds its tab bar.
   for (const isIPhone of [true, false]) {
     const portrait = getLayoutMetrics({ width: 390, height: 844, isIPhone }, { top: 47, bottom: 34 });
-    assert.deepEqual(getDockMetrics(portrait, state), { visible: true, floating: true, inline: false, compact: false, bottomInset: 154, showTools: true });
+    assert.deepEqual(getDockMetrics(portrait, state), { visible: true, floating: true, inline: false, bar: false, compact: false, bottomInset: 154, showTools: true });
     assert.equal(getDockMetrics(portrait, { ...state, keyboardOpen: true }).bottomInset, 0);
     assert.equal(getDockMetrics({ ...portrait, largeText: true }, state).floating, false);
   }
 
   const landscape = getLayoutMetrics({ width: 844, height: 390 }, { left: 47, right: 47, bottom: 21 });
-  assert.deepEqual(getDockMetrics(landscape, state), { visible: true, floating: false, inline: true, compact: true, bottomInset: 0, showTools: false });
+  assert.deepEqual(getDockMetrics(landscape, state), { visible: true, floating: false, inline: true, bar: false, compact: true, bottomInset: 0, showTools: false });
   assert.equal(getDockMetrics(landscape, { ...state, hasAccessory: false }).inline, false);
   assert.equal(getDockMetrics({ ...landscape, contentWidth: 480 }, state).inline, false);
 });

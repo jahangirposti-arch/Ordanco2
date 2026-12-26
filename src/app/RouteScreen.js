@@ -12,6 +12,8 @@ import { springs } from '../theme/tokens.js';
 
 // A browser measures the lists of a page as small as it is drawn, so there it only slides. Android and iOS measure them whole.
 const growsFromCover = Platform.OS !== 'web';
+// In a window as wide as a table nothing has to cross it: a page comes from a little to the side, as it shows.
+const step = Platform.OS === 'web' ? 44 : null;
 // A drag back starts this close to the edge of the screen.
 const edgeWidth = 28;
 // Critically damped: a page never goes past its place.
@@ -101,12 +103,13 @@ export function RouteScreen({ onBack, onLeaving = undefined, onTop = true, lift:
 
   const frame = useDerivedValue(() => {
     const place = tile.get();
-    return place ? cardFrame(open.get(), noDrag, screen, place) : { left: width * (1 - open.get()), top: 0, scale: 1, lift: 0, radius: 0 };
+    return place ? cardFrame(open.get(), noDrag, screen, place) : { left: (step ?? width) * (1 - open.get()), top: 0, scale: 1, lift: 0, radius: 0 };
   });
   // Two clips make the card, as in PlayerSheet: moving them apart shortens it without laying anything out.
   const foot = useAnimatedStyle(() => {
     const { left: x, top, scale, lift: clipped, radius } = frame.get();
-    return { borderRadius: radius, transform: [{ translateX: x + (reduceMotion ? 0 : offset.get()) }, { translateY: top }, { scale }, { translateY: -clipped }] };
+    return { opacity: step === null ? 1 : Math.min(1, open.get()), borderRadius: radius,
+      transform: [{ translateX: x + (reduceMotion ? 0 : offset.get()) }, { translateY: top }, { scale }, { translateY: -clipped }] };
   });
   const head = useAnimatedStyle(() => ({ borderRadius: frame.get().radius, transform: [{ translateY: frame.get().lift }] }));
   const shade = useAnimatedStyle(() => ({ opacity: (tile.get() ? .5 : .22) * open.get() * (1 - Math.min(1, offset.get() / width)) }));

@@ -157,7 +157,7 @@ export function tonedPalette(rgb) {
     ...base, paper, wash: shade(.21), dark: shade(.24), elevated: shade(.31), line: shade(.22), lineStrong: shade(.4),
     soft: hsl(hue, deep * .5, .8), faint: hsl(hue, deep * .4, .72), accent: hsl(hue, grey ? 0 : .6, .82), onAccent: paper,
     accentSoft: alpha(hsl(hue, vivid, .7), .16), glass: alpha(paper, .985), glassVeil: alpha(paper, .6), glassSurface: alpha(paper, .5),
-    glassDense: alpha(paper, .5), glow: shade(.18),
+    glassDense: alpha(paper, .5), glassBed: alpha(shade(.21), .6), glow: shade(.18),
     action: grey ? base.ink : hsl(hue, vivid, light), onAction: grey ? paper : base.ink,
   };
 }

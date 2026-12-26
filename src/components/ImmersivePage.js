@@ -37,8 +37,9 @@ const PictureReady = createContext(true);
 export function PictureTheme({ enabled, urls, fallback, children }) {
   const { theme, ready } = usePictureTheme({ enabled, urls, fallback });
   const report = use(PageThemeContext);
-  // Not before the picture has given its colour: the dock would pass through another one on the way.
-  const known = enabled && ready ? theme : null;
+  // Not before the picture has given its colour: the dock would pass through another one on the way. By day it does not wait:
+  // the page is dark from the start, and a light dock would stand out over it.
+  const known = enabled && (ready || theme.appScheme === 'light') ? theme : null;
   useEffect(() => { if (known) report?.(known); }, [known, report]);
   useEffect(() => (enabled ? () => report?.(null) : undefined), [enabled, report]);
   return (

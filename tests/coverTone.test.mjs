@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
-import { artistListening, portraitUrls } from '../src/screens/artistPage.js';
+import { artistListening, listeningLine, portraitUrls } from '../src/screens/artistPage.js';
 
 const nativeModules = {
   'react-native': "export const Platform = { OS: 'android' };",
@@ -76,4 +76,7 @@ test('the listener sees their figures with an artist only once they have listene
   assert.deepEqual(artistListening(summary, { id: 'UC2', name: 'EVA' }), { rank: 2, plays: 2, hours: 0, minutes: 4 });
   assert.equal(artistListening(summary, { id: 'UC3', name: 'Leo' }), null);
   assert.equal(artistListening(undefined, { id: 'UC3', name: 'Leo' }), null);
+  assert.equal(listeningLine({ rank: 8, plays: 10, hours: 0, minutes: 22 }), 'Tu nº 8, con 10 escuchas y 22 min');
+  assert.equal(listeningLine({ rank: 1, plays: 1, hours: 2, minutes: 122 }), 'Tu nº 1, con 1 escucha y 2 h');
+  assert.equal(listeningLine({ rank: 3, plays: 2, hours: 0, minutes: 0 }), 'Tu nº 3, con 2 escuchas');
 });

@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { selection } from '../components/haptics.js';
 import { PressableScale, useClock } from '../components/motion.js';
@@ -9,6 +9,8 @@ import { AudioOutputControl } from './audioOutput.js';
 
 const toolHeight = 40;
 const pairWidth = 58;
+// Windows chooses by itself where the sound comes out.
+const choosesOutput = Platform.OS !== 'web';
 
 /** What is left of the sleep timer, as its button says it; null when there is none. */
 function sleepText(sleep, now) {
@@ -31,9 +33,9 @@ function SideTool({ icon, label, selected, onPress }) {
 /**
  * The tools at the foot of Now Playing: the queue and the lyrics at the sides and, between them, where it sounds and when
  * it stops, as the two halves of one pill. `pane` is the one open inside the player ('lyrics' or 'queue'). A timer that is
- * running shows what is left of it in place of its icon.
+ * running shows what is left of it in place of its icon. `withQueue` is whether the queue is open beside the lyrics (DeskPlayer).
  */
-export function PlayerTools({ audio, pane = null, hasLyrics, onPage }) {
+export function PlayerTools({ audio, pane = null, withQueue = pane === 'queue', hasLyrics, onPage }) {
   const { color } = useFolioTheme();
   const { session, sleep } = audio;
   const now = useClock(sleep?.mode === 'time', 30_000);
@@ -43,12 +45,12 @@ export function PlayerTools({ audio, pane = null, hasLyrics, onPage }) {
   const half = { backgroundColor: alpha(color.ink, .18) };
   return (
     <View style={ui.row}>
-      <SideTool icon="list" label={waiting ? `Cola, ${waiting} canciones` : 'Cola'} selected={pane === 'queue'} onPress={() => open('queue')} />
+      <SideTool icon="list" label={waiting ? `Cola, ${waiting} canciones` : 'Cola'} selected={withQueue} onPress={() => open('queue')} />
       <View style={ui.pair}>
-        <View style={[ui.half, ui.start, half]}><AudioOutputControl controlStyle={ui.output} /></View>
+        {choosesOutput ? <View style={[ui.half, ui.start, half]}><AudioOutputControl controlStyle={ui.output} /></View> : null}
         <PressableScale accessibilityRole="button" onPress={() => { selection(); onPage('sleep'); }} scaleTo={.94} hitSlop={{ top: 4, bottom: 4, right: 6 }}
           accessibilityLabel={!sleep ? 'Temporizador de apagado' : `Temporizador activo: ${sleep.mode === 'track' ? 'al terminar la canción' : timer.replace('min', 'minutos')}`}
-          accessibilityState={{ selected: Boolean(sleep) }} style={[ui.half, ui.end, half, timer && ui.running]}>
+          accessibilityState={{ selected: Boolean(sleep) }} style={[ui.half, choosesOutput ? ui.end : ui.alone, half, timer && ui.running]}>
           {timer ? <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={[ui.timer, { color: color.accent }]}>{timer}</Text>
             : <Ionicons accessible={false} name="stopwatch-outline" size={22} color={color.ink} />}
         </PressableScale>
@@ -66,6 +68,7 @@ const ui = StyleSheet.create({
   half: { width: pairWidth, height: toolHeight, alignItems: 'center', justifyContent: 'center', borderRadius: 6, borderCurve: 'continuous' },
   start: { borderTopLeftRadius: toolHeight / 2, borderBottomLeftRadius: toolHeight / 2 },
   end: { borderTopRightRadius: toolHeight / 2, borderBottomRightRadius: toolHeight / 2 },
+  alone: { borderRadius: toolHeight / 2 },
   running: { width: 'auto', minWidth: pairWidth, paddingHorizontal: 12 },
   timer: { fontSize: 13, lineHeight: 17, fontWeight: '700', fontVariant: ['tabular-nums'] },
   // The system's button only answers inside its own frame.

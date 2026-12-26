@@ -1,0 +1,71 @@
+import React from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
+import { useFolioTheme } from '../theme/appearance.js';
+import { corner, palettes, spacing } from '../theme/tokens.js';
+import { drawnCovers } from './Artwork.js';
+import { selection } from './haptics.js';
+import { PressableScale } from './motion.js';
+
+// The road at night.
+const cover = drawnCovers[2];
+
+const themes = [
+  { id: 'system', label: 'Sistema', face: palettes.dark, half: palettes.light },
+  { id: 'light', label: 'Claro', face: palettes.light },
+  { id: 'dark', label: 'Oscuro', face: palettes.dark },
+  { id: 'amoled', label: 'AMOLED', face: palettes.amoled },
+];
+
+/** A page of the app in small, in the colours of a theme. */
+function Face({ palette }) {
+  return (
+    <View style={[ui.face, { backgroundColor: palette.paper }]}>
+      <Image accessible={false} source={cover} contentFit="cover" cachePolicy="memory" style={ui.cover} />
+      <View style={ui.lines}>
+        <View style={[ui.line, { backgroundColor: palette.ink }]} />
+        <View style={[ui.line, { backgroundColor: palette.soft }]} />
+      </View>
+    </View>
+  );
+}
+
+/** The themes to choose from, each drawn as it looks: the one of the system is half by night and half by day. */
+export function ThemeCards({ value, onChange, disabled = false }) {
+  const { color, styles } = useFolioTheme();
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel="Tema" style={ui.row}>
+      {themes.map(({ id, label, face, half }) => {
+        const selected = value === id;
+        return (
+          <PressableScale key={id} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: selected, disabled }} disabled={disabled}
+            onPress={() => {
+              if (selected) return;
+              selection();
+              onChange(id);
+            }} style={[ui.choice, disabled && styles.disabled]}>
+            <View style={[ui.card, { borderColor: selected ? color.accent : color.line }]}>
+              <Face palette={face} />
+              {half ? <View style={ui.half}><View style={ui.whole}><Face palette={half} /></View></View> : null}
+            </View>
+            <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.muted, ui.label, selected && { color: color.accent, fontWeight: '700' }]}>{label}</Text>
+          </PressableScale>
+        );
+      })}
+    </View>
+  );
+}
+
+const ui = StyleSheet.create({
+  row: { flexDirection: 'row', gap: spacing.sm, maxWidth: 480 },
+  choice: { flex: 1, minWidth: 0, gap: spacing.xs },
+  card: { aspectRatio: .82, borderWidth: 2, borderRadius: corner.lg, borderCurve: 'continuous', overflow: 'hidden' },
+  face: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md },
+  cover: { width: '44%', aspectRatio: 1, borderRadius: corner.round },
+  lines: { width: '52%', gap: spacing.sm },
+  line: { height: 4, borderRadius: 2 },
+  // The right half of a whole face, so that the two meet in the middle.
+  half: { position: 'absolute', top: 0, bottom: 0, right: 0, width: '50%', overflow: 'hidden' },
+  whole: { position: 'absolute', top: 0, bottom: 0, right: 0, width: '200%' },
+  label: { textAlign: 'center' },
+});

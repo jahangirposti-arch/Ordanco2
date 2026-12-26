@@ -11,7 +11,7 @@ function Failure({ error, stack, onRetry, onBack }) {
   // Nothing is sent on its own: the listener sees the text and chooses who gets it.
   const share = () => Share.share({
     title: `Error de ${appName}`,
-    message: [`${appName} ${appConfig.expo.version} · ${Platform.OS} ${Platform.Version}`, String(error?.message ?? error), String(stack ?? '').trim().slice(0, 1500)].join('\n\n'),
+    message: [`${appName} ${appConfig.expo.version} · ${Platform.OS === 'web' ? 'Windows' : `${Platform.OS} ${Platform.Version}`}`, String(error?.message ?? error), String(stack ?? '').trim().slice(0, 1500)].join('\n\n'),
   }).catch(() => {});
   return (
     <ScrollView style={{ backgroundColor: color.paper }} contentContainerStyle={ui.page}>

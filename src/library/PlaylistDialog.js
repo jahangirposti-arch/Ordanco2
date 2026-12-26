@@ -78,7 +78,7 @@ function Importer({ nav, onClose }) {
         <ActionButton icon="download" strong disabled={!valid} onPress={submit}>Importar</ActionButton>
       </View>
       <View style={styles.spaceAbove}>
-        <MenuAction icon="maximize" title="Escanear un código QR" detail="El que enseña otro móvil con Ondarco" onPress={() => { onClose(); nav.scanPlaylist(); }} />
+        {Platform.OS === 'web' ? null : <MenuAction icon="maximize" title="Escanear un código QR" detail="El que enseña otro móvil con Ondarco" onPress={() => { onClose(); nav.scanPlaylist(); }} />}
         <MenuAction icon="file-text" title="Importar un archivo" detail="Para listas de más de 100 canciones de Spotify: el CSV que crea exportify.net"
           onPress={() => { onClose(); nav.importSongFile(); }} />
       </View>

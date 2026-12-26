@@ -19,3 +19,11 @@ export function artistListening(summary, artist) {
   if (!found?.plays) return null;
   return { rank: index + 1, plays: found.plays, hours: Math.floor(found.seconds / 3600), minutes: Math.round(found.seconds / 60) };
 }
+
+const whole = new Intl.NumberFormat('es');
+
+/** The same figures in a line: "Tu nº 8, con 10 escuchas y 22 min". */
+export function listeningLine({ rank, plays, hours, minutes }) {
+  const time = hours ? `${whole.format(hours)} h` : minutes ? `${minutes} min` : null;
+  return `Tu nº ${rank}, con ${whole.format(plays)} ${plays === 1 ? 'escucha' : 'escuchas'}${time ? ` y ${time}` : ''}`;
+}

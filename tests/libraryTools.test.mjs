@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { coverIconLabels, coverIcons, coverPalettes, defaultDesign, paletteColors, validDesign } from '../src/library/coverDesign.js';
 import { initialPlaybackQueue, playbackQueueReducer, queueSections } from '../src/playback/playbackQueue.js';
 import { longTime, resumePoint } from '../src/playback/resumePoint.js';
 import { folderOf, forgetPlaylist, normalizeFolders, placePlaylist } from '../src/library/playlistFolders.js';
@@ -11,10 +10,6 @@ import { lineAt, parseLrc } from '../src/services/syncedLyrics.js';
 
 const song = id => ({ id, title: 'Canción ' + id, artist: 'Artista ' + id, duration: 180 + id.length });
 const ids = list => list.map(track => track.id);
-
-test('every icon of a cover has a name to be read aloud', () => {
-  for (const icon of coverIcons.filter(Boolean)) assert.ok(coverIconLabels[icon], icon);
-});
 
 test('songs queued by hand play before the rest of the playlist, after the others queued by hand', () => {
   let queue = playbackQueueReducer(initialPlaybackQueue, { type: 'play', track: song('a'), tracks: ['a', 'b', 'c'].map(song) });
@@ -130,23 +125,4 @@ test('lyrics timed word by word keep the moment of each word, and plain timed ly
   assert.equal(lines[2].words, undefined);
   assert.equal(lineAt(lines[0].words, 10.7), 1);
   assert.equal(lineAt(lines[0].words, 9), -1);
-});
-
-test('playlist cover designs start from the playlist, keep known choices and give readable colours', () => {
-  const list = { title: 'Gimnasio' };
-  assert.deepEqual(defaultDesign(list, true), { layout: 'collage', palette: 'auto', icon: null, font: 'display', title: 'Gimnasio', subtitle: '' });
-  const plain = defaultDesign(list, false);
-  assert.equal(plain.layout, 'gradient');
-  assert.equal(plain.palette, defaultDesign({ title: 'Gimnasio' }, false).palette, 'the same name gives the same palette');
-  assert.ok(coverPalettes.some(palette => palette.id === plain.palette && palette.colors));
-  const cleaned = validDesign({ layout: 'spiral', palette: 'ocean', icon: 'not-an-icon', font: 'mono', title: 'x'.repeat(80) }, list, false);
-  assert.equal(cleaned.layout, 'gradient');
-  assert.equal(cleaned.palette, 'ocean');
-  assert.equal(cleaned.icon, plain.icon);
-  assert.equal(cleaned.font, 'mono');
-  assert.equal(cleaned.title.length, 40);
-  assert.ok(coverIcons.includes(null));
-  assert.deepEqual(paletteColors('ocean', null), { colors: ['#0EA5E9', '#1E3A8A'], text: '#FFFFFF' });
-  assert.deepEqual(paletteColors('auto', { accent: '#112233', paper: '#000000', ink: '#FFFFFF' }), { colors: ['#112233', '#000000'], text: '#FFFFFF' });
-  assert.equal(paletteColors('auto', null).text, '#FFFFFF', 'without covers yet, auto falls back to a fixed palette');
 });

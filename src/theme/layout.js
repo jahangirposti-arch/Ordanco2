@@ -1,4 +1,14 @@
 const maxContentWidth = 1040;
+// A window goes as far as its screen: there the page takes nearly all of it.
+const maxDeskWidth = 1680;
+// The library along the start of the window, whole from this width on, and what sounds along its end, where there is room for it.
+const deskSide = { narrow: 208, wide: 248, from: 1080 };
+const deskPanel = { from: 1160, width: 320, wideFrom: 1680, wide: 372 };
+// Its pages scroll with a bar of their own, which takes this off them (desktop/bridge/surface.js).
+const deskScrollbar = 12;
+// The shelves there are of whole covers, of about this size, from one side of the page to the other. The gap is spacing.md.
+const deskTile = 184;
+export const shelfGap = 12;
 const maxPlayerWidth = 960;
 const maxPlayerPanelWidth = 440;
 const playerColumnGap = 24;
@@ -12,6 +22,16 @@ const tightPlayer = { top: 4, gap: 10, controls: 282, bottom: 6 };
 export const paneHeader = { top: 22, cover: 56, radius: 10, gap: 12 };
 // The smallest cover worth seeing over the controls. Where not even that fits, the page scrolls instead.
 const smallestCover = 140;
+// Now Playing in the window of a computer: the song in a column, what opens beside it, and the space between the two.
+export const deskGap = 64;
+const deskColumn = { narrowest: 300, widest: 480 };
+const deskPane = 660;
+// A window this wide has the queue in a third column.
+const deskQueue = { from: 1400, width: 380 };
+// What the window has over the song and under it.
+const deskAir = 44;
+// With a video in it, its controls beside the picture, which is worth it from a size on.
+const deskVideo = { controls: 400, narrowest: 440 };
 // Some titles carry a note under them ("en directo", "feat."). The space at the foot gives way to the rest of its line.
 const titleNote = 12;
 // The controls start over the foot of an edge-to-edge cover, by this much: the chips over what is left of it, and the title
@@ -22,7 +42,8 @@ export const modalOrientations = ['portrait', 'portrait-upside-down', 'landscape
 /**
  * The tab bar and mini player float over the content on phones. Every glass tier is legible over
  * scrolling content (native glass, system blur, or a near-opaque tinted surface), so this no longer depends on the platform.
- * @param {{isIPhone: boolean, wide: boolean, shortLandscape: boolean, largeText: boolean, contentWidth: number}} layout
+ * In the window of a computer the mini player is a capsule over the foot of the page (`bar`).
+ * @param {{isIPhone: boolean, wide: boolean, shortLandscape: boolean, largeText: boolean, contentWidth: number, desk?: boolean}} layout
  * @param {{keyboardOpen: boolean, hasAccessory: boolean, height: number}} state
  */
 export function getDockMetrics(layout, { keyboardOpen, hasAccessory, height }) {
@@ -32,16 +53,32 @@ export function getDockMetrics(layout, { keyboardOpen, hasAccessory, height }) {
   const visible = layout.isIPhone || !keyboardOpen;
   const floating = regularPhone && visible && !layout.shortLandscape;
   const inline = regularPhone && layout.shortLandscape && hasAccessory && layout.contentWidth >= 520;
+  const bar = Boolean(layout.desk) && layout.wide;
   return {
     visible,
     floating,
     inline,
+    bar,
     compact: layout.shortLandscape,
-    bottomInset: floating && !keyboardOpen ? Math.max(height, hasAccessory ? 132 : 66) : 0,
-    // The mini player's own buttons besides play: where it sounds and the favourite.
+    bottomInset: bar ? hasAccessory ? Math.max(height, 76) : 0 : floating && !keyboardOpen ? Math.max(height, hasAccessory ? 132 : 66) : 0,
+    // The mini player's own buttons besides play: where it sounds and the next song.
     showTools: layout.contentWidth >= 290 && !layout.largeText && !inline,
   };
 }
+
+/**
+ * Whether the field of Buscar is at the foot of the screen, in the place of the tabs: on a phone held upright. On a
+ * tablet, on its side or with large text it stays over the results, and the tabs where they are.
+ * @param {{wide: boolean, shortLandscape: boolean, largeText: boolean}} layout
+ */
+export const searchesBelow = layout => !layout.wide && !layout.shortLandscape && !layout.largeText;
+
+/**
+ * Where the dock stands: from the foot of the screen and from its sides. On iOS 26 (`system`) it is as far from both as the
+ * system's own bar.
+ * @param {number} bottom @param {number} gutter @param {boolean} system
+ */
+export const dockStand = (bottom, gutter, system) => (system ? { foot: Math.max(8, bottom - 13), side: 21 } : { foot: bottom + 4, side: gutter - 4 });
 
 /** The spaces of Now Playing around its cover and its controls. @param {boolean} compact */
 export const playerSpaces = compact => (compact ? tightPlayer : regularPlayer);
@@ -74,24 +111,28 @@ export function immersiveStageHeight(coverHeight, top, compact) {
 }
 
 /**
- * @param {{width: number, height: number, fontScale?: number, isIPhone?: boolean}} dimensions
+ * @param {{width: number, height: number, fontScale?: number, isIPhone?: boolean, desk?: boolean, panel?: boolean}} dimensions `desk` is the window of a computer, and `panel` whether it is to show what sounds along its end
  * @param {{top?: number, right?: number, bottom?: number, left?: number}} [insets]
  * @param {number} [playerExtra] what the player's controls take besides the usual: its volume, or larger buttons
  */
-export function getLayoutMetrics({ width, height, fontScale = 1, isIPhone = false }, { top = 0, right = 0, bottom = 0, left = 0 } = {}, playerExtra = 0) {
+export function getLayoutMetrics({ width, height, fontScale = 1, isIPhone = false, desk = false, panel = false }, { top = 0, right = 0, bottom = 0, left = 0 } = {}, playerExtra = 0) {
   const availableWidth = Math.max(0, width - left - right);
   const availableHeight = Math.max(0, height - top - bottom);
   const largeText = fontScale >= 1.4;
   // A landscape iPhone can be wider than a windowed iPad but still uses bottom tabs.
   const wide = !isIPhone && availableWidth >= 760;
   const shortLandscape = (isIPhone || availableHeight < 440) && availableWidth > availableHeight;
-  const sideNavWidth = wide ? Math.round(Math.min(256, 176 * fontScale, availableWidth * .31)) : 0;
-  const gutter = availableWidth < 380 ? 16 : availableWidth < 640 ? 20 : 32;
-  const contentWidth = Math.max(0, Math.min(maxContentWidth, availableWidth - sideNavWidth - gutter * 2));
+  const sideNavWidth = !wide ? 0 : desk ? (availableWidth >= deskSide.from ? deskSide.wide : deskSide.narrow) : Math.round(Math.min(256, 176 * fontScale, availableWidth * .31));
+  const fitsPanel = desk && wide && !largeText && availableWidth >= deskPanel.from;
+  const panelWidth = !panel || !fitsPanel ? 0 : availableWidth >= deskPanel.wideFrom ? deskPanel.wide : deskPanel.width;
+  const gutter = availableWidth < 380 ? 16 : availableWidth < 640 ? 20 : desk ? 28 : 32;
+  const contentWidth = Math.max(0, Math.min(desk ? maxDeskWidth : maxContentWidth, availableWidth - sideNavWidth - panelWidth - gutter * 2 - (desk ? deskScrollbar : 0)));
 
   const detailArtSize = Math.floor(Math.min(largeText ? 126 : 156, contentWidth * (largeText ? .66 : .34)));
   const shelfWidth = Math.max(0, contentWidth - 12);
-  const shelfArtSize = Math.floor(Math.min(largeText ? 136 : 176, shelfWidth / (largeText ? 2.3 : 2.65)));
+  const shelfCount = Math.max(2, Math.round((contentWidth + shelfGap) / (deskTile + shelfGap)));
+  const shelfArtSize = desk && !largeText ? Math.floor((contentWidth - shelfGap * (shelfCount - 1)) / shelfCount)
+    : Math.floor(Math.min(largeText ? 136 : 176, shelfWidth / (largeText ? 2.3 : 2.65)));
 
   const playerWidth = Math.max(0, Math.min(maxPlayerWidth, availableWidth - gutter * 2));
   const splitPlayer = !largeText && (availableHeight < 600 ? playerWidth >= 470 : playerWidth >= 700);
@@ -105,14 +146,36 @@ export function getLayoutMetrics({ width, height, fontScale = 1, isIPhone = fals
       : availableHeight - (compactFramedPlayer ? aroundCover(tightPlayer, playerExtra) + titleNote : aroundCover(regularPlayer, playerExtra));
   // On the smallest phones the cover stops shrinking and the page scrolls a little instead.
   const minimumCoverHeight = Math.min(largeText ? 96 : smallestCover, availableHeight * .32);
-  const playerArtSize = Math.floor(Math.min(coverWidth, Math.max(minimumCoverHeight, coverHeight)));
-  const playerPanelWidth = Math.min(maxPlayerPanelWidth, splitPlayer ? playerWidth - playerArtSize - playerColumnGap : playerWidth);
+  // The song in a column with something beside it, where the window is tall enough for its cover over its controls.
+  const deskWidth = availableWidth - gutter * 2;
+  const deskCover = availableHeight - playerHeader - regularPlayer.controls - playerExtra - deskAir;
+  const deskPlayer = desk && !largeText && deskWidth >= deskColumn.narrowest * 2 + deskGap && deskCover >= smallestCover;
+  // The video is as large as the controls and the height of the window let it.
+  const deskVideoWidth = Math.floor(Math.min(deskWidth - playerColumnGap - deskVideo.controls, (availableHeight - playerHeader - deskAir) * 16 / 9));
+  const deskQueueWidth = deskPlayer && deskWidth >= deskQueue.from ? deskQueue.width : 0;
+  const deskSongWidth = Math.round(Math.min(deskColumn.widest, Math.max(deskColumn.narrowest, (deskWidth - deskGap) * (deskQueueWidth ? .3 : .42))));
+  const playerArtSize = Math.floor(deskPlayer ? Math.min(deskSongWidth, deskCover) : Math.min(coverWidth, Math.max(minimumCoverHeight, coverHeight)));
+  const playerPanelWidth = deskPlayer ? deskSongWidth : Math.min(maxPlayerPanelWidth, splitPlayer ? playerWidth - playerArtSize - playerColumnGap : playerWidth);
   const compactControls = playerPanelWidth < 320 || largeText;
   // On a phone held upright everything has a place of its own and nothing scrolls: the lyrics and the queue open inside.
   const stagedPlayer = !splitPlayer && !largeText && !shortLandscape && availableHeight >= aroundCover(tightPlayer, playerExtra) + smallestCover;
 
   return {
+    desk, windowWidth: availableWidth, fitsPanel, panelWidth, shelfCount, deskPlayer, deskQueueWidth,
+    deskVideoWidth: deskPlayer && deskVideoWidth >= deskVideo.narrowest ? deskVideoWidth : 0,
+    deskPaneWidth: deskPlayer ? Math.min(deskPane, deskWidth - deskGap - deskSongWidth - (deskQueueWidth ? deskGap + deskQueueWidth : 0)) : 0,
     isIPhone, wide, shortLandscape, largeText, sideNavWidth, gutter, contentWidth, detailArtSize,
     shelfArtSize, splitPlayer, playerWidth, playerArtSize, playerPanelWidth, compactPlayer, compactFramedPlayer, compactControls, stagedPlayer,
   };
+}
+
+/**
+ * The layout of Now Playing with a video in it: the same, but in the window of a computer, where the picture takes what the
+ * controls leave.
+ * @param {ReturnType<typeof getLayoutMetrics>} layout
+ */
+export function videoLayout(layout) {
+  const { deskVideoWidth: width } = layout;
+  if (!width) return layout;
+  return { ...layout, splitPlayer: true, playerArtSize: width, playerPanelWidth: deskVideo.controls, playerWidth: width + playerColumnGap + deskVideo.controls };
 }

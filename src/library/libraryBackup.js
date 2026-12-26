@@ -62,16 +62,16 @@ export async function finishRestore(current, { library, images, createdAt }, set
     if (filename) written.push({ owner, filename });
   }
   const restored = updatePreferences(withRestoredImages(library, written), { welcomed: true, lastBackupAt: createdAt });
-  rememberBackupDetails(restored);
+  rememberDetails([...restored.onlineTracks, ...restored.history.map(entry => entry.track)]);
   setLibrary(() => restored);
   const used = new Set(libraryImages(restored));
   for (const filename of libraryImages(current)) if (!used.has(filename)) deletePlaylistCover(filename);
   return { restored, missed: images.length - written.length };
 }
 
-/** Put the song details of a restored library back in the device catalog, so nothing has to be looked up again. */
-function rememberBackupDetails(library) {
-  const tracks = [...library.onlineTracks, ...library.history.map(entry => entry.track)].filter(track => track?.title);
+/** Put the details of songs that come from a backup, or from another device, in the catalog of this one, so nothing has to be looked up again. */
+export function rememberDetails(songs) {
+  const tracks = songs.filter(track => track?.title);
   rememberYouTubeTracks(tracks.filter(track => youtubeVideoId(track)));
   const recordings = tracks.filter(track => isYouTubeRecording(track));
   if (recordings.length) rememberMusicEntities(recordings).catch(() => {});

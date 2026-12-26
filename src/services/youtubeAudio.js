@@ -133,19 +133,20 @@ function codec(format) {
 }
 
 /**
- * Audio-only formats with a direct URL, best first. AAC in MP4 plays everywhere; Android also plays
- * Opus in WebM. The original language track wins over dubbed ones, and full dynamic range over "DRC".
+ * Audio-only formats with a direct URL, best first. AAC in MP4 plays everywhere; Android and Windows also
+ * play Opus in WebM. The original language track wins over dubbed ones, and full dynamic range over "DRC". With `light` the best
+ * is the one that weighs least.
  */
-export function pickAudioFormats(streamingData, platform) {
+export function pickAudioFormats(streamingData, platform, light = false) {
   const formats = (streamingData?.adaptiveFormats ?? []).filter(format => typeof format?.url === 'string'
     && /^https:\/\//.test(format.url) && format.mimeType?.startsWith('audio/') && !format.drmFamilies
-    && (codec(format) === 'mp4a' || (platform === 'android' && codec(format) === 'opus' && format.mimeType.startsWith('audio/webm'))));
+    && (codec(format) === 'mp4a' || (platform !== 'ios' && codec(format) === 'opus' && format.mimeType.startsWith('audio/webm'))));
   const hasDefaultTrack = formats.some(format => format.audioTrack?.audioIsDefault === true);
   return formats
     .filter(format => !hasDefaultTrack || !format.audioTrack || format.audioTrack.audioIsDefault === true)
     .sort((a, b) => Number(Boolean(a.isDrc)) - Number(Boolean(b.isDrc))
       || Number(codec(b) === 'mp4a') - Number(codec(a) === 'mp4a')
-      || (Number(b.bitrate) || 0) - (Number(a.bitrate) || 0));
+      || ((Number(b.bitrate) || 0) - (Number(a.bitrate) || 0)) * (light ? -1 : 1));
 }
 
 function label(format) {
@@ -239,20 +240,23 @@ function attributes(text) {
 }
 
 const hlsAudioRates = { 233: 48, 234: 128, 139: 48, 140: 128 };
+// Of a rendition that does not say its rate, only that it is not known to be light.
+const unknownRate = 1000;
 
 /**
  * The audio-only rendition of a YouTube HLS manifest, or its lightest variant when the audio is muxed.
  * Apple's player streams HLS natively, and YouTube's HLS links play without the token direct links now ask for.
- * With `check` the rendition itself is fetched too, to know that it answers.
+ * With `check` the rendition itself is fetched too, to know that it answers; with `light` it is the one of the lowest rate.
  */
-export async function hlsAudio(manifestUrl, headers, fetchImpl, signal, check = true) {
+export async function hlsAudio(manifestUrl, headers, fetchImpl, signal, { check = true, light = false } = {}) {
   const manifest = await getText(manifestUrl, headers, fetchImpl, signal);
   if (!manifest.startsWith('#EXTM3U')) throw new Error('manifiesto no válido');
   const lines = manifest.split(/\r?\n/);
   const rate = rendition => hlsAudioRates[/\/itag\/(\d+)\//.exec(rendition.URI)?.[1] ?? rendition['GROUP-ID']] ?? 0;
+  const byRate = light ? (a, b) => (rate(a) || unknownRate) - (rate(b) || unknownRate) : (a, b) => rate(b) - rate(a);
   const renditions = lines.filter(line => line.startsWith('#EXT-X-MEDIA:')).map(line => attributes(line.slice(13)))
     .filter(rendition => rendition.TYPE === 'AUDIO' && /^https:\/\//.test(rendition.URI ?? ''))
-    .sort((a, b) => Number(b.DEFAULT === 'YES') - Number(a.DEFAULT === 'YES') || rate(b) - rate(a));
+    .sort((a, b) => Number(b.DEFAULT === 'YES') - Number(a.DEFAULT === 'YES') || byRate(a, b));
   let uri;
   let format;
   if (renditions.length) {
@@ -420,7 +424,7 @@ export function forgetAudioLink(uri) {
 /**
  * A playable audio source for Expo Audio: `{ uri, headers, format, client, fallbackUri?, fallbackFormat?,
  * loudnessDb? | loudness?, cached?, unchecked? }`. `loudness` is a promise of the loudness when only a slower client
- * reports it. The first client's links go straight to the native player (`unchecked`): if one does not open, the
+ * reports it. `light` asks for the audio that weighs least, some 48 kbps, to spend less data. The first client's links go straight to the native player (`unchecked`): if one does not open, the
  * caller forgets it with `forgetAudioLink` and asks again. The other clients' links are checked first, so a refused
  * one moves on to the next; so are all of them for some minutes after one failed.
  *
@@ -428,10 +432,10 @@ export function forgetAudioLink(uri) {
  * are asked one after another, the next one only when the previous fails or is slow (`hedge` ms); and while
  * YouTube says it is slowing this connection down, no player request is sent at all for a few minutes.
  */
-export async function getYouTubeAudio(videoId, { platform, fetchImpl = fetch, signal, clients = audioClients, hedge = hedgeDelay } = {}) {
+export async function getYouTubeAudio(videoId, { platform, light = false, fetchImpl = fetch, signal, clients = audioClients, hedge = hedgeDelay } = {}) {
   if (!isVideoId(videoId)) throw new YouTubeAudioUnavailable('El identificador del vídeo no es válido.', { videoGone: true });
   const abort = () => Object.assign(new Error('Se canceló la reproducción.'), { name: 'AbortError' });
-  const key = platform + ':' + videoId;
+  const key = platform + (light ? ':light:' : ':') + videoId;
   const network = await currentNetwork().catch(() => '');
   const cached = await cachedLink(key, network, fetchImpl, signal);
   if (signal?.aborted) throw abort();
@@ -475,7 +479,7 @@ export async function getYouTubeAudio(videoId, { platform, fetchImpl = fetch, si
         details.push(client.name + ': ' + failure);
         return null;
       }
-      const formats = pickAudioFormats(data.streamingData, platform);
+      const formats = pickAudioFormats(data.streamingData, platform, light);
       const manifest = data.streamingData?.hlsManifestUrl;
       if (!formats.length && typeof manifest !== 'string') details.push(client.name + ': ' + missingAudio(data));
       return { client, formats, manifest: typeof manifest === 'string' && /^https:\/\//.test(manifest) ? manifest : null };
@@ -489,7 +493,7 @@ export async function getYouTubeAudio(videoId, { platform, fetchImpl = fetch, si
     const headers = { 'User-Agent': client.userAgent };
     try {
       const trusted = trusts(client);
-      const source = { ...await hlsAudio(manifest, headers, fetchImpl, signal, !trusted), headers, client: client.name, ...(trusted ? { unchecked: true } : {}) };
+      const source = { ...await hlsAudio(manifest, headers, fetchImpl, signal, { check: !trusted, light }), headers, client: client.name, ...(trusted ? { unchecked: true } : {}) };
       return { source, check: { kind: 'hls', url: source.uri, headers } };
     } catch (error) {
       if (signal?.aborted) throw abort();

@@ -44,3 +44,15 @@ test('a song remembered before the stored cache loads is kept as the newest, and
   // The oldest stored song made room for it.
   assert.equal(storage.saved[0].id, stored[1].id);
 });
+
+test('a song known by its album is given back with that cover when a radio brings the still of its video', () => {
+  const cover = 'https://lh3.googleusercontent.com/album=w544-h544-l90-rj';
+  const song = { id: 'youtube:albumSong12', title: 'Una', artist: 'Artist', artworkUrl: cover, thumbnailUrl: cover };
+  const still = 'https://i.ytimg.com/vi/albumSong12/hq720.jpg';
+  assert.deepEqual(rememberYouTubeTracks([song]), [song]);
+  const station = { id: 'radio:x', title: 'Radio' };
+  const [again, other] = rememberYouTubeTracks([{ ...song, artworkUrl: still, thumbnailUrl: still }, station]);
+  assert.deepEqual([again.artworkUrl, again.thumbnailUrl], [cover, cover]);
+  assert.equal(other, station, 'what is not a song of YouTube goes through untouched');
+  assert.equal(rememberYouTubeTracks([{ ...song, artworkUrl: still, thumbnailUrl: still }])[0].artworkUrl, cover);
+});

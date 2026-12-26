@@ -2,13 +2,20 @@ import React, { useEffect, useState } from 'react';
 import { Image as NativeImage, PixelRatio, StyleSheet, Text, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import { onlineManager } from '@tanstack/react-query';
 import { includedTracks } from '../catalog/catalog.js';
 import { fullResolution, withoutBands } from '../library/videoThumbnails.js';
 import { useFolioTheme } from '../theme/appearance.js';
+import { coverIndex } from '../theme/coverIndex.js';
 import { artworkRadius, fallbackCover } from '../theme/tokens.js';
 import { distinctCovers } from './distinctCovers.js';
+
+/** The covers of the identity, in the order of `fallbackCovers` (tokens.js), which has their colours. */
+export const drawnCovers = Object.freeze([
+  require('../../assets/covers/sunset.png'), require('../../assets/covers/circles.png'), require('../../assets/covers/road.png'),
+  require('../../assets/covers/arches.png'), require('../../assets/covers/waves.png'), require('../../assets/covers/squares.png'),
+  require('../../assets/covers/discs.png'), require('../../assets/covers/bars.png'),
+]);
 
 const bundledCovers = new Map(includedTracks.map(track => [track.id, track.artworkAsset]));
 
@@ -59,45 +66,52 @@ export function artworkSource(track, size) {
   return uri ? { uri } : null;
 }
 
+/** The same, with the drawn cover of a song that has no picture of its own: for what always needs one. */
+export function pictureSource(track, size) {
+  return artworkSource(track, size) ?? (track ? drawnCovers[coverIndex(track)] : null);
+}
+
+/**
+ * The address of a song's cover, for the lock screen, which cannot draw one by itself: the song's own, or the one that comes in
+ * the app for it. A station without a logo has none, and neither has Android once installed, which gives those pictures no address.
+ */
+export function coverAddress(track) {
+  if (track.artworkUrl || track.kind === 'station' || track.live) return track.artworkUrl;
+  const uri = NativeImage.resolveAssetSource(bundledCoverFor(track) ?? drawnCovers[coverIndex(track)])?.uri;
+  // On Windows the covers of the app are addresses of its own page.
+  return /^(?:(?:https?|file):|\/)/.test(uri ?? '') ? uri : undefined;
+}
+
 /** Where a page finds the colour of a cover: its image, smallest first, or the generated cover's own colour. */
 export function artworkTone(track) {
   const bundled = bundledCoverFor(track);
   return { urls: bundled ? [NativeImage.resolveAssetSource(bundled).uri] : artworkUrls(track, 64), fallback: fallbackCover(track).base };
 }
 
-/** The generated cover: a deep gradient, a soft glow off its centre and a thin ring, as in the identity. */
-function GeneratedCover({ cover, base, diameter }) {
-  const glow = Math.round(diameter * .62);
-  const ring = Math.round(diameter * .74);
-  return (
-    <>
-      <LinearGradient pointerEvents="none" colors={[cover.edge, base]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={coverLayers.fill} />
-      <View pointerEvents="none" style={[coverLayers.glow, { width: glow * 1.6, height: glow * 1.6, borderRadius: glow, backgroundColor: cover.glow, opacity: .14 }]} />
-      <View pointerEvents="none" style={[coverLayers.glow, { width: glow, height: glow, borderRadius: glow / 2, backgroundColor: cover.glow, opacity: .32 }]} />
-      <View pointerEvents="none" style={[coverLayers.glow, { width: glow * .45, height: glow * .45, borderRadius: glow, backgroundColor: cover.glow, opacity: .55 }]} />
-      <View pointerEvents="none" style={[coverLayers.glow, { width: ring, height: ring, borderRadius: ring / 2, borderWidth: 1, borderColor: cover.glow, opacity: .35 }]} />
-    </>
-  );
-}
-
 const coverLayers = StyleSheet.create({
   fill: StyleSheet.absoluteFill,
-  glow: { position: 'absolute' },
 });
 
 /**
- * A cover. Under the image, while it loads or when there is none, lies one of the identity's generated covers: a
- * deep gradient lit by a soft glow and a thin ring, picked from the song so it never changes. A plain cover is the
- * image alone: drawn translucent, nothing under it shows through (Android fades each part of a view on its own).
+ * A cover. A song without a picture, or whose picture cannot be had, gets one of the identity's drawn covers, picked from
+ * the song so it never changes; one whose picture is on its way waits on the colour of its drawn cover, so that no other
+ * cover flashes before its own. A plain cover is the image alone: drawn translucent, nothing under it shows through
+ * (Android fades each part of a view on its own).
  */
 export const Artwork = React.memo(function Artwork({ track, size, height = size, highResolution = false, radius, plain = false, onExhausted, onLoad }) {
   const { styles } = useFolioTheme();
   const bundledCover = bundledCoverFor(track);
   const urls = artworkUrls(track, size, highResolution);
-  const generated = fallbackCover(track);
   // A song's own stored colour belongs to the catalogue it came from: the sleeve always takes the identity's.
-  const sleeve = generated.base;
+  const sleeve = fallbackCover(track).base;
   const diameter = Math.min(size, height);
+  const asked = urls.join('|');
+  // The pictures that did not come, by their addresses: a list gives the same view to another song.
+  const [missing, setMissing] = useState('');
+  const exhausted = () => {
+    setMissing(asked);
+    onExhausted?.();
+  };
 
   return (
     <View accessible={false} style={[styles.art, { width: size, height, backgroundColor: plain ? 'transparent' : sleeve, borderRadius: radius ?? artworkRadius(diameter) }]}>
@@ -106,16 +120,16 @@ export const Artwork = React.memo(function Artwork({ track, size, height = size,
       ) : track.kind === 'station' ? (
         <>
           {/* Station logos are drawn whole on their tint instead of cropped like album covers. */}
-          {urls.length ? <CoverImage key={urls.join('|')} urls={urls} contentFit="contain" onExhausted={onExhausted} onLoad={onLoad}
+          {urls.length ? <CoverImage key={asked} urls={urls} contentFit="contain" onExhausted={exhausted} onLoad={onLoad}
             style={{ margin: Math.round(diameter * .14) }} />
             : <Feather accessible={false} name="radio" size={Math.round(diameter * .34)} color="#FFFFFFCC" />}
         </>
       ) : (
         <>
-          {plain ? null : <GeneratedCover cover={generated} base={sleeve} diameter={diameter} />}
-          {urls.length ? <CoverImage key={urls.join('|')} urls={urls} priority={highResolution || size >= 210 ? 'high' : 'normal'}
+          {!plain && (!asked || missing === asked) ? <Image accessible={false} source={drawnCovers[coverIndex(track)]} contentFit="cover" cachePolicy="memory" style={styles.coverImage} /> : null}
+          {urls.length ? <CoverImage key={asked} urls={urls} priority={highResolution || size >= 210 ? 'high' : 'normal'}
             thumbnail={highResolution && !preferSmallArtwork ? track.thumbnailUrl : undefined}
-            onExhausted={onExhausted} onLoad={onLoad} /> : null}
+            onExhausted={exhausted} onLoad={onLoad} /> : null}
         </>
       )}
     </View>

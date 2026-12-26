@@ -1,6 +1,7 @@
 import React, { use, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { splitTitle } from '../catalog/cleanTitle.js';
 import { isYouTubeArtistId, isYouTubeCollectionId } from '../library/listeningLibrary.js';
 import { useYouTubeHome } from '../library/useYouTubeHome.js';
@@ -13,13 +14,16 @@ import { PlaylistCover, playlistTone } from '../library/PlaylistCover.js';
 import { youtubeVideoId } from '../services/youtubeData.js';
 import { AmbientLight } from '../components/AmbientLight.js';
 import { Artwork, CreatorAvatar } from '../components/Artwork.js';
-import { GlassButton, PlayButton, SectionHeader, TextButton } from '../components/Controls.js';
+import { ButtonCapsule, IconButton, PlayButton, SectionHeader, TextButton } from '../components/Controls.js';
+import { Columns, columnsFor } from '../components/Columns.js';
 import { CoverShelf, CoverTile } from '../components/CoverShelf.js';
+import { GenreTiles, genreColumns } from '../components/GenreTiles.js';
 import { ArtistRadios, MadeForYou, MoodChips, MoodGrid, MusicShelf, ShortcutGrid, SongList } from '../components/MusicShelves.js';
+import { ThemeToggle } from '../components/ThemeToggle.js';
 import { WaveHero } from '../components/WaveHero.js';
 import { useClock } from '../components/motion.js';
 import { NowPlaying } from '../playback/nowPlaying.js';
-import { GlassGroup, useFolioTheme } from '../theme/appearance.js';
+import { useFolioTheme } from '../theme/appearance.js';
 import { useShelfEdge } from '../theme/useLayout.js';
 import { corner, spacing, type } from '../theme/tokens.js';
 
@@ -69,6 +73,34 @@ function ContinueRow({ track, onResume, largeText }) {
   );
 }
 
+/**
+ * The greeting under the day, and in a capsule of glass, as at the head of Biblioteca and Perfil, day or night and Ajustes. Where there is a sidebar those two are in it. With very large text the greeting goes under them.
+ */
+function HomeHeader({ date, greeting, name, layout, editable, nav }) {
+  const { styles, color } = useFolioTheme();
+  const words = (
+    <Text accessibilityRole="header" style={[styles.greeting, ui.greeting]} numberOfLines={layout.largeText ? undefined : 1}
+      adjustsFontSizeToFit={!layout.largeText} minimumFontScale={.7}>
+      {greeting[0]} <Text style={styles.italic}>{greeting[1]}</Text>{name ? `, ${name}` : ''}
+    </Text>
+  );
+  return (
+    <View style={ui.header}>
+      <View style={ui.headerRow}>
+        <View style={styles.grow}>
+          <Text style={styles.kicker} numberOfLines={1}>{date}</Text>
+          {layout.largeText ? null : words}
+        </View>
+        {layout.wide ? null : <ButtonCapsule>
+          <ThemeToggle onChange={nav.changeTheme} disabled={!editable} />
+          <IconButton label="Ajustes" onPress={() => nav.openSettings()}><Ionicons accessible={false} name="options-outline" size={22} color={color.ink} /></IconButton>
+        </ButtonCapsule>}
+      </View>
+      {layout.largeText ? words : null}
+    </View>
+  );
+}
+
 /** While Home loads: the shape of a shelf, still (no shimmer loop), so nothing jumps when the covers arrive. */
 function ShelfSkeleton({ layout }) {
   const { color } = useFolioTheme();
@@ -77,7 +109,7 @@ function ShelfSkeleton({ layout }) {
     <View accessible accessibilityLabel="Cargando tu inicio" accessibilityLiveRegion="polite" style={ui.skeleton}>
       <View style={[ui.skeletonTitle, { backgroundColor: color.wash }]} />
       <View style={ui.skeletonRow}>
-        {[0, 1, 2].map(index => <View key={index} style={{ width: size, height: size, borderRadius: 12, backgroundColor: color.wash }} />)}
+        {Array.from({ length: layout.desk ? layout.shelfCount : 3 }, (_, index) => <View key={index} style={{ width: size, height: size, borderRadius: 12, backgroundColor: color.wash }} />)}
       </View>
     </View>
   );
@@ -87,7 +119,7 @@ function ShelfSkeleton({ layout }) {
 function ArtistRow({ title, caption, artists, layout, nav }) {
   const { color } = useFolioTheme();
   const edge = useShelfEdge();
-  const size = Math.min(104, Math.max(80, Math.floor(layout.shelfArtSize * .7)));
+  const size = Math.min(layout.desk ? 140 : 104, Math.max(80, Math.floor(layout.shelfArtSize * .7)));
   if (!artists.length) return null;
   return (
     <>
@@ -106,15 +138,14 @@ function ArtistRow({ title, caption, artists, layout, nav }) {
   );
 }
 
-export const DiscoverScreen = React.memo(function DiscoverScreen({ library, layout, summary, nav, resume, onResume, recentTracks, savedTracks, tracksById, header, active = true }) {
+export const DiscoverScreen = React.memo(function DiscoverScreen({ library, layout, summary, nav, resume, onResume, recentTracks, savedTracks, tracksById, editable, active = true }) {
   const { styles, color } = useFolioTheme();
   const edge = useShelfEdge();
   // The listener's own playlists are set a little smaller than the catalog's, so the page has a rhythm.
-  const ownSize = Math.round(layout.shelfArtSize * .84);
+  const ownSize = layout.desk ? layout.shelfArtSize : Math.round(layout.shelfArtSize * .84);
   const now = useClock(true, 10 * 60_000);
   const hour = new Date(now).getHours();
-  // On the narrowest screens the name does not fit beside the buttons.
-  const name = layout.contentWidth >= 300 ? library.profile.name?.split(' ')[0] : undefined;
+  const name = library.profile.name?.split(' ')[0];
   const greeting = greetingFor(hour);
   const [chip, setChip] = useState(null);
   const youtube = useYouTubeHome({ summary, recentTracks, enabled: active });
@@ -138,7 +169,7 @@ export const DiscoverScreen = React.memo(function DiscoverScreen({ library, layo
   const continueTrack = resume && youtubeVideoId(resume) ? resume : null;
   // The song to go on with is not repeated among the shortcuts.
   const leadId = continueTrack?.id;
-  const quickPicks = useMemo(() => shortcuts.filter(entry => entry.id !== leadId).slice(0, 6), [shortcuts, leadId]);
+  const quickPicks = useMemo(() => shortcuts.filter(entry => entry.id !== leadId).slice(0, layout.desk ? 12 : 6), [shortcuts, leadId, layout.desk]);
   const lightTrack = youtube.seed ?? youtube.forYou[0] ?? playedOnYouTube[0] ?? feed.shelves[0]?.entries.find(entry => youtubeVideoId(entry));
   const playlists = useMemo(() => homePlaylists(library.lists, library.preferences.pinned), [library.lists, library.preferences.pinned]);
   const added = useMemo(() => recentlyAdded(savedTracks, [leadId, ...quickPicks.map(entry => entry.id)]), [savedTracks, leadId, quickPicks]);
@@ -150,24 +181,19 @@ export const DiscoverScreen = React.memo(function DiscoverScreen({ library, layo
     ...genreShelves.flatMap(group => group.shelves.flatMap(shelf => shelf.entries)),
     ...(listened ? [] : popular.flatMap(shelf => shelf.entries))].filter(entry => youtubeVideoId(entry)), [forYou, because, genreShelves, listened, popular]);
   const waveCover = lightTrack ?? recentTracks[0] ?? savedTracks.at(-1);
+  // In the window of a computer "Tu onda" shares its row with the shortcuts or, for someone new, with what there is to explore.
+  const { moods } = feed;
+  const explores = quickPicks.length < 2 && moods.length > 0;
+  const beside = layout.desk && !layout.largeText && layout.contentWidth >= 600 && (quickPicks.length > 1 || explores);
+  const heroWidth = Math.round(Math.min(480, layout.contentWidth * .46));
+  const heroLayout = useMemo(() => (beside ? { ...layout, contentWidth: heroWidth } : layout), [beside, heroWidth, layout]);
+  const sideLayout = useMemo(() => (beside ? { ...layout, contentWidth: layout.contentWidth - heroWidth - spacing.xl } : layout), [beside, heroWidth, layout]);
+  const inRow = columnsFor(layout);
 
   return (
     <>
       <HomeLight track={waveCover} />
-      <View style={ui.header}>
-        <View style={styles.grow}>
-          <Text style={styles.kicker} numberOfLines={1}>{dateLine(now, hour)}</Text>
-          <Text accessibilityRole="header" style={[styles.greeting, ui.greeting]} numberOfLines={layout.largeText ? undefined : 1}
-            adjustsFontSizeToFit={!layout.largeText} minimumFontScale={.75}>
-            {greeting[0]} <Text style={styles.italic}>{greeting[1]}</Text>{name ? `, ${name}` : ''}
-          </Text>
-        </View>
-        {/* The header's round buttons share one glass container, so their glass merges instead of sampling each other. */}
-        <GlassGroup style={ui.headerActions} spacing={spacing.sm}>
-          {header}
-          {layout.wide ? null : <GlassButton icon="settings" label="Ajustes" iconSize={20} onPress={() => nav.openSettings()} />}
-        </GlassGroup>
-      </View>
+      <HomeHeader date={dateLine(now, hour)} greeting={greeting} name={name} layout={layout} editable={editable} nav={nav} />
 
       <MoodChips chips={feed.chips} value={chip} onChange={setChip} />
 
@@ -178,11 +204,17 @@ export const DiscoverScreen = React.memo(function DiscoverScreen({ library, layo
         </View> : feed.failed ? <TextButton onPress={feed.retry}>No se pudo consultar el catálogo. Reintentar</TextButton> : null}
         {feed.shelves.map(shelf => <MusicShelf key={shelf.title} title={shelf.title} entries={shelf.entries} layout={layout} nav={nav} />)}
       </> : <>
-        <WaveHero fresh={fresh} cover={waveCover} kind={library.preferences.wave} layout={layout} nav={nav} active={active}
-          empty={!savedTracks.length && !recentTracks.length && !fresh.length && !feed.loading} />
-        <ContinueRow track={continueTrack} onResume={onResume} largeText={layout.largeText} />
-
-        <ShortcutGrid entries={quickPicks} layout={layout} nav={nav} />
+        <View style={beside && ui.lead}>
+          <View style={beside && { width: heroWidth }}>
+            <WaveHero fresh={fresh} cover={waveCover} kind={library.preferences.wave} layout={heroLayout} nav={nav} active={active}
+              empty={!savedTracks.length && !recentTracks.length && !fresh.length && !feed.loading} />
+            <ContinueRow track={continueTrack} onResume={onResume} largeText={layout.largeText} />
+          </View>
+          <View style={beside && styles.grow}>
+            {beside && explores ? <GenreTiles items={moods.slice(0, genreColumns(sideLayout) * 3).map(mood => ({ id: mood.browseId + mood.params, title: mood.title }))}
+              layout={sideLayout} onOpen={at => nav.openShelves(moods[at])} /> : <ShortcutGrid entries={quickPicks} layout={sideLayout} nav={nav} />}
+          </View>
+        </View>
 
         {playlists.length ? <>
           <SectionHeader title="Tus playlists" action="Ver todo" actionLabel="Ver todas tus playlists" onAction={() => nav.openLibrarySection('Playlists')} />
@@ -201,7 +233,7 @@ export const DiscoverScreen = React.memo(function DiscoverScreen({ library, layo
 
         {added.length ? <>
           <SectionHeader title="Añadidas hace poco" action="Ver todo" actionLabel="Ver todas tus canciones" onAction={() => nav.openLibrarySection('Canciones')} />
-          <SongList songs={added.slice(0, 4)} nav={nav} largeText={layout.largeText} />
+          <Columns layout={layout}><SongList songs={added.slice(0, inRow > 1 ? inRow * 3 : 4)} nav={nav} largeText={layout.largeText} /></Columns>
         </> : null}
 
         {((feed.loading && !listened) || (youtube.loading && !forYou.length && listened)) ? <ShelfSkeleton layout={layout} />
@@ -232,7 +264,7 @@ export const DiscoverScreen = React.memo(function DiscoverScreen({ library, layo
 
         {youtube.releases.length ? <>
           <SectionHeader title="Novedades de tus artistas" caption="Álbumes y sencillos recién salidos" />
-          <CoverShelf entries={youtube.releases} size={Math.round(layout.shelfArtSize * .9)} onSelect={nav.openCollection} onLongPress={nav.showEntryMenu}
+          <CoverShelf entries={youtube.releases} size={layout.desk ? layout.shelfArtSize : Math.round(layout.shelfArtSize * .9)} onSelect={nav.openCollection} onLongPress={nav.showEntryMenu}
             detail={album => [album.artist, album.releaseYear].filter(Boolean).join(' · ')} />
         </> : null}
 
@@ -243,14 +275,14 @@ export const DiscoverScreen = React.memo(function DiscoverScreen({ library, layo
         {listened ? null : feed.charts.map(shelf => <MusicShelf key={'charts:' + shelf.title} title={shelf.title} caption="Listas de éxitos"
           entries={shelf.entries} layout={layout} nav={nav} />)}
 
-        {listened ? null : <MoodGrid moods={feed.moods} layout={layout} nav={nav} />}
+        {listened || (beside && explores) ? null : <MoodGrid moods={moods} layout={layout} nav={nav} />}
 
         <ArtistRow title="Artistas que te pueden gustar" caption="Parecidos a los que escuchas"
           artists={youtube.similar} layout={layout} nav={nav} />
 
         {playedOnYouTube.length ? <>
           <SectionHeader title="Vuelve a escuchar" />
-          <SongList songs={playedOnYouTube.slice(0, 5)} nav={nav} largeText={layout.largeText} />
+          <Columns layout={layout}><SongList songs={playedOnYouTube.slice(0, inRow > 1 ? inRow * 3 : 5)} nav={nav} largeText={layout.largeText} /></Columns>
         </> : null}
       </>}
     </>
@@ -258,8 +290,9 @@ export const DiscoverScreen = React.memo(function DiscoverScreen({ library, layo
 });
 
 const ui = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm, marginBottom: spacing.lg },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  header: { marginBottom: spacing.lg, gap: spacing.sm },
+  lead: { flexDirection: 'row', alignItems: 'center', gap: spacing.xl },
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   greeting: { ...type.title1 },
   resume: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.sm, paddingEnd: spacing.md, marginBottom: spacing.md,
     borderRadius: corner.lg, borderCurve: 'continuous' },

@@ -2,18 +2,21 @@ import React, { useEffect, useState } from 'react';
 import { Linking, Platform, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { showAlert } from '../components/AppAlert.js';
 import { Image } from 'expo-image';
-import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
 import appConfig from '../../app.json';
 import { brandMark, brandWordmark } from '../app/brandAssets.js';
 import { appName } from '../app/branding.js';
+import { shortcutList } from '../app/shortcuts.js';
+import { windows } from '../app/windows.js';
 import { musicBrainzConfigured } from '../catalog/providers/musicBrainz.js';
 import { clearMusicBrainzCache } from '../services/musicBrainzService.js';
 import { clearDeviceCatalogCache } from '../library/deviceLibrary.js';
-import { ActionButton, BackButton, ListGroup, SettingRow } from '../components/Controls.js';
+import { ActionButton, GlassButton, ListGroup, SectionHeader, SettingRow } from '../components/Controls.js';
+import { CrossfadeRow } from '../components/CrossfadeRow.js';
 import { success } from '../components/haptics.js';
 import { PressableScale, useClock } from '../components/motion.js';
 import { ProfileAvatar } from '../components/ProfileAvatar.js';
+import { ThemeCards } from '../components/ThemeCards.js';
 import {
   clearListeningData, clearSearchHistory, exportListeningData, isPrivateSession, librarySectionIds, setPrivateSession,
   toggleHiddenTrack, updatePreferences, updateProfile,
@@ -23,16 +26,20 @@ import { useBackupRestore } from '../library/useBackupRestore.js';
 import { swipeActions } from '../library/swipeActions.js';
 import { deleteProfilePhoto, localStorageUsage, pickProfilePhoto } from '../library/musicFiles.js';
 import { movesSystemVolume } from '../playback/systemVolume.js';
-import { GlassGroup, GlassPressable, useFolioTheme, useNativeGlass } from '../theme/appearance.js';
-import { brand, corner, fonts, spacing } from '../theme/tokens.js';
+import { useFolioTheme } from '../theme/appearance.js';
+import { brand, corner, fonts, spacing, touch } from '../theme/tokens.js';
+import { SyncPage } from './SyncPage.js';
 
 const sectionTitles = {
   account: 'Cuenta y perfil', appearance: 'Apariencia', playback: 'Reproducción', quality: 'Calidad de audio y datos',
   library: 'Biblioteca', privacy: 'Privacidad', accessibility: 'Accesibilidad', storage: 'Almacenamiento',
-  sources: 'Fuentes de música', gestures: 'Gestos', about: 'Acerca de',
+  sources: 'Fuentes de música', gestures: 'Gestos', windows: 'Windows', about: 'Acerca de',
+  sync: windows ? 'Sincronizar con el móvil' : 'Sincronizar con el PC',
 };
-const themeLabels = { system: 'Sistema', light: 'Claro', dark: 'Oscuro', amoled: 'AMOLED' };
-const qualityLabels = { lossless: 'Sin pérdida', standard: 'Estándar' };
+const qualities = [
+  { id: 'best', icon: 'activity', label: 'Máxima', detail: 'La mejor que ofrece cada fuente' },
+  { id: 'light', icon: 'feather', label: 'Ligera', detail: 'Gasta casi tres veces menos datos con el catálogo' },
+];
 const links = {
   youtube: 'https://www.youtube.com/t/terms', googlePrivacy: 'https://policies.google.com/privacy',
   audiusTerms: 'https://audius.co/legal/api-terms', audiusPrivacy: 'https://audius.co/legal/privacy-policy',
@@ -66,78 +73,68 @@ function useStorage(imports) {
   return bytes;
 }
 
-/** The settings index: one row per area, each opening its own page, like the system Settings app. */
-/** One of the three glance tiles at the top of Settings: what is set now, and the way into it. */
-function GlanceTile({ icon, kicker, value, label, onPress }) {
-  const { styles, color } = useFolioTheme();
-  const native = useNativeGlass();
-  const Button = native ? GlassPressable : PressableScale;
-  const surface = native ? { radius: corner.lg, style: ui.glance, contentStyle: ui.glanceContent }
-    : { style: [ui.glance, ui.glanceContent, ui.glanceEdge, { backgroundColor: color.listFill, borderColor: color.line }] };
+/** The head of each page of the settings: the way back and its title in one row, with what else it offers at the end. */
+function SettingsHeader({ title, onBack, backLabel, children }) {
+  const { styles } = useFolioTheme();
   return (
-    <Button accessibilityRole="button" accessibilityLabel={`${label}: ${value}`} onPress={onPress} {...surface}>
-      <Feather accessible={false} name={icon} size={18} color={color.accent} />
-      <View style={ui.glanceCopy}>
-        <Text style={styles.kicker} numberOfLines={1}>{kicker}</Text>
-        <Text style={[ui.glanceValue, { color: color.ink }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.8}>{value}</Text>
-      </View>
-    </Button>
+    <View style={ui.header}>
+      <GlassButton icon="chevron-left" iconSize={24} label={backLabel} onPress={onBack} />
+      <Text accessibilityRole="header" style={[styles.title, styles.grow]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={.75}>{title}</Text>
+      {children}
+    </View>
   );
 }
 
+/** The groups of the first page, one under the other; on a computer each one is a piece of the two columns of the page. */
+function Groups({ children }) {
+  return Platform.OS === 'web' ? children : <View style={ui.groups}>{children}</View>;
+}
+
 /**
- * Settings, in the identity's voice: the serif title under a mono line, the profile as a card, three tiles with what
- * is set now (theme, quality, storage), then the groups under mono labels, and the lockup at the foot.
+ * The settings at first sight: the theme as it looks, the ones of the sound and the private session, which are changed right
+ * here, and a row for each of the other pages. The listener's own page is behind their photo, in the header.
  */
-function SettingsHome({ library, nav, imports, cellular }) {
-  const { styles, color } = useFolioTheme();
+function SettingsHome({ library, setLibrary, setPreference, nav, imports, themeEnabled }) {
+  const { color } = useFolioTheme();
   const now = useClock(true, 60_000);
   const bytes = useStorage(imports);
   const preferences = library.preferences;
   const privateActive = isPrivateSession(library, now);
-  const quality = preferences.dataSaver && cellular ? 'Ahorro' : qualityLabels[cellular ? preferences.cellularQuality : preferences.audioQuality];
   return (
     <>
-      <Text style={styles.kicker}>{appName} · {appConfig.expo.version}</Text>
-      <Text accessibilityRole="header" style={styles.heading}>Ajustes</Text>
-      <PressableScale accessibilityRole="button" accessibilityLabel={`Cuenta y perfil: ${library.profile.name || 'sin nombre'}`}
-        onPress={() => nav.openSettings('account')} style={[ui.profileCard, { backgroundColor: color.listFill, borderColor: color.line }]}>
-        <ProfileAvatar profile={library.profile} size={64} />
-        <View style={styles.grow}>
-          <Text style={styles.kicker}>Tu perfil</Text>
-          <Text style={[ui.profileName, { color: color.ink }]} numberOfLines={1}>{library.profile.name || 'Sin nombre'}</Text>
-          <Text style={[styles.muted, ui.profileDetail]} numberOfLines={1}>Solo en este dispositivo</Text>
-        </View>
-        <Feather accessible={false} name="chevron-right" size={20} color={color.faint} />
-      </PressableScale>
-      <GlassGroup spacing={spacing.xs} style={ui.glances}>
-        <GlanceTile icon={{ light: 'sun', system: 'smartphone' }[preferences.theme] ?? 'moon'} kicker="Tema" value={themeLabels[preferences.theme]}
-          label="Apariencia" onPress={() => nav.openSettings('appearance')} />
-        <GlanceTile icon="bar-chart-2" kicker="Audio" value={quality} label="Calidad de audio y datos" onPress={() => nav.openSettings('quality')} />
-        <GlanceTile icon="hard-drive" kicker="Espacio" value={sizeLabel(bytes) ?? '—'} label="Almacenamiento" onPress={() => nav.openSettings('storage')} />
-      </GlassGroup>
-      <GroupTitle>Escucha</GroupTitle>
-      <ListGroup>
-        <SettingRow key="playback" icon="play" tile label="Reproducción" detail="Reproducción automática, fundidos y temporizador"
-          onPress={() => nav.openSettings('playback')} />
-        <SettingRow key="gestures" icon="chevrons-right" tile label="Gestos" detail="Qué hace deslizar una canción a cada lado"
-          onPress={() => nav.openSettings('gestures')} />
-        <SettingRow key="appearance" icon="droplet" tile label="Apariencia" detail="Tema, fondos animados y movimiento"
-          onPress={() => nav.openSettings('appearance')} />
-        <SettingRow key="library" icon="layers" tile label="Biblioteca" detail="Secciones visibles, vista y orden" onPress={() => nav.openSettings('library')} />
-        <SettingRow key="sources" icon="radio" tile label="Fuentes de música" onPress={() => nav.openSettings('sources')} />
-      </ListGroup>
-      <GroupTitle>Tú y tu dispositivo</GroupTitle>
-      <ListGroup>
-        <SettingRow key="privacy" icon="lock" tile label="Privacidad" value={privateActive ? 'Sesión privada' : undefined}
-          onPress={() => nav.openSettings('privacy')} />
-        <SettingRow key="accessibility" icon="eye" tile label="Accesibilidad" onPress={() => nav.openSettings('accessibility')} />
-        <SettingRow key="storage" icon="hard-drive" tile label="Almacenamiento" value={sizeLabel(bytes)} onPress={() => nav.openSettings('storage')} />
-      </ListGroup>
-      <GroupTitle>{appName}</GroupTitle>
-      <ListGroup>
-        <SettingRow key="about" icon="info" tile label="Acerca de" value={appConfig.expo.version} onPress={() => nav.openSettings('about')} />
-      </ListGroup>
+      <SectionHeader first title="Tema" />
+      <ThemeCards value={preferences.theme} onChange={nav.changeTheme} disabled={!themeEnabled} />
+      <SectionHeader title="Sonido" />
+      <Groups>
+        <ListGroup plain>
+          <SettingRow key="best" label="Audio en máxima calidad" detail={windows ? undefined : 'Con Wi‑Fi'} toggle={preferences.audioQuality === 'best'}
+            onToggle={best => setPreference({ audioQuality: best ? 'best' : 'light' })} />
+          <SettingRow key="autoplay" label="Seguir con música parecida" detail="Cuando se acaba la cola" toggle={preferences.autoplay}
+            onToggle={autoplay => setPreference({ autoplay })} />
+          <CrossfadeRow key="crossfade" value={preferences.crossfade ?? 0} onChange={crossfade => setPreference({ crossfade })} />
+        </ListGroup>
+        <ListGroup>
+          <SettingRow key="private" icon="lock" accent label="Sesión privada" toggle={privateActive}
+            detail={privateActive ? `Activa hasta las ${timeLabel(preferences.privateUntil)}` : 'Escucha sin dejar rastro durante 6 horas'}
+            onToggle={on => setLibrary(current => setPrivateSession(current, on ? 6 : 0))} />
+        </ListGroup>
+        <ListGroup plain>
+          {windows ? <SettingRow key="windows" icon="monitor" accent label="Windows" detail="Inicio con el equipo y atajos de teclado" onPress={() => nav.openSettings('windows')} />
+            : <SettingRow key="gestures" icon="chevrons-right" accent label="Gestos" onPress={() => nav.openSettings('gestures')} />}
+          <SettingRow key="sync" icon={windows ? 'smartphone' : 'monitor'} accent label={sectionTitles.sync} detail="La misma música en los dos" onPress={() => nav.openSettings('sync')} />
+          <SettingRow key="library" icon="layers" accent label="Biblioteca" onPress={() => nav.openSettings('library')} />
+          <SettingRow key="playback" icon="play-circle" accent label="Reproducción" onPress={() => nav.openSettings('playback')} />
+          <SettingRow key="quality" icon="bar-chart-2" accent label="Calidad de audio y datos" onPress={() => nav.openSettings('quality')} />
+          <SettingRow key="appearance" icon="droplet" accent label="Apariencia" onPress={() => nav.openSettings('appearance')} />
+          <SettingRow key="sources" icon="radio" accent label="Fuentes de música" onPress={() => nav.openSettings('sources')} />
+        </ListGroup>
+        <ListGroup plain>
+          <SettingRow key="privacy" icon="shield" accent label="Privacidad" onPress={() => nav.openSettings('privacy')} />
+          <SettingRow key="accessibility" icon="eye" accent label="Accesibilidad" onPress={() => nav.openSettings('accessibility')} />
+          <SettingRow key="storage" icon="hard-drive" accent label="Almacenamiento" value={sizeLabel(bytes)} onPress={() => nav.openSettings('storage')} />
+          <SettingRow key="about" icon="info" accent label="Acerca de" value={appConfig.expo.version} onPress={() => nav.openSettings('about')} />
+        </ListGroup>
+      </Groups>
       {/* The lockup closes the page, small and quiet. */}
       <View accessible accessibilityLabel={`${appName}. Tu música, en onda.`} style={ui.signature}>
         <Image accessible={false} source={brandMark} tintColor={color.accent} contentFit="contain" style={ui.signatureMark} />
@@ -153,7 +150,7 @@ function backupAge(at) {
   return at ? `Última copia: ${backupDate.format(new Date(at))}` : 'Aún no has guardado ninguna';
 }
 
-function AccountPage({ library, setLibrary }) {
+function AccountPage({ library, setLibrary, sync }) {
   const { styles, color, scheme } = useFolioTheme();
   const [name, setName] = useState(library.profile.name);
   const [message, setMessage] = useState('');
@@ -192,7 +189,7 @@ function AccountPage({ library, setLibrary }) {
       if (saved) {
         setLibrary(current => updatePreferences(current, { lastBackupAt: Date.now() }));
         success();
-        setMessage('Copia guardada. Guárdala fuera del móvil para no perderla.'
+        setMessage((windows ? 'Copia guardada.' : 'Copia guardada. Guárdala fuera del móvil para no perderla.')
           + (saved.left ? ` ${saved.left === 1 ? 'Una imagen no cabía' : `${saved.left} imágenes no cabían`} en la copia.` : ''));
       }
     } catch {
@@ -200,7 +197,12 @@ function AccountPage({ library, setLibrary }) {
     }
   }
 
-  const restoreBackup = useBackupRestore({ library, setLibrary, onMessage: setMessage, onRestored: restored => setName(restored.profile.name) });
+  // What is not in the copy is not something the listener has taken away: the other device keeps it.
+  const restoreLibrary = change => {
+    sync.startOver();
+    setLibrary(change);
+  };
+  const restoreBackup = useBackupRestore({ library, setLibrary: restoreLibrary, onMessage: setMessage, onRestored: restored => setName(restored.profile.name) });
 
   return (
     <>
@@ -217,12 +219,13 @@ function AccountPage({ library, setLibrary }) {
           placeholderTextColor={color.faint} selectionColor={color.accent} returnKeyType="done" keyboardAppearance={scheme === 'light' ? 'light' : 'dark'}
           onEndEditing={() => setLibrary(current => updateProfile(current, { name }))} style={styles.input} />
       </View>
-      <Text style={[styles.faint, ui.footer]}>Se usa en el saludo de Inicio. Ondarco no tiene cuentas: tu perfil vive solo en este dispositivo.</Text>
+      <Text style={[styles.faint, ui.footer]}>Se usa en el saludo de Inicio. Ondarco no tiene cuentas: tu perfil vive en este dispositivo y en el que sincronices con él.</Text>
       <GroupTitle>Tus datos</GroupTitle>
       <ListGroup footer="Tu biblioteca en un archivo: favoritos, playlists con sus portadas, álbumes, artistas, historial, ajustes y tu foto. Restaurarla no se conecta a nada. Tu música importada no entra en la copia: guarda aparte esos archivos.">
         <SettingRow key="backup" icon="download" label="Guardar copia de la biblioteca" detail={backupAge(library.preferences.lastBackupAt)} onPress={saveBackup} />
         <SettingRow key="restore" icon="upload" label="Restaurar una copia" onPress={restoreBackup} />
       </ListGroup>
+      <View style={ui.gap} />
       <ListGroup footer="Tus datos de escucha en formato JSON, para leerlos o compartirlos.">
         <SettingRow key="export" icon="share" label="Exportar mis datos" onPress={shareData} />
       </ListGroup>
@@ -232,20 +235,23 @@ function AccountPage({ library, setLibrary }) {
 }
 
 function AppearancePage({ library, setPreference, nav, themeEnabled }) {
+  const { styles } = useFolioTheme();
   const preferences = library.preferences;
   return (
     <>
       <GroupTitle>Tema</GroupTitle>
-      <ListGroup footer="AMOLED usa negro puro para ahorrar batería en pantallas OLED. Sistema sigue el modo claro u oscuro del dispositivo.">
-        {Object.entries(themeLabels).map(([id, label]) => (
-          <SettingRow key={id} icon={id === 'system' ? 'smartphone' : id === 'light' ? 'sun' : id === 'dark' ? 'moon' : 'circle'}
-            label={label} selected={preferences.theme === id} disabled={!themeEnabled} onPress={() => nav.changeTheme(id)} />
-        ))}
-      </ListGroup>
+      <ThemeCards value={preferences.theme} onChange={nav.changeTheme} disabled={!themeEnabled} />
+      <Text style={[styles.faint, ui.footer]}>AMOLED usa negro puro para ahorrar batería en pantallas OLED. Sistema sigue el modo claro u oscuro del dispositivo.</Text>
       <GroupTitle>Reproductor</GroupTitle>
       <ListGroup footer="Tiñe el reproductor con los colores de la portada que suena. Desactívalo para un fondo liso.">
         <SettingRow key="ambient" icon="droplet" label="Fondo según la portada" toggle={preferences.ambientPlayer}
           onToggle={ambientPlayer => setPreference({ ambientPlayer })} />
+      </ListGroup>
+      <View style={ui.gap} />
+      <ListGroup footer={windows ? 'La portada que suena se mueve con la música, y las demás cobran vida al pasar el ratón. No se mueven si está activado Reducir movimiento.'
+        : 'La portada se mueve despacio mientras suena su canción. No se mueve si está activado Reducir movimiento.'}>
+        <SettingRow key="living" icon="film" label="Portadas animadas" toggle={preferences.livingCovers !== false}
+          onToggle={livingCovers => setPreference({ livingCovers })} />
       </ListGroup>
     </>
   );
@@ -267,21 +273,18 @@ function PlaybackPage({ library, setPreference }) {
       <View style={ui.gap} />
       <ListGroup footer={movesSystemVolume
         ? 'Una barra de volumen en el reproductor y en el modo coche. Es el volumen del teléfono: mientras está a la vista, sigue a sus botones y el aviso del sistema no aparece.'
-        : 'Un control de volumen propio de Ondarco, en el reproductor y en el modo coche. Se suma al del teléfono, que sigue cambiando con sus botones.'}>
+        : windows ? 'El volumen de Ondarco dentro del reproductor. En la barra de abajo está siempre.'
+          : 'Un control de volumen propio de Ondarco, en el reproductor y en el modo coche. Se suma al del teléfono, que sigue cambiando con sus botones.'}>
         <SettingRow key="playerVolume" icon="volume-2" label="Volumen en el reproductor" toggle={preferences.playerVolume !== false}
-          onToggle={playerVolume => setPreference(playerVolume ? { playerVolume } : { playerVolume, volume: 1 })} />
+          onToggle={playerVolume => setPreference(playerVolume || windows ? { playerVolume } : { playerVolume, volume: 1 })} />
       </ListGroup>
       <View style={ui.gap} />
-      <GroupTitle>Fundido entre canciones</GroupTitle>
       <ListGroup footer="La canción que acaba baja mientras la siguiente empieza a sonar. Funciona con las canciones del catálogo, de Audius y tus archivos.">
-        {[0, 3, 6, 9, 12].map(seconds => (
-          <SettingRow key={'crossfade' + seconds} icon={seconds ? 'shuffle' : 'minus'} selected={(preferences.crossfade ?? 0) === seconds}
-            label={seconds ? `${seconds} segundos` : 'Desactivado'} onPress={() => setPreference({ crossfade: seconds })} />
-        ))}
+        <CrossfadeRow key="crossfade" value={preferences.crossfade ?? 0} onChange={crossfade => setPreference({ crossfade })} />
       </ListGroup>
       <View style={ui.gap} />
-      <ListGroup footer="Cuando termina la cola, sigue con música parecida a la que escuchabas.">
-        <SettingRow key="autoplay" icon="fast-forward" label="Reproducción automática" toggle={preferences.autoplay}
+      <ListGroup footer="Cuando se acaba la cola, la música no se para: siguen canciones como las que escuchabas.">
+        <SettingRow key="autoplay" icon="fast-forward" label="Seguir con música parecida" toggle={preferences.autoplay}
           onToggle={autoplay => setPreference({ autoplay })} />
       </ListGroup>
       <View style={ui.gap} />
@@ -293,6 +296,40 @@ function PlaybackPage({ library, setPreference }) {
       <ListGroup footer="Muestra las canciones que el catálogo ya no ofrece o que no se pueden confirmar, para quitarlas de tus listas.">
         <SettingRow key="unplayable" icon="slash" label="Mostrar canciones no disponibles" toggle={!preferences.hideUnplayable}
           onToggle={show => setPreference({ hideUnplayable: !show })} />
+      </ListGroup>
+    </>
+  );
+}
+
+/** What the app does as a program of Windows, and the keys that move it. */
+function WindowsPage() {
+  const { styles, color } = useFolioTheme();
+  const [options, setOptions] = useState(/** @type {import('../app/windows.js').WindowsOptions | null} */ (null));
+  useEffect(() => {
+    let active = true;
+    windows?.options().then(value => { if (active) setOptions(value); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+  const change = (name, on) => windows?.setOption(name, on).then(() => windows.options()).then(setOptions).catch(() => {});
+  return (
+    <>
+      <ListGroup footer="Se abre junto al reloj, sin su ventana, para tener la música a mano desde que enciendes el ordenador.">
+        <SettingRow key="start" icon="power" label="Abrir Ondarco al iniciar Windows" toggle={options?.startsWithWindows ?? false} disabled={!options?.installed}
+          detail={options && !options.installed ? 'Cuando esté instalada' : undefined} onToggle={on => change('startsWithWindows', on)} />
+      </ListGroup>
+      <View style={ui.gap} />
+      <ListGroup footer="Al cerrar la ventana, la música no se para y Ondarco se queda junto al reloj. Para salir del todo, haz clic derecho en su icono.">
+        <SettingRow key="keep" icon="minimize-2" label="Seguir al cerrar la ventana" toggle={options?.keepRunning ?? true} disabled={!options}
+          onToggle={on => change('keepRunning', on)} />
+      </ListGroup>
+      <GroupTitle>Atajos de teclado</GroupTitle>
+      <ListGroup footer="Las teclas multimedia del teclado también funcionan, aunque estés en otro programa.">
+        {shortcutList.map(({ keys, does }) => (
+          <View key={keys} style={ui.shortcut}>
+            <Text style={[styles.muted, styles.grow, { color: color.ink }]}>{does}</Text>
+            <Text style={[ui.keys, { color: color.soft, backgroundColor: color.wash }]}>{keys}</Text>
+          </View>
+        ))}
       </ListGroup>
     </>
   );
@@ -315,31 +352,30 @@ function GesturesPage({ library, setPreference }) {
   );
 }
 
+const catalogQuality = 'El catálogo suena en AAC: a 128 kb/s con la máxima y a unos 48 con la ligera, desde la próxima canción que se cargue. Audius (MP3 de hasta 320 kb/s) y la radio suenan igual con las dos, y tus archivos siempre como son: los FLAC y WAV, sin pérdida.';
+
 function QualityPage({ library, setPreference, cellular }) {
   const { styles } = useFolioTheme();
   const preferences = library.preferences;
+  const choices = (setting, disabled) => qualities.map(({ id, icon, label, detail }) => (
+    <SettingRow key={id} icon={icon} label={label} detail={detail} selected={preferences[setting] === id} disabled={disabled} onPress={() => setPreference({ [setting]: id })} />
+  ));
   return (
     <>
-      <Text style={[styles.muted, ui.lead]}>{cellular ? 'Ahora estás con datos móviles.' : 'Ahora estás con Wi‑Fi u otra conexión.'}</Text>
-      <GroupTitle>Wi‑Fi</GroupTitle>
-      <ListGroup>
-        {Object.entries(qualityLabels).map(([id, label]) => (
-          <SettingRow key={id} icon={id === 'lossless' ? 'activity' : 'music'} label={label} selected={preferences.audioQuality === id}
-            onPress={() => setPreference({ audioQuality: id })} />
-        ))}
-      </ListGroup>
+      {windows ? null : <Text style={[styles.muted, ui.lead]}>{cellular ? 'Ahora estás con datos móviles.' : 'Ahora estás con Wi‑Fi u otra conexión.'}</Text>}
+      {windows ? null : <GroupTitle>Wi‑Fi</GroupTitle>}
+      <ListGroup footer={windows ? catalogQuality : undefined}>{choices('audioQuality', false)}</ListGroup>
+      {windows ? null : <>
       <GroupTitle>Datos móviles</GroupTitle>
-      <ListGroup footer="Sin pérdida reproduce tus archivos FLAC o WAV tal cual. El catálogo emite AAC de hasta 128 kb/s, Audius MP3 de hasta 320 kb/s y la radio la calidad de cada emisora.">
-        {Object.entries(qualityLabels).map(([id, label]) => (
-          <SettingRow key={id} icon={id === 'lossless' ? 'activity' : 'music'} label={label}
-            selected={preferences.cellularQuality === id} disabled={preferences.dataSaver} onPress={() => setPreference({ cellularQuality: id })} />
-        ))}
+      <ListGroup footer={catalogQuality}>
+        {choices('cellularQuality', preferences.dataSaver)}
       </ListGroup>
       <View style={ui.gap} />
-      <ListGroup footer="Con datos móviles: calidad estándar, portadas en tamaño pequeño y sin cargar por adelantado la portada de la siguiente canción.">
+      <ListGroup footer="Con datos móviles: audio en calidad ligera, portadas en tamaño pequeño y sin cargar por adelantado la portada de la siguiente canción.">
         <SettingRow key="saver" icon="trending-down" label="Ahorro de datos" toggle={preferences.dataSaver}
           onToggle={dataSaver => setPreference({ dataSaver })} />
       </ListGroup>
+      </>}
     </>
   );
 }
@@ -427,7 +463,7 @@ function PrivacyPage({ library, setLibrary, setPreference, trackFor, onClearSess
           onToggle={on => setLibrary(current => setPrivateSession(current, on ? 6 : 0))} />
       </ListGroup>
       <View style={ui.gap} />
-      <ListGroup footer="Tu historial solo se guarda en este dispositivo: Ondarco no tiene servidor ni cuentas. Para recomendarte música, buscar letras y completar fichas, la app consulta los catálogos con el nombre o el identificador de algunas canciones y artistas que escuchas.">
+      <ListGroup footer="Tu historial solo se guarda en este dispositivo, y en el que sincronices con él: Ondarco no tiene servidor ni cuentas. Para recomendarte música, buscar letras y completar fichas, la app consulta los catálogos con el nombre o el identificador de algunas canciones y artistas que escuchas.">
         <SettingRow key="history" icon="clock" label="Guardar historial" toggle={library.preferences.historyEnabled}
           onToggle={historyEnabled => setPreference({ historyEnabled })} />
       </ListGroup>
@@ -475,17 +511,17 @@ function AccessibilityPage({ library, setPreference }) {
         {own('largeLyrics', 'align-left', 'Letra de canciones más grande')}
       </ListGroup>
       <GroupTitle>Movimiento</GroupTitle>
-      <ListGroup footer="Sustituye deslizamientos y escalados por fundidos.">
+      <ListGroup footer={'Sustituye deslizamientos y escalados por fundidos.' + (windows ? ' En Ondarco manda este ajuste, aunque Windows tenga apagadas sus animaciones.' : '')}>
         {following('reduceMotion', 'wind', 'Reducir movimiento', systemReduceMotion)}
       </ListGroup>
-      <GroupTitle>Tacto</GroupTitle>
-      <ListGroup footer="Los botones del reproductor crecen, los avisos con «Deshacer» duran el triple y la vibración acompaña los gestos y los cambios de pestaña.">
+      <GroupTitle>{windows ? 'Controles' : 'Tacto'}</GroupTitle>
+      <ListGroup footer={'Los botones del reproductor crecen' + (windows ? ' y los avisos con «Deshacer» duran el triple.' : ', los avisos con «Deshacer» duran el triple y la vibración acompaña los gestos y los cambios de pestaña.')}>
         {own('bigControls', 'maximize', 'Controles más grandes')}
         {own('longNotices', 'clock', 'Avisos más largos')}
-        {own('haptics', 'smartphone', 'Vibración')}
+        {windows ? null : own('haptics', 'smartphone', 'Vibración')}
       </ListGroup>
       <GroupTitle>Lector de pantalla</GroupTitle>
-      <ListGroup footer="Con VoiceOver o TalkBack, dice el título y el artista cuando empieza otra canción. En las listas, cada canción tiene además sus acciones: a continuación, a la cola y favoritos. En iPhone, tocar dos veces con dos dedos pausa o reanuda.">
+      <ListGroup footer={windows ? 'Con un lector de pantalla, dice el título y el artista cuando empieza otra canción.' : 'Con VoiceOver o TalkBack, dice el título y el artista cuando empieza otra canción. En las listas, cada canción tiene además sus acciones: a continuación, a la cola y favoritos. En iPhone, tocar dos veces con dos dedos pausa o reanuda.'}>
         {own('announceSongs', 'message-circle', 'Anunciar la canción que empieza')}
       </ListGroup>
       <Text style={[styles.faint, ui.footer]}>El tamaño del texto se cambia en los ajustes del sistema. Lo que tengas activado allí se aplica aquí siempre.</Text>
@@ -586,7 +622,7 @@ function AboutPage() {
       </View>
       <ListGroup>
         <SettingRow key="version" icon="tag" label="Versión" value={appConfig.expo.version} />
-        <SettingRow key="platform" icon="smartphone" label="Sistema" value={Platform.OS === 'ios' ? `iOS ${Platform.Version}` : Platform.OS === 'android' ? `Android ${Platform.Version}` : Platform.OS} />
+        <SettingRow key="platform" icon={Platform.OS === 'web' ? 'monitor' : 'smartphone'} label="Sistema" value={Platform.OS === 'ios' ? `iOS ${Platform.Version}` : Platform.OS === 'android' ? `Android ${Platform.Version}` : 'Windows'} />
       </ListGroup>
       <GroupTitle>Créditos</GroupTitle>
       <ListGroup footer="«Dream Culture», «Floating Cities» y «As I Figure», de Kevin MacLeod (Incompetech), con licencia Creative Commons Atribución 4.0.">
@@ -602,24 +638,30 @@ function AboutPage() {
   );
 }
 
-export function SettingsScreen({ section, library, setLibrary, nav, imports, playbackSession, onClearSession, onEraseAll, trackFor, themeEnabled, cellular }) {
-  const { styles } = useFolioTheme();
+export const settingsPages = Object.freeze({
+  account: AccountPage, appearance: AppearancePage, playback: PlaybackPage, gestures: GesturesPage, windows: WindowsPage, quality: QualityPage, library: LibraryPage,
+  privacy: PrivacyPage, accessibility: AccessibilityPage, storage: StoragePage, sources: SourcesPage, about: AboutPage, sync: SyncPage,
+});
+
+/** The first page of the settings, or the one of a `section`, with its head. */
+export function SettingsScreen({ section, library, setLibrary, nav, imports, playbackSession, onClearSession, onEraseAll, trackFor, themeEnabled, cellular, sync }) {
   const setPreference = patch => setLibrary(current => updatePreferences(current, patch));
-  const props = { library, setLibrary, setPreference, nav, imports, playbackSession, onClearSession, onEraseAll, trackFor, themeEnabled, cellular };
-  const Page = { account: AccountPage, appearance: AppearancePage, playback: PlaybackPage, gestures: GesturesPage, quality: QualityPage, library: LibraryPage,
-    privacy: PrivacyPage, accessibility: AccessibilityPage, storage: StoragePage, sources: SourcesPage, about: AboutPage }[section];
+  const props = { library, setLibrary, setPreference, nav, imports, playbackSession, onClearSession, onEraseAll, trackFor, themeEnabled, cellular, sync };
+  const Page = settingsPages[section];
   return (
     <>
-      <BackButton onPress={nav.goBack} label={section ? 'Ajustes' : 'Volver'} />
-      {Page ? <>
-        <Text accessibilityRole="header" style={styles.heading}>{sectionTitles[section]}</Text>
-        <Page {...props} />
-      </> : <SettingsHome {...props} />}
+      <SettingsHeader title={Page ? sectionTitles[section] : 'Ajustes'} onBack={nav.goBack} backLabel={Page ? 'Ajustes' : 'Volver'}>
+        {Page ? null : <PressableScale accessibilityRole="button" accessibilityLabel={`Cuenta y perfil: ${library.profile.name || 'sin nombre'}`} hitSlop={4} style={ui.profile}
+          onPress={() => nav.openSettings('account')}><ProfileAvatar profile={library.profile} size={touch.min} /></PressableScale>}
+      </SettingsHeader>
+      {/* A page of the settings is narrow: the window of a computer has room for two columns (desktop/bridge/surface.js). */}
+      <View {...(Platform.OS === 'web' ? { dataSet: { columns: Page ? 'page' : 'home' } } : null)}>{Page ? <Page {...props} /> : <SettingsHome {...props} />}</View>
     </>
   );
 }
 
 const ui = StyleSheet.create({
+  profile: { borderRadius: corner.round },
   lockup: { alignItems: 'center', gap: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.xl },
   tile: { width: 96, height: 96, borderRadius: 24, borderCurve: 'continuous', backgroundColor: brand.teal, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center',
     justifyContent: 'center' },
@@ -629,21 +671,15 @@ const ui = StyleSheet.create({
   groupTitle: { marginTop: spacing.xl, marginBottom: spacing.sm, marginHorizontal: spacing.xs },
   footer: { marginTop: spacing.sm, marginHorizontal: 4 },
   gap: { height: spacing.xl },
-  profileCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, padding: spacing.lg, borderRadius: corner.xl,
-    borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth },
-  profileName: { fontFamily: fonts.display, fontSize: 28, lineHeight: 32, fontWeight: 'normal', marginTop: 2 },
-  profileDetail: { marginTop: 0 },
-  glances: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
-  glance: { flex: 1, minWidth: 0 },
-  glanceContent: { flexDirection: 'column', justifyContent: 'flex-start', alignItems: 'flex-start', gap: spacing.md, padding: spacing.md },
-  glanceEdge: { borderRadius: corner.lg, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth },
-  glanceCopy: { alignSelf: 'stretch', gap: 2 },
-  glanceValue: { fontFamily: fonts.display, fontSize: 21, lineHeight: 25, fontWeight: 'normal' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: touch.min, marginBottom: spacing.lg },
+  groups: { gap: spacing.md },
   signature: { alignItems: 'center', gap: spacing.sm, marginTop: spacing.xxl, marginBottom: spacing.md },
   signatureMark: { width: 28, height: 28 },
   signatureLine: { fontFamily: fonts.displayItalic, fontSize: 17, lineHeight: 21 },
   accountHeader: { alignItems: 'center', gap: spacing.lg, marginVertical: spacing.md },
   nameField: { marginTop: 2 },
   lead: { marginBottom: spacing.xs },
+  shortcut: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: touch.min, paddingHorizontal: spacing.lg },
+  keys: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 7, overflow: 'hidden', fontFamily: fonts.mono, fontSize: 12, lineHeight: 17 },
   usage: { padding: spacing.lg, gap: 2 },
 });

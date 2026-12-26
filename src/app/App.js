@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
 import { useCatalogConnection } from '../catalog/catalogSession.js';
 import { initialLibrary } from '../library/listeningLibrary.js';
+import { setLivingCovers } from '../components/LivingCover.js';
 import { loadDeviceLibrary, saveDeviceLibrary } from '../library/deviceLibrary.js';
 import { FolioTheme, palettes, useAppearance } from '../theme/appearance.js';
 import { stylesFor, themedStyles } from '../theme/styles.js';
@@ -54,14 +55,15 @@ export default function App() {
   const { preferences } = library;
   const { scheme, reduceMotion, systemReduceMotion, systemReduceTransparency, systemHighContrast, solidSurfaces, highContrast, screenReaderEnabled } = useAppearance(preferences.theme, preferences);
   const ambient = preferences.ambientPlayer !== false;
-  const { bigControls = false, largeLyrics = false } = preferences;
+  const { bigControls = false, largeLyrics = false, livingCovers = true } = preferences;
+  useEffect(() => { setLivingCovers(livingCovers && !reduceMotion); }, [livingCovers, reduceMotion]);
   const theme = useMemo(() => {
     const color = highContrast ? strongPalette(palettes[scheme]) : palettes[scheme];
     return {
-      scheme, reduceMotion, systemReduceMotion, systemReduceTransparency, systemHighContrast, solidSurfaces, highContrast, screenReaderEnabled, ambient,
-      bigControls, largeLyrics, color, styles: highContrast ? stylesFor(color) : themedStyles[scheme],
+      scheme, appScheme: scheme, reduceMotion, systemReduceMotion, systemReduceTransparency, systemHighContrast, solidSurfaces, highContrast, screenReaderEnabled, ambient,
+      bigControls, largeLyrics, livingCovers, color, styles: highContrast ? stylesFor(color) : themedStyles[scheme],
     };
-  }, [scheme, reduceMotion, systemReduceMotion, systemReduceTransparency, systemHighContrast, solidSurfaces, highContrast, screenReaderEnabled, ambient, bigControls, largeLyrics]);
+  }, [scheme, reduceMotion, systemReduceMotion, systemReduceTransparency, systemHighContrast, solidSurfaces, highContrast, screenReaderEnabled, ambient, bigControls, largeLyrics, livingCovers]);
   useEffect(() => {
     if (ready) return;
     const controller = new AbortController();

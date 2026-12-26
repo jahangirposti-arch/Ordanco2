@@ -203,10 +203,10 @@ function DockTitle({ track, open, dock, screen }) {
   const rest = place.width / screen.width;
   const { cover } = place;
   const slim = cover.size < 30;
-  const [title, artist] = cover.size < 40 ? [ui.dockTitle, ui.dockArtist] : [ui.barTitle, ui.barArtist];
+  const [title, artist] = cover.size < 35 ? [ui.dockTitle, ui.dockArtist] : [ui.barTitle, ui.barArtist];
   return (
     <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-      style={[ui.dockSong, { left: (cover.x - place.x + cover.size + 12) / rest, top: 0, height: place.height, width: Math.max(0, place.width - cover.size - (slim ? 60 : 160)),
+      style={[ui.dockSong, { left: (cover.x - place.x + cover.size + 14) / rest, top: 0, height: place.height, width: Math.max(0, place.width - cover.size - (slim ? 62 : 176)),
         transform: [{ scale: 1 / rest }] }, shown]}>
       <Text numberOfLines={1} style={[title, { color: color.ink }]}>{splitTitle(track.title).name}</Text>
       {slim ? null : <Text numberOfLines={1} style={[artist, { color: color.soft }]}>{track.artist}</Text>}

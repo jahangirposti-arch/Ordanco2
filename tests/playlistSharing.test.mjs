@@ -19,6 +19,10 @@ test('a playlist survives the trip through its link, whatever its songs come fro
   assert.equal(playlistLink('Vacía', [{ id: 'radio:1', title: 'Onda', kind: 'station' }]), null);
 });
 
+test('a playlist link is read as Windows hands it over', () => {
+  assert.deepEqual(parsePlaylistShare('ondarco://playlist/?t=Una%20lista&v=abcdefghij1'), { title: 'Una lista', ids: ['abcdefghij1'], songs: [] });
+});
+
 test('a text that is not a playlist link is refused', () => {
   for (const text of ['', 'hola', 'ondarco://playlist?t=X', 'ondarco://playlist?t=X&v=abc', 'ondarco://playlist?t=%E0%A4%A&v=abcdefghij1', null]) {
     assert.equal(parsePlaylistShare(text), null);

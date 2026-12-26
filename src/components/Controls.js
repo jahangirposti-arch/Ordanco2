@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import Feather from '@expo/vector-icons/Feather';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { GlassFill, GlassPressable, GlassSurface, useFolioTheme, useNativeGlass, useOnGlass } from '../theme/appearance.js';
 import { alpha, corner, durations, spacing, springs, touch } from '../theme/tokens.js';
 import { useShelfEdge } from '../theme/useLayout.js';
@@ -38,6 +39,11 @@ export function GlassButton({ icon, label, hint, onPress, variant, iconSize = 21
   );
 }
 
+/** The buttons at the head of a page, joined in one capsule of glass. Its children are IconButtons. */
+export function ButtonCapsule({ children }) {
+  return <GlassSurface radius={touch.min / 2} style={glass.capsule}>{children}</GlassSurface>;
+}
+
 export function MenuAction({ icon, title, detail, onPress, disabled = false, destructive = false, trailing = 'chevron-right' }) {
   const { color, styles } = useFolioTheme();
   const onGlass = useOnGlass();
@@ -60,28 +66,14 @@ export function MenuAction({ icon, title, detail, onPress, disabled = false, des
 const chipSlop = { top: (touch.min - 36) / 2, bottom: (touch.min - 36) / 2 };
 
 export function Chip({ label, icon, selected, onPress, disabled = false, onLongPress, accessibilityHint, accessibilityLabel }) {
-  const { styles, color } = useFolioTheme();
-  const native = useNativeGlass();
-  const content = (
-    <>
+  const { styles, color, highContrast } = useFolioTheme();
+  return (
+    <PressableScale accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} accessibilityHint={accessibilityHint}
+      accessibilityState={{ selected, disabled }} disabled={disabled} onLongPress={onLongPress} hitSlop={chipSlop}
+      onPress={() => { if (!selected) selection(); onPress?.(); }}
+      style={[styles.searchSource, selected && styles.activeSearchSource, highContrast && { borderColor: color.faint }, disabled && styles.disabled]}>
       {icon ? <Feather accessible={false} name={icon} size={15} color={selected ? color.paper : color.soft} /> : null}
       <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
-    </>
-  );
-  const a11y = {
-    accessibilityRole: /** @type {'button'} */ ('button'), accessibilityLabel: accessibilityLabel ?? label, accessibilityHint,
-    accessibilityState: { selected, disabled }, disabled, onLongPress, hitSlop: chipSlop,
-    onPress: () => { if (!selected) selection(); onPress?.(); },
-  };
-  // On iOS 26 an unchosen chip is Liquid Glass that answers the finger itself; the chosen one stays solid ink.
-  if (native && !selected) {
-    return (
-      <GlassPressable {...a11y} radius={18} style={styles.searchSource} contentStyle={glass.row}>{content}</GlassPressable>
-    );
-  }
-  return (
-    <PressableScale {...a11y} style={[styles.searchSource, selected && styles.activeSearchSource, disabled && styles.disabled]}>
-      {content}
     </PressableScale>
   );
 }
@@ -182,6 +174,49 @@ export function SegmentedControl({ items, value, onChange, label, disabled = fal
   );
 }
 
+/**
+ * The parts of a page, by name in a row, with a line under the one that is open. It goes from one to the next; where they
+ * do not fit, the row slides and brings the open one into sight.
+ */
+export function TextTabs({ items, value, onChange, label }) {
+  const { color, styles, reduceMotion } = useFolioTheme();
+  const edge = useShelfEdge();
+  const [frames, setFrames] = useState(/** @type {Record<string, { x: number, width: number }>} */ ({}));
+  const scroller = useRef(/** @type {ScrollView | null} */ (null));
+  const frame = frames[value];
+  const left = useSharedValue(0);
+  const width = useSharedValue(0);
+  useEffect(() => {
+    if (!frame) return;
+    const jump = reduceMotion || !width.get();
+    left.set(jump ? frame.x : withSpring(frame.x, springs.snap));
+    width.set(jump ? frame.width : withSpring(frame.width, springs.snap));
+    scroller.current?.scrollTo({ x: Math.max(0, frame.x - spacing.xxxl), animated: !jump });
+  }, [frame, left, width, reduceMotion]);
+  const line = useAnimatedStyle(() => ({ width: width.get(), transform: [{ translateX: left.get() }] }));
+  return (
+    <ScrollView ref={scroller} horizontal showsHorizontalScrollIndicator={false} alwaysBounceHorizontal={false} keyboardShouldPersistTaps="handled"
+      accessibilityRole="tablist" accessibilityLabel={label} style={edge.style} contentContainerStyle={edge.content}>
+      <View style={styles.textTabs}>
+        {items.map(item => {
+          const selected = item.id === value;
+          return (
+            <Pressable key={item.id} accessibilityRole="tab" accessibilityState={{ selected }} accessibilityLabel={item.label}
+              hitSlop={{ left: spacing.md, right: spacing.md }} onPress={() => { if (!selected) { selection(); onChange(item.id); } }}
+              onLayout={({ nativeEvent: { layout } }) => setFrames(previous => (
+                previous[item.id]?.x === layout.x && previous[item.id]?.width === layout.width ? previous
+                  : { ...previous, [item.id]: { x: layout.x, width: layout.width } }))}
+              style={({ pressed }) => [styles.textTab, pressed && !selected && styles.pressed]}>
+              <Text style={[styles.chipText, !selected && { color: color.soft }]}>{item.label}</Text>
+            </Pressable>
+          );
+        })}
+        <Animated.View pointerEvents="none" style={[styles.textTabLine, line]} />
+      </View>
+    </ScrollView>
+  );
+}
+
 export function ActionButton({ children, icon, onPress, strong = false, role = 'button', disabled = false, label, style }) {
   const { color, styles } = useFolioTheme();
   const native = useNativeGlass();
@@ -208,19 +243,15 @@ export function ActionButton({ children, icon, onPress, strong = false, role = '
 
 /**
  * The play disc: the single prominent play affordance of a collection, the Home lead and Now Playing. A solid cream
- * disc (teal by day), the two colours of the logo, inside a thin groove. `glyph` replaces the icon (the animated
- * play/pause of Now Playing).
+ * disc (teal by day), the two colours of the logo, inside a thin groove.
  */
-export function PlayButton({ onPress, label, disabled = false, size = 56, icon = 'play', glyph, groove = true, style }) {
+export function PlayButton({ onPress, label, disabled = false, size = 56, icon = 'play', groove = true, style }) {
   const { color, styles } = useFolioTheme();
   const native = useNativeGlass();
   const gap = Math.max(3, Math.round(size * .07));
-  const disc = (
-    <View style={[styles.playButton, { width: size, height: size, borderRadius: size / 2 }]}>
-      {glyph ?? <Feather accessible={false} name={icon} size={Math.round(size * .42)} color={color.paper}
-        style={icon === 'play' ? { marginStart: Math.round(size * .06) } : null} />}
-    </View>
-  );
+  const glyph = <Ionicons accessible={false} name={/** @type {'play' | 'pause'} */ (icon)} size={Math.round(size * .46)} color={color.paper}
+    style={icon === 'play' ? { marginStart: Math.round(size * .06) } : null} />;
+  const disc = <View style={[styles.playButton, { width: size, height: size, borderRadius: size / 2 }]}>{glyph}</View>;
   const outer = groove ? size + gap * 2 : size;
   if (native) {
     // iOS 26: the disc is cream-tinted Liquid Glass (Apple's prominent glass), still inside its groove. It answers
@@ -232,14 +263,12 @@ export function PlayButton({ onPress, label, disabled = false, size = 56, icon =
         {disabled ? (
           <View accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }}
             style={[styles.playButton, { width: size, height: size, borderRadius: size / 2, backgroundColor: alpha(color.ink, .38) }]}>
-            {glyph ?? <Feather accessible={false} name={icon} size={Math.round(size * .42)} color={color.paper}
-              style={icon === 'play' ? { marginStart: Math.round(size * .06) } : null} />}
+            {glyph}
           </View>
         ) : (
           <GlassPressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }}
             onPress={onPress} radius={size / 2} tintColor={color.ink} style={{ width: size, height: size }}>
-            {glyph ?? <Feather accessible={false} name={icon} size={Math.round(size * .42)} color={color.paper}
-              style={icon === 'play' ? { marginStart: Math.round(size * .06) } : null} />}
+            {glyph}
           </GlassPressable>
         )}
       </View>
@@ -335,19 +364,18 @@ export function Stat({ label, value }) {
   );
 }
 
-/** Grouped settings list, in the manner of iOS Settings. */
 /**
- * Rows in one rounded group. `glass` makes the group a Liquid Glass panel on iOS 26 (`variant` 'clear' over
+ * Rows in one rounded group, in the manner of the system's settings, with a line between them unless it is `plain`. `glass` makes the group a Liquid Glass panel on iOS 26 (`variant` 'clear' over
  * artwork), for a menu that floats over the player; elsewhere, and inside other glass, it stays a solid group.
  */
-export function ListGroup({ children, footer, glass: floating = false, variant }) {
+export function ListGroup({ children, footer, glass: floating = false, variant, plain = false }) {
   const { color, styles } = useFolioTheme();
   const native = useNativeGlass();
   const onGlass = useOnGlass();
   const rows = React.Children.toArray(children).filter(Boolean);
   const content = rows.map((row, index) => (
     <React.Fragment key={row.key ?? index}>
-      {index ? <View style={styles.menuDivider} /> : null}
+      {index && !plain ? <View style={styles.menuDivider} /> : null}
       {row}
     </React.Fragment>
   ));
@@ -360,18 +388,14 @@ export function ListGroup({ children, footer, glass: floating = false, variant }
   );
 }
 
-export function SettingRow({ icon, label, detail, value, onPress, toggle, onToggle, disabled = false, destructive = false, role, selected, tile }) {
-  const { color, styles } = useFolioTheme();
+/** A row of a ListGroup: it opens something, it is on or off, or it is one of several choices. `accent` gives its icon the accent. */
+export function SettingRow({ icon, label, detail, value, onPress, toggle, onToggle, disabled = false, destructive = false, role, selected, accent = false }) {
+  const { color, styles, scheme } = useFolioTheme();
   const isToggle = typeof toggle === 'boolean';
   const isChoice = typeof selected === 'boolean';
   const content = (
     <>
-      {icon && tile ? (
-        <View style={{ width: 34, height: 34, borderRadius: 11, borderCurve: 'continuous', backgroundColor: color.accentSoft,
-          alignItems: 'center', justifyContent: 'center' }}>
-          <Feather accessible={false} name={icon} size={16} color={color.accent} />
-        </View>
-      ) : icon ? <Feather accessible={false} name={icon} size={20} color={destructive ? color.danger : color.ink} /> : null}
+      {icon ? <Feather accessible={false} name={icon} size={20} color={destructive ? color.danger : accent ? color.accent : color.ink} /> : null}
       <View style={styles.grow}>
         <Text style={[styles.trackTitle, destructive && { color: color.danger }]}>{label}</Text>
         {detail ? <Text style={styles.muted}>{detail}</Text> : null}
@@ -380,7 +404,8 @@ export function SettingRow({ icon, label, detail, value, onPress, toggle, onTogg
       {isToggle ? (
         <Switch accessibilityLabel={label} accessibilityHint={detail} value={toggle} disabled={disabled}
           onValueChange={next => { selection(); onToggle(next); }}
-          trackColor={{ false: color.track, true: color.accent }} thumbColor={toggle ? color.onAccent : color.elevated} />
+          trackColor={{ false: color.track, true: color.accent }} thumbColor={toggle ? color.onAccent : scheme === 'light' ? color.elevated : color.ink}
+          {...(Platform.OS === 'web' ? { activeThumbColor: color.onAccent } : null)} />
       ) : isChoice ? (selected ? <Feather accessible={false} name="check" size={19} color={color.accent} /> : null)
         : onPress ? <Feather accessible={false} name={role === 'link' ? 'external-link' : 'chevron-right'} size={17} color={color.faint} /> : null}
     </>
@@ -398,7 +423,7 @@ export function SettingRow({ icon, label, detail, value, onPress, toggle, onTogg
 const glass = {
   clear: { backgroundColor: 'transparent', borderColor: 'transparent' },
   back: { marginStart: 0, marginBottom: spacing.sm },
-  row: { gap: spacing.xs },
+  capsule: { flexDirection: /** @type {'row'} */ ('row'), paddingHorizontal: 2 },
   segment: { flexBasis: /** @type {'auto'} */ ('auto'), flexShrink: 0 },
   action: { gap: spacing.sm },
 };

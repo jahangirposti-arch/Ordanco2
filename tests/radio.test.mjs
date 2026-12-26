@@ -112,4 +112,7 @@ test('a restored song keeps the details of the library when the catalog does not
   assert.equal(restoredTrack(id, remotePlaceholder(id, true), known, true), known);
   assert.equal(restoredTrack(id, undefined, { id }, false).title, 'Pista no disponible');
   assert.equal(restoredTrack(id, undefined, undefined, true).metadataPending, true);
+  const cover = 'https://lh3.googleusercontent.com/abc=w544-h544-l90-rj';
+  const back = restoredTrack(id, { ...fresh, artworkUrl: 'https://i.ytimg.com/vi/abcdefghijk/hq720.jpg' }, { ...known, artworkUrl: cover }, false);
+  assert.deepEqual([back.title, back.artworkUrl], [fresh.title, cover], 'it comes back with the cover of its album');
 });

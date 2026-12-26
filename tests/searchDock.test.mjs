@@ -3,8 +3,10 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
-import { createHold, createOpening, scrollFold, scrollReopen, still, unfolded } from '../src/app/scrollFold.js';
+import { scrollFold, unfolded } from '../src/app/scrollFold.js';
 import { mergeSearchSources } from '../src/catalog/searchEntries.js';
+import { searchKind, searchKinds } from '../src/catalog/searchKinds.js';
+import { getLayoutMetrics, searchesBelow } from '../src/theme/layout.js';
 
 const { transformFileSync } = createRequire(import.meta.url)('@babel/core');
 function load(file, modules) {
@@ -33,8 +35,7 @@ test('the Search landing page and its results, of every catalog, share one list'
     'react-native': { Platform: { OS: 'ios' }, View: 'View', TextInput: 'Input', StyleSheet: { create: obj => obj }, Keyboard: { dismiss() {} } },
     '@shopify/flash-list': { FlashList: 'FlashList' },
     'react-native-reanimated': { useSharedValue: shared },
-    './scrollFold.js': { createHold, createOpening, scrollFold, scrollReopen, still, unfolded },
-    './tabScroll.js': { followWithTabBar() {} },
+    './scrollFold.js': { scrollFold, unfolded },
   };
   const chrome = load('../src/app/chrome.js', modules);
   const controller = chrome.useChromeController('search:');
@@ -49,6 +50,9 @@ test('the Search landing page and its results, of every catalog, share one list'
     '../app/chrome.js': chrome,
     '../theme/appearance.js': { useNativeGlass: () => false, useFolioTheme: () => ({ color: {}, styles: {} }) },
     '../theme/tokens.js': { corner: {}, spacing: {}, touch: {} },
+    '../components/SearchField.js': { SearchField: 'SearchField' },
+    '../components/Controls.js': { SegmentedControl: 'Kinds' },
+    '../catalog/searchKinds.js': { searchKinds },
     '../library/listeningLibrary.js': { searchSuggestions: () => [] },
     '../services/musicBrainzService.js': { searchRecordings() {}, isMusicBrainzConfigured: () => true },
     '@tanstack/react-query': { useQuery: () => ({}), useInfiniteQuery: options => { if (options.enabled) asked.push('musicbrainz'); return {}; } },
@@ -61,14 +65,17 @@ test('the Search landing page and its results, of every catalog, share one list'
     '../catalog/searchEntries.js': { mergeSearchSources },
   });
   state = [];
-  function render(query, keyboardOpen) {
+  function render(query, keyboardOpen, fieldBelow = false) {
     cursor = 0;
-    return SearchScreen({ query, kind: 'songs', keyboardOpen, library: { preferences: {}, lists: [], searchHistory: [], followedArtists: [] },
-      deviceTracks: [], frame: {}, bottomInset: 150, nav: {}, onRememberQuery() {} }).children[0];
+    return SearchScreen({ query, kind: 'songs', keyboardOpen, fieldBelow, library: { preferences: {}, lists: [], searchHistory: [], followedArtists: [] },
+      deviceTracks: [], frame: {}, layout: getLayoutMetrics({ width: 390, height: 844, isIPhone: true }), bottomInset: 150, nav: {}, onRememberQuery() {} }).children[0];
   }
   const landing = render('', false);
-  const field = render('Azul', true).props.ListHeaderComponent.children[1];
-  field.children.find(child => child?.type === 'Input').props.onSubmitEditing();
+  const has = (page, type) => page.props.ListHeaderComponent.children.some(child => child?.type === type);
+  // What to look for is asked once there is something to look for, and the field is there only where it is not in the dock.
+  assert.deepEqual([has(landing, 'SearchField'), has(landing, 'Kinds')], [true, false]);
+  assert.deepEqual([has(render('', true, true), 'SearchField'), has(render('', true, true), 'Kinds')], [false, true]);
+  render('Azul', true).props.ListHeaderComponent.children.find(child => child?.type === 'SearchField').props.onSubmit('Azul');
   const results = render('Azul', false);
   assert.equal(landing.type, 'FlashList');
   assert.equal(results.type, landing.type);
@@ -86,26 +93,17 @@ test('the Search landing page and its results, of every catalog, share one list'
   results.props.onScroll({ nativeEvent: { contentOffset: { y: 80 } } });
   assert.equal(controller.edge.get(), 1);
 
-  // Scrolling up opens the system bar far from the top, and it is free to minimize again before the next swipe.
+  // The dock folds as the results go down and comes back as they go up, far from the top too.
   const scrollTo = (y, height = 3000) => results.props.onScroll({ nativeEvent: { contentOffset: { y },
     contentSize: { height }, layoutMeasurement: { height: 800 } } });
   scrollTo(900);
-  assert.equal(controller.hold.get(), false);
-  scrollTo(890);
+  assert.equal(controller.fold.get(), 1);
   scrollTo(880);
-  assert.equal(controller.hold.get(), true);
-  results.props.onScrollBeginDrag();
-  assert.equal(controller.hold.get(), false);
-  // Every swipe up asks again, and turning down lets go.
-  scrollTo(870);
-  scrollTo(850);
-  assert.equal(controller.hold.get(), true);
-  scrollTo(860);
-  assert.equal(controller.hold.get(), false);
+  assert.equal(controller.fold.get(), 0);
   // The bounce at the end of the list is not scrolling up.
   scrollTo(2260);
   scrollTo(2200);
-  assert.equal(controller.hold.get(), false);
+  assert.equal(controller.fold.get(), 1);
 
   // Nothing shows until YouTube Music answers, so its results never push others down.
   waiting = true;
@@ -113,55 +111,36 @@ test('the Search landing page and its results, of every catalog, share one list'
   waiting = false;
 });
 
-test('iPhone shows the system tab bar alone, which minimizes by itself on scroll, with the mini player as its accessory', () => {
+test('the field of Buscar takes the place of the tabs only on a phone held upright, with text of a usual size', () => {
+  const below = (dimensions, insets) => searchesBelow(getLayoutMetrics({ isIPhone: true, ...dimensions }, insets));
+  assert.equal(below({ width: 393, height: 852 }), true);
+  assert.equal(below({ width: 320, height: 568 }), true);
+  assert.equal(below({ width: 852, height: 393 }), false);
+  assert.equal(below({ width: 393, height: 852, fontScale: 1.6 }), false);
+  assert.equal(below({ width: 820, height: 1180, isIPhone: false }), false);
+  assert.equal(searchKind('radio').label, 'Radio');
+  assert.equal(searchKind('nothing').id, 'songs');
+});
+
+test('iPhone keeps the system tabs, whose own bar is never shown: the dock is the same one in every page', () => {
   const items = ['discover', 'library', 'profile', 'search'].map(id => ({ id, label: id }));
-  const modules = glass => ({
-    react: { createElement: (type, props, ...children) => ({ type, props, children }), useState: value => [typeof value === 'function' ? value() : value, () => {}],
-      useLayoutEffect() {}, useMemo: make => make(), useSyncExternalStore: (_, get) => get() },
-    'react-native': { Platform: { OS: 'ios', Version: '26.0' }, useWindowDimensions: () => ({ width: 393, height: 852 }), View: 'View', StyleSheet: { create: obj => obj } },
-    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 83 }) },
+  const { NativeTabs } = load('../src/app/NativeTabs.js', {
+    react: { createElement: (type, props, ...children) => ({ type, props, children }), useState: value => [value, () => {}] },
     'react-native-screens': { Tabs: { Host: 'Host', Screen: 'Screen' } },
-    'react-native-reanimated': { View: 'AnimatedView' },
-    '../components/LiquidGlass.jsx': { NATIVE_GLASS: glass },
-    '../theme/appearance.js': { FolioTheme: { Provider: 'Theme' }, useFolioTheme: () => ({ color: { accent: '#0D3030' }, styles: {} }) },
-    '../theme/tokens.js': { durations: {}, spacing: { xs: 8 } },
-    './DockNotice.js': { DockNotice: 'DockNotice' },
-    './SelectionBar.js': { selectionBarHeight: 56 },
-    './scrollFold.js': { createHold },
-    './Navigation.js': { tabs: items, tabSymbols: Object.fromEntries(items.map(({ id }) => [id, [id, id + '.fill']])) },
+    '../theme/appearance.js': { useFolioTheme: () => ({ color: { paper: '#061B1B' } }) },
+    './Navigation.js': { tabs: items },
   });
   const selected = [];
-  const accessory = environment => environment;
-  const hold = createHold();
-  const draw = ({ type, props: own, children }) => type({ ...own, children: children[0] });
-  const props = { hold, tab: 'search', visited: ['search'], renderTab() {}, accessory, gutter: 20, barTheme: { scheme: 'dark', color: { accent: '#F0A0B0' } }, onSelect: id => selected.push(id) };
-  const [shell, { children: [floating] }] = load('../src/app/NativeTabs.js', modules(true)).NativeTabs(props).children;
-  const host = draw(shell);
+  const host = NativeTabs({ tab: 'search', visited: ['discover', 'search'], onSelect: id => selected.push(id), renderTab: id => 'page of ' + id });
   assert.equal(host.type, 'Host');
-  assert.ok(!('tabBarHidden' in host.props));
-  assert.equal(host.props.ios.tabBarMinimizeBehavior, 'onScrollDown');
-  hold.set(true);
-  assert.equal(draw(shell).props.ios.tabBarMinimizeBehavior, 'never');
-  hold.set(false);
-  // Only Buscar is the system's search tab.
-  assert.deepEqual(host.children[0].map(screen => screen.props.ios.role), [undefined, undefined, undefined, 'search']);
-  assert.equal(host.props.ios.prominentScreenKey, 'search');
-  // The bar wears the colours of the page under it.
-  assert.equal(host.props.ios.tabBarTintColor, '#F0A0B0');
-  assert.equal(host.props.colorScheme, 'dark');
-  assert.deepEqual(['regular', 'inline'].map(host.props.ios.bottomAccessory), ['regular', 'inline']);
-  assert.equal(floating, null);
-  assert.deepEqual(host.children[0].map(screen => screen.props.screenKey), items.map(item => item.id));
-  const press = (selectedScreenKey, isRepeated = false) => host.props.onTabSelected({ nativeEvent: { selectedScreenKey, isRepeated, actionOrigin: 'user', provenance: 1 } });
-  press('library');
-  press('search');
-  press('search', true);
-  assert.deepEqual(selected, ['library', 'search']);
-
-  // Before iOS 26 the mini player floats above the same bar.
-  const [plain, { children: [player] }] = load('../src/app/NativeTabs.js', modules(false)).NativeTabs(props).children;
-  assert.equal(draw(plain).props.ios.bottomAccessory, undefined);
-  assert.equal(player.children[0], 'floating');
-  // It stands on the bar, wherever the bar is.
-  assert.equal(draw(player).props.style.at(-1).bottom, 91);
+  assert.equal(host.props.tabBarHidden, true);
+  assert.equal(host.props.navStateRequest.selectedScreenKey, 'search');
+  const [screens] = host.children;
+  assert.deepEqual(screens.map(screen => screen.props.screenKey), items.map(item => item.id));
+  // Only what has been opened is drawn.
+  assert.deepEqual(screens.map(screen => screen.children[0]), ['page of discover', null, null, 'page of search']);
+  const answer = selectedScreenKey => host.props.onTabSelected({ nativeEvent: { selectedScreenKey, provenance: 1 } });
+  answer('search');
+  answer('library');
+  assert.deepEqual(selected, ['library']);
 });

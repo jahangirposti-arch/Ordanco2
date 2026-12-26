@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fullResolution, isVideoStill, widescreenStills, withoutBands } from '../src/library/videoThumbnails.js';
+import { fullResolution, isVideoStill, keepCover, widescreenStills, withoutBands } from '../src/library/videoThumbnails.js';
 
 test('a banded video still is replaced first by the widescreen stills of the same video', () => {
   const banded = 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg?sqp=abc&rs=def';
@@ -22,6 +22,23 @@ test('square covers and stills that are already widescreen are left alone', () =
 test('video stills are told apart from square covers', () => {
   assert.equal(isVideoStill('https://i.ytimg.com/vi/dQw4w9WgXcQ/hq720.jpg?sqp=x'), true);
   assert.equal(isVideoStill('https://yt3.googleusercontent.com/abc=w544-h544-l90-rj'), false);
+});
+
+test('a song keeps the cover of its album when what comes later is only a still of its video', () => {
+  const square = 'https://lh3.googleusercontent.com/abc=w544-h544-l90-rj';
+  const still = 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hq720.jpg';
+  const album = { id: 'a', title: 'Una', artworkUrl: square, artworkUrls: [square], thumbnailUrl: square, album: 'Disco', albumId: 'MPREb_1' };
+  const video = { id: 'a', title: 'Una (Vídeo)', artworkUrl: still, artworkUrls: [still], artworkLargeUrls: [still], thumbnailUrl: still, duration: 200 };
+  const kept = keepCover(video, album);
+  assert.deepEqual([kept.title, kept.duration, kept.artworkUrl, kept.thumbnailUrl, kept.album, kept.albumId], ['Una (Vídeo)', 200, square, square, 'Disco', 'MPREb_1']);
+  assert.ok(!JSON.stringify(kept).includes('ytimg'));
+  assert.equal(keepCover({ id: 'a', title: 'Una' }, album).artworkUrl, square, 'nor is it lost to nothing');
+  // What brings a cover of its own is left as it comes, and so is one of which nothing better is known.
+  assert.equal(keepCover(album, video), album);
+  const other = { id: 'a', artworkUrl: square.replace('abc', 'xyz') };
+  assert.equal(keepCover(other, album), other);
+  assert.equal(keepCover(video, video), video);
+  assert.equal(keepCover(video, undefined), video);
 });
 
 test('a cover at full quality asks for the original first and keeps the known links behind', () => {

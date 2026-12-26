@@ -1,34 +1,25 @@
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
-import { I18nManager, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { I18nManager, Pressable, StyleSheet, Text, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { GlassButton, IconButton } from '../components/Controls.js';
-import { GlideIcon, glide } from '../components/glide.js';
+import { GlideIcon } from '../components/glide.js';
 import { selection } from '../components/haptics.js';
-import { NATIVE_GLASS, useFolioTheme } from '../theme/appearance.js';
-import { alpha, curves, durations, motion, springs } from '../theme/tokens.js';
+import { GlassSurface, NATIVE_GLASS, useFolioTheme } from '../theme/appearance.js';
+import { alpha, curves, durations, motion, spacing, springs } from '../theme/tokens.js';
 import { brandMark as mark, brandWordmark as wordmark } from './brandAssets.js';
 import { appName } from './branding.js';
 import { DockSurface } from './DockSurface.js';
+import { tabs } from './tabList.js';
 
-export const tabs = [
-  { id: 'discover', label: 'Inicio', icon: 'home', symbol: 'home' },
-  { id: 'library', label: 'Biblioteca', icon: 'layers', symbol: 'albums' },
-  { id: 'profile', label: 'Perfil', icon: 'user', symbol: 'person' },
-  { id: 'search', label: 'Buscar', icon: 'search', symbol: 'search' },
-];
+/** The tabs that share the pill of the app's own bar: Buscar is a circle beside them. */
+export const pillTabs = tabs.filter(item => item.id !== 'search');
+const searchTab = tabs.find(item => item.id === 'search');
 
-/** The SF Symbols of the tabs on iOS. */
-export const tabSymbols = {
-  discover: ['house', 'house.fill'],
-  library: ['square.stack', 'square.stack.fill'],
-  profile: ['person.crop.circle', 'person.crop.circle.fill'],
-  search: ['magnifyingglass', 'magnifyingglass'],
-};
+export { tabs };
 
 const tabSpring = { ...springs.snap, duration: durations.emphasis };
 
@@ -43,22 +34,14 @@ export function Brand({ markOnly = false }) {
   );
 }
 
-/** `glass` makes it a round glass button, for headers that float over the content. */
-export function ThemeToggle({ onChange, disabled, glass = false }) {
-  const { color, scheme } = useFolioTheme();
-  const isLight = scheme === 'light';
-  const props = { icon: isLight ? 'moon' : 'sun', label: isLight ? 'Activar modo oscuro' : 'Activar modo claro', iconSize: 20, disabled,
-    onPress: () => onChange(isLight ? 'dark' : 'light') };
-  return glass ? <GlassButton {...props} /> : <IconButton {...props} tint={color.soft} />;
-}
-
 /**
  * The selected tab's lens, as on iOS 26's Liquid Glass tab bar. It travels between tabs with a liquid squash and
  * stretch, and it can be dragged: under the finger it swells and brightens like a drop of glass, stretches with
  * the speed of the drag, overshoots a little past the ends, and settles on the tab where it is released.
- * `position` is in tabs (0 = first); `lens` and `stretch` run from 0 to 1.
+ * `position` is in tabs (0 = first); `lens` and `stretch` run from 0 to 1. While the open tab is Buscar, which is not in
+ * the pill, it is not `shown`.
  */
-function TabSelection({ position, lens, stretch, count, trackWidth }) {
+function TabSelection({ position, lens, stretch, count, trackWidth, shown }) {
   const { styles, color } = useFolioTheme();
   const direction = I18nManager.isRTL ? -1 : 1;
   const slide = useAnimatedStyle(() => ({
@@ -73,7 +56,7 @@ function TabSelection({ position, lens, stretch, count, trackWidth }) {
   const fill = NATIVE_GLASS ? { borderWidth: 0, backgroundColor: alpha(color.ink, .08) } : { borderColor: alpha(color.ink, .1) };
   return (
     <View pointerEvents="none" style={styles.tabSelectionTrack} onLayout={event => trackWidth.set(event.nativeEvent.layout.width)}>
-      <Animated.View style={[styles.tabSelectionPill, { width: `${100 / count}%`, ...fill }, slide]}>
+      <Animated.View style={[styles.tabSelectionPill, { width: `${100 / count}%`, ...fill, opacity: shown ? 1 : 0 }, slide]}>
         {NATIVE_GLASS ? null : <>
           <LinearGradient colors={[alpha(color.ink, .14), alpha(color.ink, .08), alpha(color.ink, .05)]}
             locations={[0, .52, 1]} style={StyleSheet.absoluteFill} />
@@ -84,43 +67,48 @@ function TabSelection({ position, lens, stretch, count, trackWidth }) {
   );
 }
 
+/** The icon of a tab: solid, and in the accent when it is the open one, which it becomes with a small bounce. */
 function DockIcon({ symbol, selected, pressed, size }) {
   const { color, reduceMotion } = useFolioTheme();
   const selectedBefore = useRef(selected);
-  const blend = useSharedValue(selected ? 1 : 0);
   const bounce = useSharedValue(1);
   useEffect(() => {
     const becameSelected = selected && !selectedBefore.current;
     selectedBefore.current = selected;
-    const target = selected ? 1 : 0;
-    blend.set(reduceMotion ? target : withTiming(target, { duration: durations.fast, easing: curves.easeOut }));
     if (reduceMotion) bounce.set(1);
     else if (becameSelected) bounce.set(withSequence(
       withTiming(1.15, { duration: durations.press, easing: curves.easeOut }), withSpring(1, tabSpring),
     ));
     else if (!selected) bounce.set(withSpring(1, tabSpring));
-  }, [blend, bounce, reduceMotion, selected]);
+  }, [bounce, reduceMotion, selected]);
   const scale = useAnimatedStyle(() => ({ transform: [{ scale: bounce.get() }] }));
-  const outline = useAnimatedStyle(() => ({ opacity: 1 - blend.get(), transform: [{ scale: 1 - .08 * blend.get() }] }));
-  const filled = useAnimatedStyle(() => ({ opacity: blend.get(), transform: [{ scale: .88 + .12 * blend.get() }] }));
   return (
     <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       style={{ width: size, height: size, transform: [{ scale: pressed && !reduceMotion ? .92 : 1 }],
         transitionProperty: 'transform', transitionDuration: reduceMotion ? 0 : durations.press, transitionTimingFunction: motion.cssEaseOut }}>
-      <Animated.View style={[StyleSheet.absoluteFill, scale]}>
-        <Animated.View style={[ui.iconLayer, outline]}><GlideIcon name={`${symbol}-outline`} size={size} color={color.ink} /></Animated.View>
-        <Animated.View style={[ui.iconLayer, filled]}><GlideIcon name={symbol} size={size} color={color.accent} /></Animated.View>
-      </Animated.View>
+      <Animated.View style={[ui.iconLayer, scale]}><GlideIcon name={symbol} size={size} color={selected ? color.accent : color.ink} /></Animated.View>
     </Animated.View>
   );
 }
 
-export const Navigation = React.memo(function Navigation({ tab, onSelect, side = false, compact = false, largeText = false }) {
+/** How big the icons of the dock are: they stand without a name. */
+export const tabIcon = { full: 27, compact: 24, large: 31 };
+
+/** What says the name of an icon that stands alone: to a screen reader and, held down with large text, on the iPhone's screen. */
+const named = label => ({ accessibilityLabel: label, accessibilityShowsLargeContentViewer: true, accessibilityLargeContentTitle: label });
+
+/**
+ * The tabs: all four with their names in the sidebar, and only the icons of those in the pill in the bar, which has Buscar
+ * beside it (TabBar). `icon` is the size of these.
+ */
+export const Navigation = React.memo(function Navigation({ tab, onSelect, side = false, compact = false, icon = tabIcon.full }) {
   const { color, styles, reduceMotion } = useFolioTheme();
-  const stacked = largeText && !side;
-  const showIndicator = !side && !stacked && !reduceMotion;
-  const count = tabs.length;
-  const index = Math.max(0, tabs.findIndex(item => item.id === tab));
+  const showIndicator = !side && !reduceMotion;
+  const items = side ? tabs : pillTabs;
+  const count = items.length;
+  const place = items.findIndex(item => item.id === tab);
+  const apart = place < 0;
+  const index = Math.max(0, place);
   const position = useSharedValue(index);
   const lens = useSharedValue(0);
   const stretch = useSharedValue(0);
@@ -140,14 +128,14 @@ export const Navigation = React.memo(function Navigation({ tab, onSelect, side =
   }, [dropped, index, position, stretch]);
 
   const select = useCallback(next => {
-    const item = tabs[next];
+    const item = items[next];
     if (item) onSelect(item.id);
-  }, [onSelect]);
+  }, [items, onSelect]);
 
   // Drag the lens across the bar to change tab. Vertical drags and taps are left to the tabs themselves.
   const drag = useMemo(() => {
     const direction = I18nManager.isRTL ? -1 : 1;
-    return Gesture.Pan().enabled(showIndicator).activeOffsetX([-10, 10]).failOffsetY([-16, 16])
+    return Gesture.Pan().enabled(showIndicator && !apart).activeOffsetX([-10, 10]).failOffsetY([-16, 16])
       .onStart(() => {
         cancelAnimation(position);
         start.set(position.get());
@@ -179,25 +167,22 @@ export const Navigation = React.memo(function Navigation({ tab, onSelect, side =
         lens.set(withSpring(0, tabSpring));
         stretch.set(withSpring(0, tabSpring));
       });
-  }, [count, dropped, hovered, lens, position, select, showIndicator, start, stretch, trackWidth]);
+  }, [apart, count, dropped, hovered, lens, position, select, showIndicator, start, stretch, trackWidth]);
 
   const bar = (
-    <View collapsable={false} accessibilityRole={side ? 'tablist' : undefined} style={[side ? styles.sidebarTabs : styles.nav, stacked && styles.navStacked]}>
-      {showIndicator ? <TabSelection position={position} lens={lens} stretch={stretch} count={count} trackWidth={trackWidth} /> : null}
-      {tabs.map(item => {
+    <View collapsable={false} accessibilityRole={side ? 'tablist' : undefined} style={side ? styles.sidebarTabs : styles.nav}>
+      {showIndicator ? <TabSelection position={position} lens={lens} stretch={stretch} count={count} trackWidth={trackWidth} shown={!apart} /> : null}
+      {items.map(item => {
         const selected = tab === item.id;
         return (
-          <Pressable key={item.id} accessibilityRole="tab" accessibilityState={{ selected }} accessibilityLabel={item.label}
-            style={({ pressed }) => [side ? styles.sidebarTab : styles.tab, compact && styles.tabCompact, stacked && styles.tabStacked,
+          <Pressable key={item.id} accessibilityRole="tab" accessibilityState={{ selected }} {...named(item.label)}
+            style={({ pressed }) => [side ? styles.sidebarTab : styles.tab, compact && styles.tabCompact,
               selected && !showIndicator && (side ? styles.sidebarTabSelected : styles.activeTab), pressed && (side || reduceMotion) && styles.pressed]}
             onPress={() => onSelect(item.id)}>
-            {({ pressed }) => <>
-              {side ? <Feather accessible={false} name={item.icon} size={21} color={selected ? color.accent : color.ink} />
-                : Platform.OS === 'ios' ? <Image accessible={false} source={`sf:${tabSymbols[item.id][selected ? 1 : 0]}`}
-                  tintColor={selected ? color.accent : color.ink} contentFit="contain" style={ui.compactSymbol} />
-                  : <DockIcon symbol={item.symbol} selected={selected} pressed={pressed} size={compact ? 18 : 22} />}
-              <Animated.Text style={[styles.tabLabel, side && styles.sidebarLabel, selected && styles.tabLabelSelected, !side && glide]}>{item.label}</Animated.Text>
-            </>}
+            {({ pressed }) => (side ? <>
+              <Feather accessible={false} name={item.icon} size={21} color={selected ? color.accent : color.ink} />
+              <Text style={[styles.sidebarLabel, selected && styles.sidebarLabelSelected]}>{item.label}</Text>
+            </> : <DockIcon symbol={item.symbol} selected={selected} pressed={pressed} size={icon} />)}
           </Pressable>
         );
       })}
@@ -206,17 +191,44 @@ export const Navigation = React.memo(function Navigation({ tab, onSelect, side =
   return showIndicator ? <GestureDetector gesture={drag}>{bar}</GestureDetector> : bar;
 });
 
-/** The app's own bottom bar: one pill with every tab, Search included. */
-export function TabBar({ tab, onSelect, compact, largeText, style }) {
+/** One tab on its own, as a round button that fills what holds it: Buscar, or the way back from it. */
+export function TabCircle({ symbol, label, selected = false, role = 'button', size = tabIcon.full, onPress }) {
+  const { color, styles } = useFolioTheme();
   return (
-    <DockSurface radius={largeText ? 24 : 31} style={style}>
-      <Navigation tab={tab} onSelect={onSelect} compact={compact} largeText={largeText} />
-    </DockSurface>
+    <Pressable accessibilityRole={role} {...named(label)} accessibilityState={{ selected }} onPress={onPress}
+      style={({ pressed }) => [StyleSheet.absoluteFill, ui.center, pressed && styles.pressed]}>
+      <GlideIcon name={symbol} size={size} color={selected ? color.accent : color.ink} />
+    </Pressable>
+  );
+}
+
+/** Buscar, as the circle beside the pill. */
+export function SearchCircle({ selected, size, onSelect }) {
+  return <TabCircle role="tab" symbol={searchTab.symbol} label={searchTab.label} selected={selected} size={size} onPress={() => onSelect(searchTab.id)} />;
+}
+
+/** How tall the bar is: the tabs and what surrounds them (see styles.nav and styles.tab). */
+export const barHeight = { full: 58, compact: 52 };
+
+/** The app's own bottom bar: a pill with the tabs and, beside it, Buscar. With large text their icons are larger. */
+export function TabBar({ tab, onSelect, compact, largeText, style }) {
+  const { color, highContrast } = useFolioTheme();
+  const size = compact ? barHeight.compact : barHeight.full;
+  const icon = largeText ? tabIcon.large : compact ? tabIcon.compact : tabIcon.full;
+  return (
+    <View style={[ui.bar, style]}>
+      <DockSurface radius={31} style={ui.pill}><Navigation tab={tab} onSelect={onSelect} compact={compact} icon={icon} /></DockSurface>
+      <View style={[{ width: size, height: size, borderRadius: size / 2 }, highContrast && { borderWidth: 1, borderColor: color.faint }]}>
+        <GlassSurface role="floating" radius={size / 2} style={StyleSheet.absoluteFill}><SearchCircle selected={tab === searchTab.id} size={icon} onSelect={onSelect} /></GlassSurface>
+      </View>
+    </View>
   );
 }
 
 const ui = StyleSheet.create({
-  compactSymbol: { width: 24, height: 24 },
   lensGlow: { borderRadius: 999, borderWidth: StyleSheet.hairlineWidth },
   iconLayer: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  center: { alignItems: 'center', justifyContent: 'center' },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  pill: { flex: 1 },
 });

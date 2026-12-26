@@ -6,6 +6,7 @@ import { useNetworkState } from 'expo-network';
 import { Artwork, artworkSource } from '../components/Artwork.js';
 import { embedOrigin, rejectYouTubeVideo, resolveYouTubeRecording } from '../services/youtubePlayback.js';
 import { useFolioTheme } from '../theme/appearance.js';
+import { videoLayout } from '../theme/layout.js';
 import { blur } from '../theme/tokens.js';
 import { PlayerScreen } from './PlayerScreen.js';
 import { youtubeDocument } from './youtubeEmbed.js';
@@ -83,7 +84,8 @@ function Stage({ track, width, height, loading, children }) {
   );
 }
 
-export function YouTubePlayer({ audio, layout, presented = true, ...screen }) {
+export function YouTubePlayer({ audio, layout: window, presented = true, ...screen }) {
+  const layout = useMemo(() => videoLayout(window), [window]);
   const { track, session, sampleVideo, suspendVideo } = audio;
   const revision = session.revision;
   const network = useNetworkState();

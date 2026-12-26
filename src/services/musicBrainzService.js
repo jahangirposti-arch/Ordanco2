@@ -38,9 +38,9 @@ export function contactAddress(value = process.env.EXPO_PUBLIC_MUSICBRAINZ_CONTA
   }
 }
 
-/** Native apps can always query MusicBrainz; browsers cannot set the User-Agent it asks for. */
+/** Native apps, and that of Windows, can always query MusicBrainz; browsers cannot set the User-Agent it asks for. */
 export function isMusicBrainzConfigured() {
-  return process.env.EXPO_OS !== 'web';
+  return process.env.EXPO_OS !== 'web' || Boolean(globalThis.ondarco);
 }
 
 export function musicBrainzHasContact() {

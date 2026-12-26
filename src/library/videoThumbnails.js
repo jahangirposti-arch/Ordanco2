@@ -54,3 +54,20 @@ export function fullResolution(urls) {
 export function isVideoStill(url) {
   return typeof url === 'string' && still.test(url);
 }
+
+/** @typedef {{ artworkUrl?: string, artworkUrls?: string[], artworkLargeUrls?: string[], thumbnailUrl?: string, thumbnailUrls?: string[], album?: string, albumId?: string }} Covered */
+
+/**
+ * The same song with the cover it was known by, when what comes now has only a still of its video. An album lists some of its
+ * songs by their music video: the album page gives them its cover, and whatever asks for that video later (a radio, the
+ * details of the library) gets the still.
+ * @template {Covered} T
+ * @param {T} track the song as it comes now @param {Covered | null | undefined} known the same one, as it was known
+ * @returns {T}
+ */
+export function keepCover(track, known) {
+  if (!known?.artworkUrl || isVideoStill(known.artworkUrl) || (track.artworkUrl && !isVideoStill(track.artworkUrl))) return track;
+  const { artworkUrl, artworkUrls, artworkLargeUrls, thumbnailUrl, thumbnailUrls } = known;
+  return { ...track, artworkUrl, artworkUrls, artworkLargeUrls, thumbnailUrl, thumbnailUrls,
+    album: track.album ?? known.album, albumId: track.albumId ?? known.albumId };
+}

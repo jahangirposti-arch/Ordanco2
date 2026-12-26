@@ -3,7 +3,7 @@ import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View, useWindo
 import Feather from '@expo/vector-icons/Feather';
 import { useQuery } from '@tanstack/react-query';
 import { formatTime } from '../catalog/catalog.js';
-import { Artwork, CreatorAvatar, artworkTone } from '../components/Artwork.js';
+import { Artwork, artworkTone } from '../components/Artwork.js';
 import { ActionButton, BackButton, Chip, GlassButton, ListGroup, PlayButton, RoundAction, SectionHeader, SettingRow, TextButton } from '../components/Controls.js';
 import { CoverHeading, CoverPage, ImmersivePage, PictureTheme, TopActions, useEdgeToEdge } from '../components/ImmersivePage.js';
 import { PageAction, PageActions, SmartShuffle } from '../components/PageActions.js';
@@ -20,7 +20,7 @@ import { isPrivateSession } from '../library/listeningLibrary.js';
 import { usePrepareFirst } from '../playback/usePrepareFirst.js';
 import { GlassSurface, useFolioTheme, useNativeGlass } from '../theme/appearance.js';
 import { corner, elevation, spacing } from '../theme/tokens.js';
-import { ArtistHeader, FollowAction, Portrait, portraitSize } from './ArtistScreen.js';
+import { ArtistHeader, FollowAction, PlainArtist, Portrait, portraitSize } from './ArtistScreen.js';
 
 const artistTypes = { Person: 'Artista', Group: 'Grupo', Orchestra: 'Orquesta', Choir: 'Coro', Character: 'Personaje', Other: 'Otro' };
 
@@ -319,14 +319,13 @@ function Discography({ releases, size, onOpen, onMenu }) {
 }
 
 function ArtistProfile({ artist, query, photo, layout, nav, library, actions, canRemember, immersive, frame, bottomInset }) {
-  const { styles, color } = useFolioTheme();
+  const { styles } = useFolioTheme();
   const { width, height } = useWindowDimensions();
   const [linkFailed, setLinkFailed] = useState(false);
   const discography = useQuery({ queryKey: ['mb-artist-releases', artist.mbid], enabled: query.isSuccess,
     queryFn: ({ signal }) => getArtistReleaseGroups(artist.mbid, signal) });
   const recordings = useQuery({ queryKey: ['mb-artist-recordings', artist.mbid], enabled: discography.isFetched,
     queryFn: ({ signal }) => getArtistRecordings(artist.mbid, signal) });
-  const size = Math.round(Math.min(200, layout.contentWidth * .42));
   const albums = discography.data ?? artist.discography ?? [];
   const songs = recordings.data ?? artist.recordings ?? [];
   useEffect(() => {
@@ -345,7 +344,7 @@ function ArtistProfile({ artist, query, photo, layout, nav, library, actions, ca
   </ArtistHeader>;
   const body = (
     <>
-      {artist.disambiguation || artist.genres?.length ? <Text style={[styles.muted, ui.centered]}>
+      {artist.disambiguation || artist.genres?.length ? <Text style={styles.muted}>
         {[artist.disambiguation, artist.genres?.join(' · ')].filter(Boolean).join('\n')}</Text> : null}
       <QueryState query={query} label="el artista" />
       {albums.length ? <>
@@ -388,10 +387,7 @@ function ArtistProfile({ artist, query, photo, layout, nav, library, actions, ca
   return (
     <>
       <PlainBar nav={nav} options={options} />
-      <View style={ui.artistHero}>
-        <View style={[elevation(2, color), ui.avatar]}><CreatorAvatar creator={artist} size={size} /></View>
-        {header}
-      </View>
+      <PlainArtist artist={artist} layout={layout}>{header}</PlainArtist>
       {body}
     </>
   );
@@ -422,7 +418,7 @@ export function MusicBrainzScreen({ entry, layout, nav, localTracks, library, ac
 }
 
 const ui = StyleSheet.create({
-  bar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm },
+  bar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: spacing.sm },
   pageActions: { marginTop: spacing.lg },
   libraryActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.sm, marginVertical: spacing.md },
   back: { alignSelf: 'flex-start', paddingStart: spacing.sm, paddingEnd: spacing.md },
@@ -440,8 +436,6 @@ const ui = StyleSheet.create({
   actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.md, marginTop: spacing.xl, marginBottom: spacing.sm },
   footer: { marginTop: spacing.xxl, gap: spacing.sm },
   credit: { marginTop: spacing.xs },
-  artistHero: { alignItems: 'center', gap: spacing.md, marginTop: spacing.md, width: '100%', maxWidth: 520, alignSelf: 'center' },
-  avatar: { borderRadius: 200 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, rowGap: spacing.lg },
   parts: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.lg },
 });

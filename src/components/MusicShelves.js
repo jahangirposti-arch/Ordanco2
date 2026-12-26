@@ -10,8 +10,9 @@ import { useShelfEdge } from '../theme/useLayout.js';
 import { corner, spacing } from '../theme/tokens.js';
 import { Artwork, ArtworkCollage, CreatorAvatar, artworkTone } from './Artwork.js';
 import { Filters, IconButton, PlayButton, SectionHeader, TextButton } from './Controls.js';
+import { columnsFor } from './Columns.js';
 import { CoverTile } from './CoverShelf.js';
-import { GenreTiles } from './GenreTiles.js';
+import { GenreTiles, genreColumns } from './GenreTiles.js';
 import { PlayingBars } from './PlayingBars.js';
 import { longPress } from './longPress.js';
 import { PressableScale } from './motion.js';
@@ -36,13 +37,16 @@ function entryDetail(entry) {
   return entry.artist;
 }
 
-/** Quick picks: songs as compact rows, four to a column, in columns that page sideways. */
+/** Quick picks: songs as compact rows, four to a column, in columns that page sideways. In the window of a computer as many whole columns as fit share its width. */
 function SongGrid({ songs, layout, nav }) {
   const { styles, color } = useFolioTheme();
   const edge = useShelfEdge();
-  const columnWidth = Math.round(Math.min(layout.contentWidth * .86, 420));
+  const across = columnsFor(layout);
+  const columnWidth = layout.desk ? Math.floor((layout.contentWidth - spacing.md * (across - 1)) / across) : Math.round(Math.min(layout.contentWidth * .86, 420));
+  // Few of them are shorter columns, before there are fewer columns than there is room for.
+  const tall = layout.desk ? Math.min(4, Math.ceil(songs.length / across)) : 4;
   const columns = [];
-  for (let index = 0; index < songs.length; index += 4) columns.push(songs.slice(index, index + 4));
+  for (let index = 0; index < songs.length; index += tall) columns.push(songs.slice(index, index + tall));
   return (
     <FlatList horizontal data={columns} keyExtractor={column => column[0].id} showsHorizontalScrollIndicator={false}
       snapToInterval={columnWidth + spacing.md} decelerationRate="fast" style={edge.style} contentContainerStyle={[ui.gridShelf, edge.content]}
@@ -125,16 +129,23 @@ export function MusicShelf({ title, caption, entries, layout, nav, action, onAct
   );
 }
 
-/** Spotify's shortcut tiles: what you come back to most, two to a row at the top of Home (three on a tablet). */
+const shortcutSize = 50;
+// In the window of a computer they are taller, in four rows at most, and none is narrower than this.
+const deskShortcut = { size: 58, narrowest: 168, rows: 4 };
+
+/** Spotify's shortcut tiles: what you come back to most, two to a row at the top of Home (three on a tablet, and as many as fit on a computer). The cover fills their side. */
 export function ShortcutGrid({ entries, layout, nav }) {
   const { styles, color } = useFolioTheme();
   if (entries.length < 2) return null;
-  const columns = layout.largeText ? 1 : layout.contentWidth >= 700 ? 3 : 2;
+  const { desk } = layout;
+  const tile = desk ? deskShortcut.size : shortcutSize;
+  const fit = Math.max(1, Math.floor((layout.contentWidth + spacing.sm) / (deskShortcut.narrowest + spacing.sm)));
+  const columns = layout.largeText ? 1 : desk ? Math.min(fit, 4, entries.length) : layout.contentWidth >= 700 ? 3 : 2;
   const width = Math.floor((layout.contentWidth - spacing.sm * (columns - 1)) / columns);
   const songs = entries.filter(isSongEntry);
   const open = opener(nav, songs);
   // Full rows only: a lone tile at the end reads as a gap.
-  const shown = entries.slice(0, 6);
+  const shown = entries.slice(0, desk ? columns * deskShortcut.rows : 6);
   if (shown.length > columns) shown.length -= shown.length % columns;
   return (
     <View style={ui.shortcuts}>
@@ -142,8 +153,8 @@ export function ShortcutGrid({ entries, layout, nav }) {
         <PressableScale key={entry.id} accessibilityRole="button" style={{ width }}
           accessibilityLabel={(isSongEntry(entry) ? 'Reproducir ' : 'Abrir ') + (entry.title ?? entry.name)} onPress={() => open(entry)} {...longPress(() => nav.showEntryMenu(entry))}>
           {/* Content, not a control: a quiet solid tile. Glass stays for what floats above the content. */}
-          <View style={[ui.shortcut, { backgroundColor: color.listFill, borderRadius: corner.md, borderCurve: 'continuous' }]}>
-            {isArtistEntry(entry) ? <CreatorAvatar creator={entry} size={52} /> : <Artwork track={entry} size={52} radius={corner.sm} />}
+          <View style={[ui.shortcut, { minHeight: tile, backgroundColor: color.listFill }]}>
+            {isArtistEntry(entry) ? <View style={ui.shortcutArtist}><CreatorAvatar creator={entry} size={tile - spacing.sm} /></View> : <Artwork track={entry} size={tile} radius={0} />}
             <Text style={[styles.trackTitle, ui.shortcutTitle]} numberOfLines={layout.largeText ? undefined : 2}>{entry.title ?? entry.name}</Text>
           </View>
         </PressableScale>
@@ -161,27 +172,36 @@ export function MoodChips({ chips, value, onChange }) {
   );
 }
 
+// The narrowest a card of "Hecho para ti" is on a computer.
+const deskCard = 300;
+
 /** "Hecho para ti": Daylist, Descubrimiento semanal and Radar de novedades, each a collage of its covers. */
 export function MadeForYou({ playlists, layout, nav }) {
-  const { styles } = useFolioTheme();
+  const { styles, color } = useFolioTheme();
   const edge = useShelfEdge();
   if (!playlists.length) return null;
   const size = layout.shelfArtSize;
   const header = <SectionHeader title="Hecho para ti" caption="Playlists que se renuevan solas con lo que escuchas" />;
-  // A single playlist reads as one wide row instead of a lone tile in an empty shelf.
-  if (playlists.length === 1) {
-    const [item] = playlists;
+  // A single playlist reads as one wide row instead of a lone tile in an empty shelf. On a computer they all are wide cards, which fill the page from side to side.
+  if (playlists.length === 1 || layout.desk) {
+    const across = Math.min(playlists.length, Math.max(1, Math.floor((layout.contentWidth + spacing.md) / (deskCard + spacing.md))));
+    const width = Math.floor((layout.contentWidth - spacing.md * (across - 1)) / across);
     return (
       <>
         {header}
-        <PressableScale accessibilityRole="button" accessibilityLabel={`Abrir ${item.title}`} onPress={() => nav.openMix(item)} {...longPress(() => nav.showEntryMenu(item))} style={ui.wideMix}>
-          <ArtworkCollage tracks={item.tracks} size={96} />
-          <View style={styles.grow}>
-            <Text style={[styles.trackTitle, ui.wideMixTitle]} numberOfLines={layout.largeText ? undefined : 2}>{item.title}</Text>
-            <Text style={styles.muted} numberOfLines={layout.largeText ? undefined : 2}>{`${item.kind}, ${item.tracks.length} canciones`}</Text>
-          </View>
-          <PlayButton size={44} label={`Reproducir ${item.title}`} onPress={() => nav.play(item.tracks[0], item.tracks)} />
-        </PressableScale>
+        <View style={ui.wideMixes}>
+          {playlists.map(item => (
+            <PressableScale key={item.id} accessibilityRole="button" accessibilityLabel={`Abrir ${item.title}`} onPress={() => nav.openMix(item)} {...longPress(() => nav.showEntryMenu(item))}
+              style={[ui.wideMix, layout.desk && { width, padding: spacing.sm, paddingEnd: spacing.lg, borderRadius: corner.lg, backgroundColor: color.listFill }]}>
+              <ArtworkCollage tracks={item.tracks} size={layout.desk ? 112 : 96} />
+              <View style={styles.grow}>
+                <Text style={[styles.trackTitle, ui.wideMixTitle]} numberOfLines={layout.largeText ? undefined : 2}>{item.title}</Text>
+                <Text style={styles.muted} numberOfLines={layout.largeText ? undefined : 2}>{`${item.kind}, ${item.tracks.length} canciones`}</Text>
+              </View>
+              <PlayButton size={44} label={`Reproducir ${item.title}`} onPress={() => nav.play(item.tracks[0], item.tracks)} />
+            </PressableScale>
+          ))}
+        </View>
       </>
     );
   }
@@ -225,16 +245,17 @@ export function ArtistRadios({ artists, layout, nav }) {
   );
 }
 
-/** "Ánimos y géneros": YouTube Music's categories, each opening its playlists. The first eight, and the rest when asked for. */
-export function MoodGrid({ moods, layout, nav }) {
+/** "Ánimos y géneros": YouTube Music's categories, each opening its playlists. The first eight, or two rows of them on a computer, and the rest when asked for or when the page is for them (`whole`). */
+export function MoodGrid({ moods, layout, nav, whole = false }) {
   const [expanded, setExpanded] = useState(false);
   if (!moods.length) return null;
-  const shown = expanded ? moods : moods.slice(0, 8);
+  const few = layout.desk ? genreColumns(layout) * 2 : 8;
+  const shown = expanded || whole ? moods : moods.slice(0, few);
   return (
     <>
-      <SectionHeader title="Ánimos y géneros" caption="Playlists para cada momento" />
+      <SectionHeader title="Ánimos y géneros" />
       <GenreTiles items={shown.map(mood => ({ id: mood.browseId + mood.params, title: mood.title }))} layout={layout} onOpen={at => nav.openShelves(shown[at])} />
-      {moods.length > 8 ? <TextButton onPress={() => setExpanded(value => !value)}>{expanded ? 'Ver menos' : `Ver los ${moods.length}`}</TextButton> : null}
+      {moods.length > few && !whole ? <TextButton onPress={() => setExpanded(value => !value)}>{expanded ? 'Ver menos' : `Ver los ${moods.length}`}</TextButton> : null}
     </>
   );
 }
@@ -246,12 +267,15 @@ const ui = StyleSheet.create({
   songRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 60 },
   activeArt: { alignItems: 'center', justifyContent: 'center', borderRadius: 6 },
   shortcuts: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  shortcut: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: 4, paddingEnd: spacing.sm },
+  shortcut: { minHeight: shortcutSize, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingEnd: spacing.sm,
+    borderRadius: corner.sm, borderCurve: 'continuous', overflow: 'hidden' },
+  shortcutArtist: { padding: spacing.xs },
   shortcutTitle: { flex: 1, fontSize: 14, lineHeight: 18, fontWeight: '600' },
   chipRow: { marginBottom: spacing.lg },
   radioCover: { borderRadius: corner.md, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   radioBadge: { position: 'absolute', left: spacing.sm, bottom: spacing.sm, flexDirection: 'row', alignItems: 'center', gap: 4,
     paddingHorizontal: spacing.sm, paddingVertical: 3, borderRadius: corner.round },
-  wideMix: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xs },
+  wideMixes: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  wideMix: { flexGrow: 1, borderCurve: 'continuous', flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xs },
   wideMixTitle: { fontWeight: '700', fontSize: 17, lineHeight: 22 },
 });

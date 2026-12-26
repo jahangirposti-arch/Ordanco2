@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createHold, createOpening, scrollFold, scrollReopen, still, unfolded } from '../src/app/scrollFold.js';
+import { dockShape, dockSizes } from '../src/app/dockShape.js';
+import { scrollFold, unfolded } from '../src/app/scrollFold.js';
 
 const run = (offsets, state = unfolded) => offsets.reduce(scrollFold, state);
 
@@ -18,60 +19,46 @@ test('a small tremble of the finger changes nothing, in either state', () => {
   assert.equal(run([294, 300, 295, 301], folded).folded, true);
 });
 
-const opens = offsets => {
-  let state = still;
-  return offsets.map(offset => (state = scrollReopen(state, offset)).opens);
-};
-
-test('the system bar opens once the finger clearly turns back, anywhere in the page, and once for each way up', () => {
-  assert.deepEqual(opens([400, 397, 390, 387, 380, 382, 386, 370, 350]), [false, false, false, true, true, true, false, false, true]);
-  // A page that was left halfway starts from where it is.
-  assert.deepEqual(opens([900, 890, 880]), [false, false, true]);
-});
-
-test('a trembling finger does not open the system bar, nor does a list that corrects its height in a throw down', () => {
-  assert.ok(!opens([300, 304, 299, 305, 298, 303]).includes(true));
-  assert.ok(!opens([1000, 1120, 1050, 1180, 1300]).includes(true));
-});
-
-test('a page taken to its top always opens the system bar, slowly or in one throw', () => {
-  assert.equal(opens([0, 20, 36, 30, 24, 18]).at(-1), true);
-  assert.equal(opens([0, 30, 0]).at(-1), true);
-  // Pulling the page past its top, and letting it bounce back, is not a way up or down.
-  assert.deepEqual(opens([0, -30, -60, -20, 0]), [false, false, false, false, false]);
-});
-
-test('opening the system bar leaves it free to minimize before the next swipe', t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const hold = createHold();
-  const heard = [];
-  hold.subscribe(() => heard.push(hold.get()));
-  const opening = createOpening(hold);
-  opening.request();
-  t.mock.timers.tick(100);
-  assert.equal(hold.get(), true);
-  t.mock.timers.tick(100);
-  assert.equal(hold.get(), false);
-  // A swipe that starts meanwhile frees it at once, and nothing is left to happen later.
-  opening.request();
-  opening.release();
-  assert.equal(hold.get(), false);
-  t.mock.timers.tick(1000);
-  assert.deepEqual(heard, [true, false, true, false]);
-});
-
-test('what reads a held value hears only of its changes', () => {
-  const room = createHold(34);
-  const heard = [];
-  const leave = room.subscribe(() => heard.push(room.get()));
-  for (const value of [34, 83, 83, 60]) room.set(value);
-  leave();
-  room.set(34);
-  assert.deepEqual(heard, [83, 60]);
-});
-
 test('at the top of the page the dock is always in full', () => {
   assert.equal(run([200, 400, 10]).folded, false);
   assert.equal(run([0, 12, 24]).folded, false);
   assert.equal(run([-40, 0]).folded, false);
+});
+
+const width = 351;
+const row = 58;
+const { folded: small, gap, player } = dockSizes;
+
+test('the dock is one row and the mini player over it; folded, the three are side by side and smaller', () => {
+  const full = dockShape(width, row, 0, 0);
+  assert.deepEqual(full.start, { width: width - row - gap, height: row });
+  assert.deepEqual(full.end, { width: row, height: row });
+  assert.deepEqual(full.player, { left: 0, width, height: player, bottom: row + gap });
+  const folded = dockShape(width, row, 1, 0);
+  assert.deepEqual([folded.start, folded.end], [{ width: small, height: small }, { width: small, height: small }]);
+  assert.deepEqual(folded.player, { left: small + gap, width: width - (small + gap) * 2, height: small, bottom: 0 });
+});
+
+test('in Buscar the pill and the circle change places, the mini player stays as it is, and folded nothing is different', () => {
+  const tabs = dockShape(width, row, 0, 0);
+  const search = dockShape(width, row, 0, 1);
+  assert.deepEqual([search.start, search.end], [tabs.end, tabs.start]);
+  assert.deepEqual(search.player, tabs.player);
+  assert.deepEqual(dockShape(width, row, 1, 1), dockShape(width, row, 1, 0));
+});
+
+test('on its way the dock never grows, its ends never cross, and the mini player lands between them', () => {
+  let before = dockShape(width, row, 0, 0);
+  for (let at = 1; at <= 40; at++) {
+    for (const searching of [0, .5, 1]) {
+      const { start, end } = dockShape(width, row, at / 40, searching);
+      assert.ok(start.width + end.width + gap <= width + 1e-9);
+      assert.equal(start.height, end.height);
+    }
+    const shape = dockShape(width, row, at / 40, 0);
+    assert.ok(shape.start.width <= before.start.width && shape.player.height <= before.player.height && shape.player.bottom <= before.player.bottom);
+    // Once it is in their row, there is room for it.
+    if (shape.player.bottom < 1) assert.ok(shape.player.left >= shape.start.width + gap - 1e-9);
+    before = shape;
+  }
 });

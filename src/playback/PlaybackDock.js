@@ -1,70 +1,42 @@
 import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
-import Animated, { interpolate, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring } from 'react-native-reanimated';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { splitTitle } from '../catalog/cleanTitle.js';
 import { Artwork } from '../components/Artwork.js';
 import { ActionButton, IconButton } from '../components/Controls.js';
-import { glide } from '../components/glide.js';
+import { GlideIcon, glide } from '../components/glide.js';
 import { impact } from '../components/haptics.js';
 import { useTrackEntrance } from '../components/motion.js';
-import { SavedCheck } from '../components/SavedCheck.js';
 import { GlassSurface, useFolioTheme } from '../theme/appearance.js';
-import { alpha, springs, touch } from '../theme/tokens.js';
+import { springs, touch } from '../theme/tokens.js';
 import { AudioOutputControl } from './audioOutput.js';
-import { lineClimb, lineReach } from './dockLine.js';
+import { CoverRing, miniCover } from './CoverRing.js';
 import { LoadingRing } from './LoadingRing.js';
 import { PlaybackIcon } from './PlaybackIcon.js';
 import { swipeTurn } from './swipeTurn.js';
-import { usePlaybackProgress } from './usePlaybackTime.js';
 
 const skipDistance = 72;
 const skipVelocity = 650;
-const cover = { full: 44, folded: 34, compact: 38, bare: 36, slim: 28 };
+// The ring round the cover once the dock is folded.
+const foldedRing = 38;
 
 /**
- * How far into the song, along the edge of the capsule: down one round end, along its foot and up the other. It is the
- * outline of the capsule, of which only the foot is let through, and of that as much as has been played. Two clips that
- * move apart do it, in parts of their own size, so that it is right at every step of the dock's folding.
- */
-function DockProgress({ audio }) {
-  const { color } = useFolioTheme();
-  const fraction = usePlaybackProgress(audio);
-  const size = useSharedValue({ width: 0, height: 0 });
-  const covered = useDerivedValue(() => lineReach(fraction.get(), size.get().width, size.get().height) * 100);
-  const played = useAnimatedStyle(() => ({ transform: [{ translateX: `${covered.get() - 100}%` }] }));
-  const outline = useAnimatedStyle(() => ({ transform: [{ translateX: `${100 - covered.get()}%` }] }));
-  if (audio.track.live) return null;
-  return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, ui.clip, ui.foot]}
-      onLayout={({ nativeEvent: { layout } }) => size.set({ width: layout.width, height: layout.height })}>
-      <View style={[StyleSheet.absoluteFill, ui.whole]}>
-        <Animated.View style={[ui.line, { borderColor: alpha(color.ink, .16) }, glide]} />
-        <Animated.View style={[StyleSheet.absoluteFill, ui.clip, played]}>
-          <Animated.View style={[StyleSheet.absoluteFill, outline]}><Animated.View style={[ui.line, { borderColor: color.ink }, glide]} /></Animated.View>
-        </Animated.View>
-      </View>
-    </View>
-  );
-}
-
-/**
- * The mini player: a capsule with the cover, round as a record, the song, where it sounds, whether it is saved, play, and
- * a line along its edge that tells how far it is. The next song is a swipe away.
+ * The mini player: a capsule with the cover, round as a record inside the ring that tells how far the song is, its name,
+ * where it sounds, play, and the next song, which is a swipe away too. To keep the song there are its menu and Now Playing.
  *
- * On its own it is a glass bar (GlassSurface). `bare` draws only its content, for the bottom accessory of iOS 26's tab
- * bar, whose glass the system provides: glass never goes on glass. With `fold`, a shared value from 0 to 1, it fills the
- * frame it is given and keeps only the cover, the title and the play button as it folds. `showTools` is false where there
- * is no room for more than that. `frame` and `cover` are refs to all of it and to its cover: the player comes out of
+ * With `fold`, a shared value from 0 to 1, it fills the frame it is given and keeps only the cover, the title and the play
+ * button as it folds; `rounded` is then the radius of its ends, and `lift` a shared value where it leaves how far a finger has
+ * raised it. `showTools` is false where there is no room for more than that. `frame` and `cover` are refs to all of it and to its cover: the player comes out of
  * them, and goes back.
  */
-export function PlaybackDock({ audio, saved = false, editable = true, onSave, onOpenPlayer, onOpenQueue, frame, cover: coverRef, showTools, compact = false, largeText = false,
-  bare = false, fold }) {
+export function PlaybackDock({ audio, saved = false, editable = true, onSave, onOpenPlayer, onOpenQueue, frame, cover: coverRef, showTools, compact = false, largeText = false, fold, rounded, lift: givenLift }) {
   const { color, styles, reduceMotion, bigControls } = useFolioTheme();
   const { track, session, status, playIcon, playLabel, canNext, skip, togglePlayback } = audio;
   const offsetX = useSharedValue(0);
-  const offsetY = useSharedValue(0);
+  const ownLift = useSharedValue(0);
+  const offsetY = givenLift ?? ownLift;
   const [entering, markSwipe] = useTrackEntrance(session.revision);
 
   const gesture = useMemo(() => {
@@ -106,41 +78,32 @@ export function PlaybackDock({ audio, saved = false, editable = true, onSave, on
   const unfolded = useSharedValue(0);
   const folded = fold ?? unfolded;
   const artFrame = useAnimatedStyle(() => {
-    const size = interpolate(folded.get(), [0, 1], [cover.full, cover.folded]);
+    const size = interpolate(folded.get(), [0, 1], [miniCover.full.ring, foldedRing]);
     return { width: size, height: size };
   });
-  const artScale = useAnimatedStyle(() => ({ transform: [{ scale: interpolate(folded.get(), [0, 1], [1, cover.folded / cover.full]) }] }));
+  const artScale = useAnimatedStyle(() => ({ transform: [{ scale: interpolate(folded.get(), [0, 1], [1, foldedRing / miniCover.full.ring]) }] }));
   const leaving = useAnimatedStyle(() => ({ opacity: interpolate(folded.get(), [0, .5], [1, 0], 'clamp'), maxHeight: interpolate(folded.get(), [0, 1], [34, 0]) }));
-  const closing = useAnimatedStyle(() => ({ opacity: interpolate(folded.get(), [0, .5], [1, 0], 'clamp'), width: interpolate(folded.get(), [0, 1], [touch.min * 2, 0]) }));
+  const closing = useAnimatedStyle(() => ({ opacity: interpolate(folded.get(), [0, .5], [1, 0], 'clamp'), width: interpolate(folded.get(), [0, 1], [touch.min, 0]) }));
 
   if (!track) return session.upNext.length ? <ActionButton icon="list" onPress={onOpenQueue}>Abrir cola</ActionButton> : null;
-  // In the system's capsule everything is sized to it, as Apple Music's own: with the tab bar in full the capsule is
-  // tall enough for a cover, two lines and 40 pt buttons; minimized beside the bar, a small cover and the title.
-  const slim = bare && compact;
-  const artSize = slim ? cover.slim : bare ? cover.bare : compact ? cover.compact : cover.full;
-  const lines = largeText && !bare ? 2 : 1;
-  const buttonSize = slim ? 36 : bare ? 40 : touch.min;
-  const playSize = (slim ? 20 : bare ? 24 : 26) + (bigControls && !slim ? 4 : 0);
-  const Surface = bare ? View : GlassSurface;
-  const surface = bare ? { style: [styles.mini, ui.bare, compact && ui.bareInline] }
-    : { role: 'floating', radius: compact ? 25 : 30, style: [styles.mini, ui.capsule, compact && styles.miniCompact, fold && ui.folding] };
-  const artist = <Animated.Text numberOfLines={lines} style={[styles.miniArtist, bare && ui.bareArtist, glide]}>{track.artist}</Animated.Text>;
+  const { disc, ring } = compact ? miniCover.compact : miniCover.full;
+  const lines = largeText ? 2 : 1;
+  const buttonSize = touch.min;
+  const playSize = bigControls ? 30 : 26;
+  const artist = <Animated.Text numberOfLines={lines} style={[styles.miniArtist, glide]}>{track.artist}</Animated.Text>;
   const saveLabel = saved ? 'Quitar de favoritos' : 'Añadir a favoritos';
   const savable = Boolean(onSave) && !track.live;
-  const tools = showTools ? (
-    <View style={ui.tools}>
-      <AudioOutputControl tint={color.accent} iconSize={bare ? 20 : 22} controlStyle={{ width: buttonSize, height: buttonSize }} />
-      {savable ? <IconButton label={saveLabel} selected={saved} disabled={!editable} size={buttonSize} onPress={() => { impact(); onSave(track); }}>
-        <SavedCheck saved={saved} size={bare ? 25 : 27} />
-      </IconButton> : null}
-    </View>
-  ) : null;
+  const aside = tool => (fold ? <Animated.View style={[ui.clip, closing]}>{tool}</Animated.View> : tool);
+  const art = (
+    <CoverRing audio={audio} size={ring}>
+      <View ref={coverRef} collapsable={false}><Artwork track={track} size={disc} radius={disc / 2} /></View>
+    </CoverRing>
+  );
 
-  const dock = (
+  return (
     <GestureDetector gesture={gesture}>
-      {/* In the tab bar's accessory the dock fills the system's capsule, which gives it its size. */}
-      <Animated.View ref={frame} collapsable={false} style={[(bare || fold) && ui.fill, lift]}>
-        <Surface {...surface}>
+      <Animated.View ref={frame} collapsable={false} style={[fold && ui.fill, lift]}>
+        <GlassSurface role="floating" radius={compact ? 25 : 30} rounded={rounded} style={[styles.mini, ui.capsule, compact && styles.miniCompact, fold && ui.folding]}>
           <Animated.View style={[styles.grow, content]}>
             <Pressable accessibilityRole="button" accessibilityLabel={`Abrir reproductor: ${track.title}, ${track.artist ?? ''}`}
               accessibilityHint="Desliza a los lados para cambiar de canción"
@@ -153,51 +116,37 @@ export function PlaybackDock({ audio, saved = false, editable = true, onSave, on
                 else if (action === 'decrement') skip(-1);
                 else if (action === 'save') onSave(track);
               }}
-              onPress={onOpenPlayer} style={({ pressed }) => [styles.trackTap, (bare || fold) && ui.bareTap, pressed && styles.pressed]}>
+              onPress={onOpenPlayer} style={({ pressed }) => [styles.trackTap, fold && ui.foldingTap, pressed && styles.pressed]}>
               <Animated.View key={track.id} entering={entering} style={ui.row}>
-                <Animated.View ref={coverRef} collapsable={false}>
-                  {fold ? <Animated.View style={artFrame}><Animated.View style={[ui.artOrigin, artScale]}><Artwork track={track} size={artSize} radius={artSize / 2} /></Animated.View></Animated.View>
-                    : <Artwork track={track} size={artSize} radius={artSize / 2} />}
-                </Animated.View>
+                {fold ? <Animated.View style={artFrame}><Animated.View style={[ui.artOrigin, artScale]}>{art}</Animated.View></Animated.View> : art}
                 <View style={styles.grow}>
-                  <Animated.Text numberOfLines={lines} style={[styles.miniTitle, bare && ui.bareTitle, glide]}>{splitTitle(track.title).name}</Animated.Text>
-                  {slim ? null : fold ? <Animated.View style={[ui.clip, leaving]}>{artist}</Animated.View> : artist}
+                  <Animated.Text numberOfLines={lines} style={[styles.miniTitle, glide]}>{splitTitle(track.title).name}</Animated.Text>
+                  {fold ? <Animated.View style={[ui.clip, leaving]}>{artist}</Animated.View> : artist}
                 </View>
               </Animated.View>
             </Pressable>
           </Animated.View>
-          {fold && tools ? <Animated.View style={[ui.clip, ui.closing, closing]}>{tools}</Animated.View> : tools}
+          {showTools ? aside(<AudioOutputControl iconSize={22} controlStyle={{ width: buttonSize, height: buttonSize }} />) : null}
           <IconButton label={playLabel} busy={status.isBuffering} onPress={togglePlayback} size={buttonSize}>
-            <LoadingRing active={status.isBuffering} size={buttonSize - (slim ? 2 : 4)} width={2} />
+            <LoadingRing active={status.isBuffering} size={buttonSize - 4} width={2} />
             <PlaybackIcon filled name={playIcon} size={playSize} color={color.ink} />
           </IconButton>
-          {slim ? null : <DockProgress audio={audio} />}
-        </Surface>
+          {showTools ? aside(<IconButton label="Canción siguiente" disabled={!canNext} size={buttonSize} onPress={() => { impact(); skip(1); }}>
+            <GlideIcon name="play-forward" size={23} color={color.ink} />
+          </IconButton>) : null}
+        </GlassSurface>
       </Animated.View>
     </GestureDetector>
   );
-  // The system moves the accessory into the tab bar, outside the app's gesture root: it needs a root of its own.
-  return bare ? <GestureHandlerRootView style={ui.fill}>{dock}</GestureHandlerRootView> : dock;
 }
 
 const ui = StyleSheet.create({
   fill: { flex: 1 },
-  // The cover is as far from the round end as from the top.
-  capsule: { paddingStart: 8, paddingEnd: 8, gap: 0 },
+  // The ring is as far from the round end as from the top.
+  capsule: { paddingStart: 7, paddingEnd: 8, gap: 0 },
   folding: { flex: 1, minHeight: 0, paddingVertical: 0 },
-  artOrigin: { width: cover.full, height: cover.full, transformOrigin: 'top left' },
+  artOrigin: { width: miniCover.full.ring, height: miniCover.full.ring, transformOrigin: 'top left' },
   clip: { overflow: 'hidden' },
-  tools: { flexDirection: 'row', alignItems: 'center' },
-  closing: { alignItems: 'flex-end' },
-  row: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  bare: { flex: 1, minHeight: 0, paddingVertical: 0, paddingStart: 6, paddingEnd: 6, gap: 0, backgroundColor: 'transparent' },
-  bareInline: { paddingStart: 6, paddingEnd: 4 },
-  bareTitle: { fontSize: 16, lineHeight: 20 },
-  bareArtist: { fontSize: 14, lineHeight: 18, marginTop: 0 },
-  // The capsule is shorter than a free-standing dock; the whole capsule stays the target.
-  bareTap: { minHeight: 0, alignSelf: 'stretch' },
-  foot: { transform: [{ translateY: `${100 * (1 - lineClimb)}%` }] },
-  whole: { transform: [{ translateY: `-${100 * (1 - lineClimb)}%` }] },
-  // Round enough for any height: it is cut to half of it.
-  line: { ...StyleSheet.absoluteFill, borderWidth: 2, borderRadius: 999 },
+  row: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  foldingTap: { minHeight: 0, alignSelf: 'stretch' },
 });

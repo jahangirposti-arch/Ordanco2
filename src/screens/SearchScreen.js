@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import Feather from '@expo/vector-icons/Feather';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { matchLocalTracks, searchKey } from '../catalog/localSearch.js';
+import { searchKinds } from '../catalog/searchKinds.js';
 import { audiusGenres } from '../catalog/providers/audius.js';
 import { radioGenres } from '../catalog/providers/radio.js';
 import { closestKnownTerm, groupTracks, matchTrackGroups, mergeSearchSources } from '../catalog/searchEntries.js';
@@ -11,27 +12,22 @@ import { useCatalogResults } from '../catalog/useCatalogResults.js';
 import { Artwork, ArtworkCollage } from '../components/Artwork.js';
 import { getMoods } from '../services/youtubeMusic.js';
 import { isMusicBrainzConfigured, searchArtists as searchMusicBrainzArtists, searchRecordings, searchReleaseGroups } from '../services/musicBrainzService.js';
+import { Columns } from '../components/Columns.js';
 import { ActionButton, EmptyState, Filters, IconButton, SectionHeader, SegmentedControl, TextButton } from '../components/Controls.js';
 import { RowSkeleton } from '../components/Skeletons.js';
 import { CollectionRow, CreatorRow } from '../components/MusicRows.js';
 import { GenreTiles, GenreTilesSkeleton } from '../components/GenreTiles.js';
 import { MoodGrid } from '../components/MusicShelves.js';
+import { SearchField } from '../components/SearchField.js';
 import { longPress } from '../components/longPress.js';
 import { clearSearchHistory, forgetSearch, isPrivateSession, searchSuggestions } from '../library/listeningLibrary.js';
-import { GlassSurface, useFolioTheme, useNativeGlass } from '../theme/appearance.js';
+import { useFolioTheme } from '../theme/appearance.js';
 import { rememberMusicEntities } from '../library/deviceLibrary.js';
 import { useChromeScroll } from '../app/chrome.js';
 import { spacing, touch } from '../theme/tokens.js';
 
 let searches = 0;
 const nextSearch = () => ++searches;
-const categories = [
-  { id: 'songs', label: 'Canciones', placeholder: 'Canciones, artistas o géneros' },
-  { id: 'albums', label: 'Álbumes', placeholder: 'Álbum o artista' },
-  { id: 'artists', label: 'Artistas', placeholder: 'Artista o grupo' },
-  { id: 'playlists', label: 'Playlists', placeholder: 'Nombre de la playlist' },
-  { id: 'radio', label: 'Radio', placeholder: 'Emisora de radio' },
-];
 const searchScrollPosition = Platform.OS === 'ios' ? { disabled: true } : undefined;
 const musicBrainzSearch = { songs: searchRecordings, albums: searchReleaseGroups, artists: searchMusicBrainzArtists };
 const artistTypes = { Person: 'Artista', Group: 'Grupo', Orchestra: 'Orquesta', Choir: 'Coro' };
@@ -42,10 +38,6 @@ const catalogKinds = new Set(['songs', 'albums', 'artists', 'playlists']);
 
 const pageEntries = page => page.tracks ?? page.collections ?? page.creators ?? [];
 
-function SearchField({ glass, style, children }) {
-  return glass ? <GlassSurface radius={24} style={style}>{children}</GlassSurface> : <View style={style}>{children}</View>;
-}
-
 // The genres of the other catalogue, for when YouTube Music's do not come.
 const otherGenres = audiusGenres.map(name => ({ id: name, title: genreLabels[name] ?? name }));
 
@@ -53,7 +45,7 @@ const plain = text => String(text ?? '').normalize('NFKD').replace(/\p{M}/gu, ''
 
 /**
  * The cover of what each recent search led to: the latest song of the history whose title or artist has every word of
- * it. A search that led nowhere keeps its clock.
+ * it. A search that led nowhere gets one of the app's own drawings, always the same one.
  */
 function searchCovers(searches, history) {
   const covers = new Map();
@@ -62,7 +54,7 @@ function searchCovers(searches, history) {
   for (const search of searches) {
     const words = plain(search).split(/\s+/).filter(Boolean);
     const found = words.length ? heard.find(entry => entry.track?.title && words.every(word => entry.text.includes(word))) : null;
-    if (found) covers.set(search, found.track);
+    covers.set(search, found?.track ?? { id: search });
   }
   return covers;
 }
@@ -85,22 +77,19 @@ function ResultSkeleton({ round }) {
   );
 }
 
+/** `fieldBelow` is whether its field is at the foot of the screen (FoldingDock) and not over the results. */
 export const SearchScreen = React.memo(function SearchScreen({
-  library, setLibrary, query, onQuery, kind, onKind, onRememberQuery, keyboardOpen, deviceTracks, nav, frame, bottomInset, layout,
+  library, setLibrary, query, onQuery, kind, onKind, onRememberQuery, keyboardOpen, fieldBelow, deviceTracks, nav, frame, bottomInset, layout,
 }) {
-  const { color, styles, scheme } = useFolioTheme();
-  const nativeGlass = useNativeGlass();
+  const { color, styles } = useFolioTheme();
   const term = query.trim();
   const list = useRef(null);
   const scrollProps = useChromeScroll(list);
-  const input = useRef(null);
   const [submission, setSubmission] = useState(null);
   const submitted = submission?.term ?? '';
-  const [focused, setFocused] = useState(false);
   const [radioTag, setRadioTag] = useState('');
   const enabled = !!term && submitted === term && submission?.kind === kind;
   const radioMode = kind === 'radio';
-  const category = categories.find(item => item.id === kind) ?? categories[0];
   // One search asks every catalog at once. YouTube Music leads the list and the others complete it.
   const catalogEnabled = enabled && catalogKinds.has(kind);
   const youtube = useCatalogResults({ providerId: 'youtube', mode: kind, query: submitted, enabled: catalogEnabled });
@@ -229,23 +218,11 @@ export const SearchScreen = React.memo(function SearchScreen({
   }
 
   const header = (
-    <View style={styles.searchHeader}>
+    <View style={[styles.searchHeader, layout.desk && { maxWidth: layout.contentWidth }]}>
       {keyboardOpen ? null : <Text accessibilityRole="header" style={[styles.heading, styles.searchHeading]}>Buscar</Text>}
-      {/* iOS 26: the field is Liquid Glass, as in the system's own search fields. */}
-      <SearchField glass={nativeGlass} style={[styles.search, ui.field, nativeGlass && ui.glassField, focused && styles.searchFocused]}>
-        <Feather accessible={false} name="search" size={19} color={focused ? color.accent : color.soft} />
-        <TextInput ref={input} accessibilityLabel={`Buscar ${category.label.toLowerCase()}`} placeholder={category.placeholder}
-          autoCapitalize="none" autoCorrect={false} returnKeyType="search" onSubmitEditing={() => submit(query)}
-          onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-          keyboardAppearance={scheme === 'light' ? 'light' : 'dark'} placeholderTextColor={color.faint}
-          selectionColor={color.accent} value={query} maxLength={160} onChangeText={value => { setSubmission(null); onQuery(value); }} style={styles.input} />
-        {query ? <IconButton icon="x-circle" iconSize={18} label="Borrar búsqueda" tint={color.faint} onPress={() => {
-          onQuery('');
-          setSubmission(null);
-          input.current?.focus();
-        }} /> : null}
-      </SearchField>
-      <SegmentedControl items={categories} value={kind} onChange={next => { setSubmission(null); onKind(next); }} label="Tipo de resultado" />
+      {fieldBelow ? null : <SearchField query={query} kind={kind} onChange={onQuery} onSubmit={submit} />}
+      {/* What to look for is asked once there is something to look for. */}
+      {keyboardOpen || term || kind !== 'songs' ? <SegmentedControl items={searchKinds} value={kind} onChange={onKind} label="Tipo de resultado" /> : null}
       {radioMode && !term ? <Filters value={radioTag} onChange={setRadioTag} items={[{ id: '', label: 'Populares' }, ...radioGenres]} /> : null}
       {suggestions.length ? (
         <View style={styles.inlineActions}>
@@ -266,24 +243,21 @@ export const SearchScreen = React.memo(function SearchScreen({
       {recent.length ? <>
         <SectionHeader title="Búsquedas recientes" action="Borrar" actionLabel="Borrar el historial de búsqueda"
           onAction={() => setLibrary(clearSearchHistory)} />
-        {recent.map(value => (
+        <Columns layout={layout}>{recent.map(value => (
           <View key={value} style={styles.trackRow}>
             <Pressable accessibilityRole="button" accessibilityLabel={`Buscar ${value}`} onPress={() => { onQuery(value); submit(value); }}
               style={({ pressed }) => [styles.trackTap, pressed && styles.pressed]}>
-              {covers.get(value) ? <View>
-                <Artwork track={covers.get(value)} size={44} />
-                <View style={[ui.coverClock, { backgroundColor: color.paper }]}><Feather accessible={false} name="clock" size={11} color={color.soft} /></View>
-              </View> : <View style={[styles.roundButton, ui.historyIcon]}><Feather accessible={false} name="clock" size={17} color={color.soft} /></View>}
+              <Artwork track={covers.get(value)} size={40} />
               <Text style={[styles.trackTitle, styles.grow]} numberOfLines={1}>{value}</Text>
             </Pressable>
             <IconButton icon="x" iconSize={17} label={`Quitar ${value} del historial`} tint={color.faint}
               onPress={() => setLibrary(previous => forgetSearch(previous, value))} />
           </View>
-        ))}
+        ))}</Columns>
       </> : null}
-      {moods.data?.length ? <MoodGrid moods={moods.data} layout={layout} nav={nav} /> : <>
+      {moods.data?.length ? <MoodGrid whole={layout.desk} moods={moods.data} layout={layout} nav={nav} /> : <>
         <SectionHeader title={moods.isLoading ? 'Ánimos y géneros' : 'Explorar géneros'} caption={moods.isLoading ? 'Playlists para cada momento' : 'Lo más escuchado ahora'} />
-        {moods.isLoading ? <GenreTilesSkeleton layout={layout} />
+        {moods.isLoading ? <GenreTilesSkeleton layout={layout} count={layout.desk ? 24 : 8} />
           : <GenreTiles items={otherGenres} layout={layout} onOpen={at => nav.openGenre(audiusGenres[at])} />}
       </>}
     </>
@@ -330,16 +304,11 @@ export const SearchScreen = React.memo(function SearchScreen({
 
 const ui = StyleSheet.create({
   column: { width: '100%', alignSelf: 'center' },
-  // A capsule, like the segmented bar under it.
-  field: { borderRadius: 24, paddingStart: spacing.lg },
-  glassField: { backgroundColor: 'transparent' },
   skeleton: { gap: spacing.xs },
   skeletonRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 64 },
   skeletonCopy: { flex: 1, gap: 8 },
   skeletonLine: { height: 12, borderRadius: 6 },
   skeletonShort: { width: '38%' },
   suggestion: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: touch.min, paddingHorizontal: 12, borderRadius: 18 },
-  historyIcon: { width: 44, height: 44 },
-  coverClock: { position: 'absolute', end: -4, bottom: -4, width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   libraryCover: { alignItems: 'center', justifyContent: 'center' },
 });

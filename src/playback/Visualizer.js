@@ -24,7 +24,7 @@ const subscribeToApp = listener => {
 const appInFront = () => AppState.currentState === 'active';
 
 /** Whether this device lends the sound at all. Android only does with the microphone permission, which the app does not ask for. */
-export const canAnalyse = Platform.OS === 'ios';
+export const canAnalyse = Platform.OS !== 'android';
 
 /** Whether the sound of what plays can be analysed: not that of an HLS stream, which is how YouTube's songs reach iOS. */
 export function analysable(audio) {

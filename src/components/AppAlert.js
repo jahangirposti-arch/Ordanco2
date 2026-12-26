@@ -18,11 +18,11 @@ function attach(host, hostScheme) {
 
 /**
  * A question or a notice, as `Alert.alert`. iPhone shows the system's, dark over a dark page; Android, whose alerts
- * follow the phone's theme instead of the app's, one of the app's own in the colours of the page.
+ * follow the phone's theme instead of the app's, and Windows, one of the app's own in the colours of the page.
  * @param {string} title @param {string} [message] @param {AlertButton[]} [buttons]
  */
 export function showAlert(title, message, buttons = [{ text: 'Aceptar' }]) {
-  if (Platform.OS === 'android' && present) present({ title, message, buttons });
+  if (Platform.OS !== 'ios' && present) present({ title, message, buttons });
   else Alert.alert(title, message, buttons, { userInterfaceStyle: scheme === 'light' ? 'light' : 'dark' });
 }
 

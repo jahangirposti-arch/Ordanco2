@@ -1,9 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { AmbientLight } from '../components/AmbientLight.js';
 import { CreatorAvatar } from '../components/Artwork.js';
-import { ActionButton, EmptyState, GlassButton, SectionHeader, SegmentedControl } from '../components/Controls.js';
+import { ActionButton, ButtonCapsule, EmptyState, IconButton, SectionHeader, SegmentedControl } from '../components/Controls.js';
+import { Columns, columnsFor } from '../components/Columns.js';
 import { CoverShelf, CoverTile } from '../components/CoverShelf.js';
 import { ArtistShelf } from '../components/MixShelf.js';
 import { longPress } from '../components/longPress.js';
@@ -14,17 +16,21 @@ import { listeningPeriods, nameKey, rankedListening } from '../library/listening
 import { PlaylistCover, playlistTone } from '../library/PlaylistCover.js';
 import { useYouTubeHome } from '../library/useYouTubeHome.js';
 import { ListeningRecap } from './ListeningRecap.js';
-import { GlassGroup, useFolioTheme } from '../theme/appearance.js';
+import { useFolioTheme } from '../theme/appearance.js';
 import { useShelfEdge } from '../theme/useLayout.js';
 import { corner, elevation, fonts, spacing, type } from '../theme/tokens.js';
 
 const numberFormat = new Intl.NumberFormat('es');
+const photoSize = 72;
 const dayFormat = new Intl.DateTimeFormat('es', { weekday: 'short', day: 'numeric' });
 const shortDate = new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short' });
 const monthName = new Intl.DateTimeFormat('es', { month: 'short' });
 const monthLong = new Intl.DateTimeFormat('es', { month: 'long', year: 'numeric' });
 const periods = [{ id: 'day', label: 'Día' }, { id: 'week', label: 'Semana' }, { id: 'month', label: 'Mes' }];
 const chartHeight = 132;
+// How many of the most listened songs show at first, and how many there are at most.
+const songsShown = 5;
+const songsRanked = 25;
 
 function minutesLabel(seconds) {
   const minutes = Math.floor(seconds / 60);
@@ -84,14 +90,14 @@ function ActivityChart({ days, now }) {
   );
 }
 
-/** "Tus artistas más escuchados": real portraits, each with its rank set in the display face. */
+/** "Artistas más escuchados": real portraits, each with its rank set in the display face. */
 function TopArtists({ artists, size, onArtist, onMenu }) {
   const { styles, color } = useFolioTheme();
   const edge = useShelfEdge();
   if (!artists.length) return null;
   return (
     <>
-      <SectionHeader title="Tus artistas más escuchados" caption="Desde que usas Ondarco" />
+      <SectionHeader title="Artistas más escuchados" />
       <FlatList horizontal data={artists} keyExtractor={artist => artist.key} showsHorizontalScrollIndicator={false}
         style={edge.style} contentContainerStyle={[ui.rankShelf, edge.content]} initialNumToRender={4} windowSize={3}
         renderItem={({ item, index }) => (
@@ -135,9 +141,37 @@ function Ranking({ title, entries }) {
 }
 
 /**
- * The listener's own page, as Spotify's: a hero lit by the song they play most, with their photo, name and
- * listening facts; then their top artists with real portraits, top songs, listening activity as a chart, top
- * albums and genres, playlists, recent listening and the artists they follow. Settings live behind the gear.
+ * Who the listener is, in one row: their photo, their name with what they keep, and the page's buttons in a capsule of glass.
+ * With very large text the name goes under the row.
+ */
+function ProfileHeader({ name, counts, profile, stacked, onShare, onSettings }) {
+  const { styles, color } = useFolioTheme();
+  const who = (
+    <View style={styles.grow}>
+      <Text accessibilityRole="header" style={styles.title} numberOfLines={stacked ? 2 : 1} adjustsFontSizeToFit={!stacked} minimumFontScale={.6}>{name}</Text>
+      <Text style={styles.muted} numberOfLines={stacked ? undefined : 2}>{counts}</Text>
+    </View>
+  );
+  return (
+    <>
+      <View style={ui.header}>
+        {/* An opaque disc under the photo, so the light of the cover does not show through its tint. */}
+        <View style={[elevation(1, color), { borderRadius: photoSize / 2, backgroundColor: color.dark }]}><ProfileAvatar profile={profile} size={photoSize} /></View>
+        {stacked ? <View style={styles.grow} /> : who}
+        <ButtonCapsule>
+          {onShare ? <IconButton icon="share" iconSize={19} label="Compartir tu resumen de escucha" onPress={onShare} /> : null}
+          <IconButton label="Ajustes" onPress={onSettings}><Ionicons accessible={false} name="options-outline" size={22} color={color.ink} /></IconButton>
+        </ButtonCapsule>
+      </View>
+      {stacked ? <View style={ui.headerRow}>{who}</View> : null}
+    </>
+  );
+}
+
+/**
+ * The listener's own page, lit by the song they play most: their photo and name, three figures of their listening, and their
+ * recap; then their top artists with real portraits, top songs, listening activity as a chart, top albums and genres,
+ * playlists, recent listening and the artists they follow. Settings live behind the sliders.
  */
 export const ProfileScreen = React.memo(function ProfileScreen({ library, summary, layout, nav, recentTracks, savedTracks, tracksById }) {
   const { styles, color } = useFolioTheme();
@@ -159,15 +193,20 @@ export const ProfileScreen = React.memo(function ProfileScreen({ library, summar
         id: match?.id ?? artist.id, readOnly: !(match?.id ?? artist.id) };
     });
   }, [summary.topArtists, youtube.artists, library.followedArtists]);
-  const topTracks = summary.topTracks.slice(0, 5).map(entry => tracksById.get(entry.track.id) ?? entry.track).filter(entry => entry.title);
+  const ranked = useMemo(() => summary.topTracks.slice(0, songsRanked).map(entry => tracksById.get(entry.track.id) ?? entry.track).filter(entry => entry.title),
+    [summary.topTracks, tracksById]);
+  const topTracks = useMemo(() => ranked.slice(0, songsShown), [ranked]);
+  const [allSongs, setAllSongs] = useState(false);
   const heroTrack = topTracks[0] ?? recentTracks[0];
-  const tile = Math.round(layout.shelfArtSize * .82);
-  const avatar = layout.largeText ? 104 : Math.min(148, Math.round(layout.contentWidth * .38));
+  // In the window of a computer what is told of the listener goes side by side.
+  const roomy = layout.desk && !layout.largeText && layout.contentWidth >= 600;
+  const inRow = columnsFor(layout);
+  const songsAtFirst = inRow > 1 ? 6 : songsShown;
+  const tile = layout.desk ? layout.shelfArtSize : Math.round(layout.shelfArtSize * .82);
   const counts = [
     `${library.lists.length} ${library.lists.length === 1 ? 'playlist' : 'playlists'}`,
     `${savedTracks.length} ${savedTracks.length === 1 ? 'favorita' : 'favoritas'}`,
-    `siguiendo a ${followed.length}`,
-  ].join(' · ');
+  ].join(', ');
   const figures = summary.plays ? [
     [minutesLabel(summary.seconds), 'de música'],
     [numberFormat.format(summary.plays), summary.plays === 1 ? 'reproducción' : 'reproducciones'],
@@ -181,32 +220,21 @@ export const ProfileScreen = React.memo(function ProfileScreen({ library, summar
   return (
     <>
       <AmbientLight track={heroTrack} />
-      <View style={ui.topBar}>
-        <GlassGroup style={ui.topActions} spacing={spacing.sm}>
-          {summary.plays ? <GlassButton icon="share" label="Compartir tu resumen de escucha" iconSize={19} onPress={share} /> : null}
-          <GlassButton icon="settings" label="Ajustes" iconSize={20} onPress={() => nav.openSettings()} />
-        </GlassGroup>
+      <ProfileHeader name={name} counts={counts} profile={library.profile} stacked={layout.largeText} onShare={summary.plays ? share : undefined}
+        onSettings={() => nav.openSettings()} />
+      <View style={roomy && ui.headBeside}>
+      {figures ? <View style={[ui.figures, roomy && styles.grow]}>
+        {figures.map(([value, label]) => (
+          <View key={label} accessible accessibilityLabel={`${value} ${label}`} style={ui.figure}>
+            <Text style={[ui.figureValue, { color: color.ink }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.7}>{value}</Text>
+            <Text style={styles.muted} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.8} maxFontSizeMultiplier={1.2}>{label}</Text>
+          </View>
+        ))}
+      </View> : null}
+      <View style={[ui.actions, roomy && ui.actionsBeside]}>
+        {summary.plays ? <ActionButton icon="star" strong style={[ui.action, layout.largeText && ui.wholeRow]} onPress={() => setRecapOpen(true)}>Tu resumen</ActionButton> : null}
+        <ActionButton style={summary.plays ? [ui.action, layout.largeText && ui.wholeRow] : undefined} onPress={() => nav.openSettings('account')}>Editar perfil</ActionButton>
       </View>
-
-      <View style={ui.hero}>
-        {/* An opaque disc under the photo, so the light of the cover does not show through its tint. */}
-        <View style={[elevation(2, color), { borderRadius: avatar / 2, backgroundColor: color.dark }]}>
-          <ProfileAvatar profile={library.profile} size={avatar} />
-        </View>
-        <Text accessibilityRole="header" style={[styles.greeting, ui.centered]} numberOfLines={2}>{name}</Text>
-        <Text style={[styles.muted, ui.centered]}>{counts}</Text>
-        {figures ? <View style={ui.figures}>
-          {figures.map(([value, label]) => (
-            <View key={label} accessible accessibilityLabel={`${value} ${label}`} style={ui.figure}>
-              <Text style={[ui.figureValue, { color: color.ink }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.7}>{value}</Text>
-              <Text style={[styles.muted, ui.centered]} numberOfLines={layout.largeText ? 2 : 1}>{label}</Text>
-            </View>
-          ))}
-        </View> : null}
-        <View style={ui.heroActions}>
-          {summary.plays ? <ActionButton icon="star" strong onPress={() => setRecapOpen(true)}>Tu resumen</ActionButton> : null}
-          <ActionButton icon="edit-2" onPress={() => nav.openSettings('account')}>Editar perfil</ActionButton>
-        </View>
       </View>
 
       {privateActive ? (
@@ -224,22 +252,24 @@ export const ProfileScreen = React.memo(function ProfileScreen({ library, summar
         </EmptyState>
       ) : null}
 
-      <TopArtists artists={topArtists} size={Math.min(132, Math.max(96, Math.round(layout.shelfArtSize * .8)))} onArtist={openArtist} onMenu={nav.showEntryMenu} />
+      <TopArtists artists={topArtists} size={Math.min(layout.desk ? 148 : 128, Math.max(92, Math.round(layout.shelfArtSize * (layout.desk ? .78 : .66))))} onArtist={openArtist} onMenu={nav.showEntryMenu} />
 
       {topTracks.length ? <>
-        <SectionHeader title="Tus canciones más escuchadas" action="Reproducir" actionLabel="Reproducir tus canciones más escuchadas"
-          onAction={() => nav.play(topTracks[0], topTracks)} />
-        {nav.renderTracks(topTracks, topTracks, false, true)}
+        <SectionHeader title="Canciones más escuchadas" action={ranked.length > songsAtFirst ? allSongs ? 'Ver menos' : 'Ver todo' : undefined}
+          actionLabel={allSongs ? 'Ver solo las primeras' : `Ver las ${ranked.length} canciones más escuchadas`} onAction={() => setAllSongs(shown => !shown)} />
+        <Columns layout={layout}>{nav.renderTracks(allSongs ? ranked : ranked.slice(0, songsAtFirst), ranked, false, 'rank')}</Columns>
       </> : null}
 
-      <ActivityChart days={library.listeningDays} now={now} />
-      <Ranking title="Tus álbumes" entries={ranks.albums} />
-      <Ranking title="Tus géneros" entries={ranks.genres} />
+      <View style={roomy && [ui.beside, layout.contentWidth < 960 && ui.besideWrapped]}>
+        <View style={roomy && [ui.told, layout.contentWidth < 960 && ui.toldWhole]}><ActivityChart days={library.listeningDays} now={now} /></View>
+        {ranks.albums.length ? <View style={roomy && ui.told}><Ranking title="Tus álbumes" entries={ranks.albums} /></View> : null}
+        {ranks.genres.length ? <View style={roomy && ui.told}><Ranking title="Tus géneros" entries={ranks.genres} /></View> : null}
+      </View>
 
       {library.lists.length ? <>
         <SectionHeader title="Tus playlists" action="Biblioteca" actionLabel="Abrir tus playlists" onAction={() => nav.openLibrarySection('Playlists')} />
         <View style={ui.playlists}>
-          {library.lists.slice(0, 6).map(list => (
+          {library.lists.slice(0, layout.desk ? layout.shelfCount : 6).map(list => (
             <CoverTile key={list.id} opens tone={() => playlistTone(list, tracksById)} title={list.title} detail={`${list.ids.length} ${list.ids.length === 1 ? 'canción' : 'canciones'}`}
               size={tile} label={`Abrir ${list.title}`} onPress={() => nav.openPlaylist(list.id)} onLongPress={() => nav.showEntryMenu(list)}
               cover={<PlaylistCover list={list} tracksById={tracksById} size={tile} />} />
@@ -262,21 +292,27 @@ export const ProfileScreen = React.memo(function ProfileScreen({ library, summar
 });
 
 const ui = StyleSheet.create({
-  topBar: { flexDirection: 'row', justifyContent: 'flex-end', minHeight: 44 },
-  hero: { alignItems: 'center', gap: spacing.sm, marginBottom: spacing.lg },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  headerRow: { flexDirection: 'row', marginTop: spacing.md },
   centered: { textAlign: 'center' },
-  topActions: { flexDirection: 'row', gap: spacing.sm },
-  figures: { flexDirection: 'row', width: '100%', maxWidth: 440, gap: spacing.sm, marginTop: spacing.sm },
-  figure: { flex: 1, minWidth: 0, alignItems: 'center' },
-  figureValue: { ...type.title1, fontSize: 28, lineHeight: 34, fontVariant: ['tabular-nums'] },
-  // The actions wrap onto a second line on a narrow phone instead of running off the screen.
-  heroActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: spacing.sm, marginTop: spacing.sm,
-    alignSelf: 'stretch' },
-  banner: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: corner.lg, borderCurve: 'continuous', marginBottom: spacing.md },
+  figures: { flexDirection: 'row', maxWidth: 520, gap: spacing.sm, marginTop: spacing.xl },
+  figure: { flex: 1, minWidth: 0 },
+  figureValue: { ...type.title1, fontSize: 30, lineHeight: 36, fontVariant: ['tabular-nums'] },
+  // Two of the same width, that go one under the other where their words do not fit.
+  actions: { flexDirection: 'row', flexWrap: 'wrap', maxWidth: 520, gap: spacing.sm, marginTop: spacing.lg },
+  action: { flexGrow: 1, flexBasis: 132, justifyContent: 'center' },
+  wholeRow: { flexBasis: '100%' },
+  headBeside: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: spacing.xl },
+  actionsBeside: { width: 320 },
+  beside: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xxl },
+  besideWrapped: { flexWrap: 'wrap', rowGap: 0 },
+  told: { flex: 1, minWidth: 0 },
+  toldWhole: { flexBasis: '100%', flexGrow: 0, flexShrink: 0 },
+  banner: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: corner.lg, borderCurve: 'continuous', marginTop: spacing.lg },
   empty: { marginTop: spacing.md },
   rankShelf: { gap: spacing.md, paddingTop: spacing.xs, paddingBottom: spacing.sm },
-  rank: { position: 'absolute', left: -2, bottom: -2, minWidth: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  rankText: { fontFamily: fonts.displayItalic, fontSize: 30, lineHeight: 34, fontWeight: 'normal' },
+  rank: { position: 'absolute', left: -2, bottom: -2, minWidth: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  rankText: { fontFamily: fonts.displayItalic, fontSize: 24, lineHeight: 28, fontWeight: 'normal' },
   rankRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56 },
   rankNumber: { width: 28, fontFamily: fonts.mono, fontSize: 15, fontWeight: 'normal', textAlign: 'center' },
   chart: { marginTop: spacing.md, gap: spacing.sm },

@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { shortcutList, shortcutOf } from '../src/app/shortcuts.js';
+import { deskGap, getDockMetrics, getLayoutMetrics, shelfGap, videoLayout } from '../src/theme/layout.js';
+
+const sizes = [[420, 560], [760, 600], [1000, 700], [1160, 720], [1336, 860], [1600, 900], [1920, 1032], [2560, 1400], [3440, 1400]];
+const deskOf = (width, height, more = {}) => getLayoutMetrics({ width, height, desk: true, ...more });
+
+test('the shelves of a window go from one side of the page to the other with whole covers', () => {
+  for (const [width, height] of sizes) for (const panel of [false, true]) {
+    const { contentWidth, shelfCount, shelfArtSize } = deskOf(width, height, { panel });
+    const taken = shelfCount * shelfArtSize + (shelfCount - 1) * shelfGap;
+    assert.ok(taken <= contentWidth && contentWidth - taken < shelfCount, `${width} ${panel}: ${taken} of ${contentWidth}`);
+    assert.ok(shelfArtSize >= 130 && shelfArtSize <= 240, `${width} ${panel}: covers of ${shelfArtSize}`);
+  }
+});
+
+test('the library, the page and what sounds share the window without leaving it', () => {
+  for (const [width, height] of sizes) {
+    const { sideNavWidth, panelWidth, gutter, contentWidth, fitsPanel } = deskOf(width, height, { panel: true });
+    assert.ok(sideNavWidth + panelWidth + contentWidth + 2 * gutter <= width, String(width));
+    assert.equal(panelWidth > 0, fitsPanel);
+  }
+  assert.equal(deskOf(420, 800, { panel: true }).sideNavWidth, 0);
+  assert.equal(deskOf(1100, 800, { panel: true }).panelWidth, 0);
+  assert.ok(deskOf(1336, 860, { panel: true }).panelWidth > 0);
+  assert.equal(deskOf(1336, 860).panelWidth, 0);
+});
+
+test('a wide window uses its width and a tablet keeps its measure', () => {
+  const desk = deskOf(1920, 1032);
+  assert.ok(desk.contentWidth > 1500);
+  assert.ok(getLayoutMetrics({ width: 1920, height: 1032 }).contentWidth <= 1040);
+});
+
+test('the player of a window has the song, what opens beside it and, where they fit, the queue', () => {
+  const small = deskOf(1000, 700);
+  assert.equal(small.deskPlayer, true);
+  assert.equal(small.deskQueueWidth, 0);
+  const large = deskOf(1920, 1032);
+  assert.ok(large.deskQueueWidth > 0);
+  for (const [width, height] of sizes) {
+    const { deskPlayer, playerPanelWidth, playerArtSize, deskPaneWidth, deskQueueWidth, gutter } = deskOf(width, height);
+    if (!deskPlayer) { assert.equal(deskPaneWidth, 0); continue; }
+    assert.ok(playerArtSize <= playerPanelWidth);
+    assert.ok(deskPaneWidth >= 280, `${width}: ${deskPaneWidth}`);
+    assert.ok(playerPanelWidth + deskGap + deskPaneWidth + (deskQueueWidth ? deskGap + deskQueueWidth : 0) <= width - 2 * gutter + 1, String(width));
+  }
+  assert.equal(getLayoutMetrics({ width: 1920, height: 1032 }).deskPlayer, false);
+});
+
+test('in a window the mini player floats over the foot of the page and only takes that from it', () => {
+  const layout = deskOf(1336, 860);
+  const playing = getDockMetrics(layout, { keyboardOpen: false, hasAccessory: true, height: 72 });
+  assert.equal(playing.bar, true);
+  assert.equal(playing.floating, false);
+  assert.ok(playing.bottomInset >= 72 && playing.bottomInset <= 90);
+  assert.equal(getDockMetrics(layout, { keyboardOpen: false, hasAccessory: false, height: 0 }).bottomInset, 0);
+  assert.equal(getDockMetrics(getLayoutMetrics({ width: 1024, height: 800 }), { keyboardOpen: false, hasAccessory: true, height: 72 }).bar, false);
+});
+
+test('the keys of the computer move the music, and leave alone whoever is writing', () => {
+  const type = (event, state) => shortcutOf(event, state)?.type ?? null;
+  assert.equal(type({ code: 'Space' }), 'toggle');
+  assert.equal(type({ code: 'Space' }, { pressing: true }), null);
+  assert.equal(type({ code: 'Space' }, { writing: true }), null);
+  assert.equal(type({ code: 'Space', repeat: true }), null);
+  assert.equal(type({ code: 'ArrowRight', ctrlKey: true }), 'next');
+  assert.equal(type({ code: 'ArrowRight', ctrlKey: true }, { writing: true }), null);
+  assert.equal(type({ code: 'ArrowRight', ctrlKey: true, repeat: true }), null);
+  assert.equal(type({ code: 'ArrowRight', shiftKey: true }), 'forward');
+  assert.equal(type({ code: 'ArrowLeft', shiftKey: true }), 'back');
+  assert.equal(type({ code: 'ArrowRight', shiftKey: true }, { writing: true }), null);
+  assert.equal(type({ code: 'ArrowRight' }), null);
+  assert.equal(type({ code: 'ArrowUp', ctrlKey: true, repeat: true }), 'louder');
+  assert.equal(type({ code: 'KeyF' }), 'favorite');
+  assert.equal(type({ code: 'KeyF', ctrlKey: true }), 'search');
+  assert.equal(type({ code: 'KeyF', ctrlKey: true }, { writing: true }), 'search');
+  assert.equal(type({ code: 'KeyL' }, { writing: true }), null);
+  // AltGr is how @ and # are written on a Spanish keyboard.
+  assert.equal(type({ code: 'KeyQ', ctrlKey: true, altKey: true }), null);
+  assert.equal(type({ code: 'KeyC', ctrlKey: true }), null);
+  assert.equal(type({ code: 'Digit9', ctrlKey: true }), null);
+  const sections = ['Digit1', 'Digit2', 'Numpad3', 'Digit4'].map(code => shortcutOf({ code, ctrlKey: true })?.tab);
+  assert.equal(new Set(sections).size, 4);
+  assert.ok(sections.every(Boolean));
+  assert.equal(new Set(shortcutList.map(({ keys }) => keys)).size, shortcutList.length);
+});
+
+test('a video in the player takes what its controls leave of the window', () => {
+  for (const [width, height] of sizes) {
+    const layout = deskOf(width, height);
+    const { playerWidth, playerArtSize, gutter } = videoLayout(layout);
+    if (!layout.deskVideoWidth) { assert.equal(videoLayout(layout), layout); assert.ok(width < 1000, String(width)); continue; }
+    assert.ok(playerArtSize >= 440, `${width}: ${playerArtSize}`);
+    assert.ok(playerWidth <= width - 2 * gutter, String(width));
+    assert.ok(playerArtSize * 9 / 16 <= height - 90, String(width));
+  }
+  const phone = getLayoutMetrics({ width: 390, height: 844 }, { top: 47, bottom: 34 });
+  assert.equal(videoLayout(phone), phone);
+});

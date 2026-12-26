@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { usePlayButton } from '../playback/nowPlaying.js';
 import { GlassGroup, GlassPressable } from '../theme/appearance.js';
@@ -8,6 +8,9 @@ import { spacing } from '../theme/tokens.js';
 import { usePane } from './ImmersivePage.js';
 
 const actionSize = 48;
+// The least that Reproducir takes, for text of the usual size and as far as its own grows.
+const playWidth = 148;
+const largestText = 1.6;
 
 /** One of the round buttons of a page: glass, with its glyph in the accent while it is on. */
 export function PageAction({ icon, label, hint, onPress, selected, disabled = false }) {
@@ -22,27 +25,28 @@ export function PageAction({ icon, label, hint, onPress, selected, disabled = fa
 }
 
 /**
- * What a playlist, an album, a mix or an artist can do with its songs, in one row: Aleatorio and the page's own buttons
- * (`children`) as round glass at one side, and Reproducir at the other, wide and light, which becomes Pausar while its songs
- * sound. With very large text it takes a row of its own. `plain` keeps it short in the header of a wide screen: at its start
+ * What a playlist, an album, a mix or an artist can do with its songs, in one row: Reproducir, wide and light, which becomes
+ * Pausar while its songs sound, and then Aleatorio and the page's own buttons (`children`) as round glass. With very large
+ * text it takes a row of its own. `plain` keeps it short in the header of a wide screen: at its start
  * or in the middle.
  * @param {{ of: string, tracks: any[], nav: any, plain?: 'start' | 'center', children?: React.ReactNode }} props
  */
 export function PageActions({ of, tracks, nav, plain, children }) {
   const { color, styles } = useFolioTheme();
+  const { fontScale } = useWindowDimensions();
   const none = !tracks.length;
   const { playing, onPress } = usePlayButton(tracks, () => nav.play(tracks[0], tracks));
   return (
     <GlassGroup spacing={spacing.sm} style={[ui.row, plain && ui.plain, plain && { alignSelf: plain === 'start' ? 'flex-start' : 'center' }]}>
+      <GlassPressable accessibilityRole="button" accessibilityLabel={playing ? 'Pausar' : `Reproducir ${of}`} accessibilityState={{ disabled: none }} disabled={none}
+        onPress={onPress} radius={actionSize / 2} tintColor={color.ink} style={[ui.play, { flexBasis: playWidth * Math.min(largestText, Math.max(1, fontScale)) }]} contentStyle={ui.playContent}>
+        <Ionicons accessible={false} name={playing ? 'pause' : 'play'} size={20} color={color.paper} />
+        <Text style={[styles.primaryActionText, ui.playText]} numberOfLines={1} maxFontSizeMultiplier={largestText}>{playing ? 'Pausar' : 'Reproducir'}</Text>
+      </GlassPressable>
       <View style={ui.round}>
         <PageAction icon="shuffle" label={`Reproducir ${of} en orden aleatorio`} disabled={none} onPress={() => nav.shufflePlay(tracks)} />
         {children}
       </View>
-      <GlassPressable accessibilityRole="button" accessibilityLabel={playing ? 'Pausar' : `Reproducir ${of}`} accessibilityState={{ disabled: none }} disabled={none}
-        onPress={onPress} radius={actionSize / 2} tintColor={color.ink} style={ui.play} contentStyle={ui.playContent}>
-        <Ionicons accessible={false} name={playing ? 'pause' : 'play'} size={20} color={color.paper} />
-        <Text style={[styles.primaryActionText, ui.playText]} numberOfLines={1} maxFontSizeMultiplier={1.6}>{playing ? 'Pausar' : 'Reproducir'}</Text>
-      </GlassPressable>
     </GlassGroup>
   );
 }
@@ -54,11 +58,11 @@ export function SmartShuffle({ tracks, nav }) {
 }
 
 const ui = StyleSheet.create({
-  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.md, alignSelf: 'stretch', marginTop: spacing.xs },
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, alignSelf: 'stretch', marginTop: spacing.xs },
   plain: { width: '100%', maxWidth: 400 },
   round: { flexDirection: 'row', gap: spacing.sm },
   action: { width: actionSize, height: actionSize },
-  play: { flexGrow: 1, flexBasis: 148, minHeight: actionSize },
+  play: { flexGrow: 1, minHeight: actionSize },
   playContent: { gap: spacing.sm, paddingHorizontal: spacing.lg },
   playText: { flexShrink: 1, fontSize: 16 },
 });

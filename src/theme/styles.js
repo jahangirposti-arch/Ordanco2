@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { corner, fonts, palettes, spacing, touch, type } from './tokens.js';
+import { alpha, corner, fonts, palettes, spacing, touch, type } from './tokens.js';
 
 export { corner, spacing, type };
 
@@ -32,6 +32,7 @@ function createStyles(color) { return StyleSheet.create({
     borderCurve: 'continuous', flexDirection: 'row', gap: spacing.md, alignItems: 'center' },
   sidebarTabSelected: { backgroundColor: color.ink + '14' },
   sidebarLabel: { ...type.callout, color: color.soft, flex: 1, textAlign: 'left' },
+  sidebarLabelSelected: { color: color.accent, fontWeight: '700' },
   sidebarActions: { marginTop: spacing.xl, alignSelf: 'flex-start', flexDirection: 'row', gap: spacing.xs },
 
   // Header
@@ -78,7 +79,6 @@ function createStyles(color) { return StyleSheet.create({
     backgroundColor: heroColor.button, alignItems: 'center', justifyContent: 'center',
   },
   collectionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, rowGap: spacing.lg },
-  coverFallback: { borderWidth: StyleSheet.hairlineWidth, borderColor: color.line, backgroundColor: color.dark },
   artworkCollage: { flexDirection: 'row', flexWrap: 'wrap', borderRadius: corner.lg, borderCurve: 'continuous', overflow: 'hidden' },
 
   // Buttons
@@ -94,7 +94,7 @@ function createStyles(color) { return StyleSheet.create({
   flexText: { flexShrink: 1 },
   textButton: { minHeight: touch.min, justifyContent: 'center', paddingHorizontal: spacing.xs },
   textButtonLabel: { ...type.subhead, fontWeight: '600', color: color.ink },
-  kickerAction: { ...type.kicker, color: color.soft },
+  kickerAction: { ...type.kicker, color: color.accent },
   // The play disc: solid ink inside a thin groove that marks it as the one control that plays.
   playButton: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: color.ink },
   playGroove: { alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: color.ink + '3D' },
@@ -141,7 +141,7 @@ function createStyles(color) { return StyleSheet.create({
   spindle: { position: 'absolute' },
   grow: { flex: 1, minWidth: 0 },
   accent: { color: color.accent },
-  iconButton: { flexShrink: 0, width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center' },
+  iconButton: { flexShrink: 0, width: touch.min, height: touch.min, borderRadius: touch.min / 2, alignItems: 'center', justifyContent: 'center' },
   iconCircle: { borderRadius: touch.min / 2, backgroundColor: color.wash },
   pressed: { opacity: .62 },
   disabled: { opacity: .38 },
@@ -164,10 +164,14 @@ function createStyles(color) { return StyleSheet.create({
   filters: { gap: spacing.sm },
   filterWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   searchSource: { flexDirection: 'row', gap: spacing.xs, minHeight: 36, maxWidth: '100%', alignItems: 'center',
-    paddingHorizontal: spacing.lg, paddingVertical: spacing.xs, borderRadius: corner.round, backgroundColor: 'transparent',
-    borderWidth: 1, borderColor: color.lineStrong },
-  // The chosen chip is a solid cream pill (teal by day); the others are outlined, as in the identity.
-  activeSearchSource: { backgroundColor: color.ink, borderColor: color.ink },
+    paddingHorizontal: spacing.lg, paddingVertical: spacing.xs, borderRadius: corner.round, backgroundColor: alpha(color.ink, .1),
+    borderWidth: 1, borderColor: 'transparent' },
+  // The chosen chip is a solid cream pill (teal by day); the others are a quiet fill, without an edge.
+  activeSearchSource: { backgroundColor: color.ink },
+  // Pages inside a page, by name: the one that is open is underlined.
+  textTabs: { flexDirection: 'row', gap: spacing.xl },
+  textTab: { minHeight: touch.min, justifyContent: 'center', alignItems: 'center' },
+  textTabLine: { position: 'absolute', left: 0, bottom: 4, height: 2.5, borderRadius: 2, backgroundColor: color.ink },
   chipText: { ...type.subhead, fontWeight: '600', color: color.ink, flexShrink: 1 },
   chipTextSelected: { color: color.paper },
 
@@ -191,17 +195,13 @@ function createStyles(color) { return StyleSheet.create({
 
   // Tab bar
   nav: { flexDirection: 'row', width: '100%', padding: spacing.xs },
-  navStacked: { flexWrap: 'wrap' },
   tab: { flex: 1, minHeight: 50, minWidth: 0, paddingHorizontal: spacing.xxs, paddingVertical: spacing.xs,
-    alignItems: 'center', justifyContent: 'center', gap: spacing.xxs, borderRadius: corner.xl, borderCurve: 'continuous' },
-  tabCompact: { minHeight: 44, flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-  tabStacked: { flexBasis: '50%', flexGrow: 0 },
+    alignItems: 'center', justifyContent: 'center', borderRadius: corner.xl, borderCurve: 'continuous' },
+  tabCompact: { minHeight: 44 },
   activeTab: { backgroundColor: color.ink + '14' },
   tabSelectionTrack: { position: 'absolute', top: spacing.xs, bottom: spacing.xs, start: spacing.xs, end: spacing.xs },
   tabSelectionPill: { flex: 1, alignSelf: 'flex-start', borderRadius: corner.xl, borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
-  tabLabel: { ...type.caption, fontWeight: '600', maxWidth: '100%', color: color.ink, textAlign: 'center' },
-  tabLabelSelected: { color: color.accent, fontWeight: '700' },
 
   // Now playing. The sums that make its cover and controls fit (layout.js) count on these spaces.
   playerMasthead: { maxWidth: 1024 },
@@ -243,9 +243,7 @@ function createStyles(color) { return StyleSheet.create({
   // Dock
   dockLayer: { zIndex: 2 },
   dock: { alignSelf: 'center', width: '100%', maxWidth: 664, paddingBottom: spacing.xs, gap: spacing.xs },
-  dockStack: { gap: spacing.sm },
   dockInline: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  floatingDock: { position: 'absolute', bottom: 0, left: 0, right: 0 },
   dockFade: { position: 'absolute', top: -spacing.xl, bottom: 0, left: 0, right: 0 },
   dockNotice: { alignSelf: 'center', borderRadius: corner.round, backgroundColor: color.elevated, borderWidth: StyleSheet.hairlineWidth, borderColor: color.lineStrong,
     paddingHorizontal: spacing.lg, paddingVertical: spacing.xs },

@@ -31,6 +31,9 @@
     "src/services/youtubeCredit.js",
     "src/services/youtubeGate.js",
     "src/services/syncedLyrics.js",
-    "src/library/genreChips.js"
+    "src/library/genreChips.js",
+    "src/sync/frame.js",
+    "src/sync/link.js",
+    "src/sync/merge.js"
   ]
 }

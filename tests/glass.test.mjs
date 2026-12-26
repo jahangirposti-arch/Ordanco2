@@ -39,7 +39,7 @@ function load(os, { api = false, available = false, version, theme = {}, target 
       isLiquidGlassAvailable: () => available, GlassView: 'GlassView', GlassContainer: 'GlassContainer',
     },
     'expo-blur': { BlurView: 'BlurView', BlurTargetView: 'BlurTargetView' },
-    'react-native-reanimated': { default: { View: 'View' }, __esModule: true },
+    'react-native-reanimated': { default: { View: 'View', createAnimatedComponent: type => 'Animated' + type }, __esModule: true, useAnimatedStyle: make => make() },
     './glide.js': { glide: {} },
     '../theme/context.js': { useFolioTheme: () => folio },
     '../theme/tokens.js': { blur: { clear: 32, chrome: 60, sheet: 80 } },
@@ -89,6 +89,15 @@ test('iOS 26 draws only Apple\'s glass: a filling GlassView with no border, glow
   assert.equal(dense.props.tintColor, palette.glassDense);
 });
 
+test('glass that changes size keeps its ends round, whatever its height', () => {
+  const moving = load('ios', { api: true, available: true }).GlassFill({ radius: 30, rounded: { get: () => 25 } });
+  const drawn = moving.type(moving.props);
+  assert.equal(drawn.type, 'AnimatedGlassView');
+  assert.equal(styleOf(drawn).borderRadius, 25);
+  // Elsewhere the ends are never rounder than the surface is tall, and nothing has to follow.
+  assert.notEqual(load('android').GlassFill({ radius: 30, rounded: { get: () => 25 } }).type, moving.type);
+});
+
 test('before iOS 26 the glass is a smooth semi-opaque surface with a 1 pt border, never a blur', () => {
   const fill = load('ios', { api: true, available: false }).GlassFill({ radius: 22, interactive: true });
   assert.equal(fill.type, 'View');
@@ -131,6 +140,18 @@ test('each role is one material, and floating chrome is all but opaque where not
   // Accessibility comes before any role.
   const solid = load('ios', { api: true, available: true, theme: { solidSurfaces: true } });
   assert.equal(styleOf(solid.GlassFill({ role: 'floating' })).backgroundColor, palette.wash);
+});
+
+test('over a dark page the dock is dark by day too, though native glass takes the light of the window', () => {
+  const fill = (scheme, appScheme, props) => load('ios', { api: true, available: true, theme: { scheme, appScheme } }).GlassFill(props).props;
+  const byDay = fill('dark', 'light', { role: 'floating' });
+  assert.equal(byDay.colorScheme, 'dark');
+  assert.equal(byDay.tintColor, palette.glassVeil);
+  assert.equal(fill('dark', 'dark', { role: 'floating' }).tintColor, undefined);
+  assert.equal(fill('light', 'light', { role: 'floating' }).tintColor, undefined);
+  // The controls of the page keep the clean material, and a dialog its own tint.
+  assert.equal(fill('dark', 'light', {}).tintColor, undefined);
+  assert.equal(fill('dark', 'light', { role: 'dialog' }).tintColor, palette.glassDense);
 });
 
 test('Reduce Transparency and Increase Contrast give an opaque surface on every platform', () => {
@@ -216,18 +237,18 @@ test('the app\'s own tab bar is plain glass material, with no light effects or s
   assert.equal(styleOf(dock).shadowOpacity, undefined);
 });
 
-test('Settings uses interactive native glass for its shortcuts and the logo accent for choices and switches', () => {
-  let native = true;
+test('every page of the settings opens from the first one, and choices, switches and icons take the logo accent', () => {
   const visits = [];
+  const changes = [];
   const color = { accent: '#0D3030', accentSoft: '#0D303017', onAccent: '#FFFFFF' };
   const modules = {
     react: { createElement: (type, props, ...children) => ({ type, props, children }), useState: initial => [initial, () => {}], useEffect() {} },
     'react-native': { View: 'View', Switch: 'Switch', StyleSheet: { create: obj => obj }, Platform: { OS: 'ios' } },
     '@expo/vector-icons/Feather': 'Icon',
     '../../app.json': { expo: { version: '1' } },
-    '../library/listeningLibrary.js': { isPrivateSession: () => false },
+    '../library/listeningLibrary.js': { isPrivateSession: () => false, updatePreferences: (library, patch) => { changes.push(patch); return library; } },
     '../theme/tokens.js': { brand: {}, corner: { lg: 16 }, spacing: { xs: 4 }, fonts: {}, touch: { min: 44 } },
-    '../theme/appearance.js': { useNativeGlass: () => native, useFolioTheme: () => ({ color, styles: {} }),
+    '../theme/appearance.js': { useNativeGlass: () => true, useOnGlass: () => false, useFolioTheme: () => ({ color, styles: {} }),
       GlassGroup: 'GlassGroup', GlassPressable: 'GlassPressable' },
     '../components/motion.js': { useClock: () => 0, PressableScale: 'PressableScale' },
   };
@@ -238,21 +259,20 @@ test('Settings uses interactive native glass for its shortcuts and the logo acce
   };
   const controls = evaluate('../src/components/Controls.js');
   modules['../components/Controls.js'] = controls;
-  const { SettingsScreen } = evaluate('../src/screens/SettingsScreen.js');
-  const screen = SettingsScreen({ imports: [], library: { profile: {}, preferences: { theme: 'light' } },
+  const { SettingsScreen, settingsPages } = evaluate('../src/screens/SettingsScreen.js');
+  const screen = SettingsScreen({ imports: [], library: { profile: {}, preferences: { theme: 'light', audioQuality: 'best', autoplay: false } }, setLibrary: change => change({}),
     nav: { openSettings: section => visits.push(section) } });
-  const home = screen.children[1];
-  const group = home.type(home.props).children.find(child => child?.type === 'GlassGroup');
-  for (const tile of group.children) {
-    const button = tile.type(tile.props);
-    assert.equal(button.type, 'GlassPressable');
-    assert.equal(button.props.accessibilityRole, 'button');
-    assert.equal(button.children[0].props.color, color.accent);
-    button.props.onPress();
-  }
-  assert.deepEqual(visits, ['appearance', 'quality', 'storage']);
-  native = false;
-  assert.equal(group.children[0].type(group.children[0].props).type, 'PressableScale');
+  /** Every element under one, whatever holds it. */
+  const all = element => (Array.isArray(element) ? element.flatMap(all) : element?.props !== undefined ? [element, ...all(element.children)] : []);
+  const [header, { children: [home] }] = screen.children;
+  const parts = [...all(header), ...all(home.type(home.props))];
+  parts.filter(part => part.type === 'PressableScale' || (part.type === controls.SettingRow && part.props.onPress)).forEach(part => part.props.onPress());
+  // The one of Windows only opens in the program for Windows.
+  assert.deepEqual([...visits].sort(), Object.keys(settingsPages).filter(page => page !== 'windows').sort());
+  const rows = parts.filter(part => part.type === controls.SettingRow);
+  rows.filter(row => row.props.onPress).forEach(row => assert.equal(controls.SettingRow(row.props).children[0].children[0].props.color, color.accent));
+  rows.filter(row => row.props.onToggle).slice(0, 2).forEach(row => row.props.onToggle(!row.props.toggle));
+  assert.deepEqual(changes.map(change => ({ ...change })), [{ audioQuality: 'light' }, { autoplay: true }]);
 
   const toggle = controls.SettingRow({ label: 'Sesión privada', toggle: true }).children[0].children.at(-1);
   assert.equal(toggle.type, 'Switch');

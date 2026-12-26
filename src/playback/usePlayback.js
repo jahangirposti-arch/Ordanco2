@@ -7,6 +7,7 @@ import { remoteCatalogId, remotePlaceholder, restoredTrack } from '../catalog/re
 import { getRemoteTracks, getMusicProvider, localMusicProvider, PlaybackUnavailableError, resolvePlayback } from '../catalog/musicProvider.js';
 import { canAdvanceQueue, canContinueQueue, initialPlaybackQueue, normalizePlaybackQueue, playbackQueueReducer } from './playbackQueue.js';
 import { getMusicEntities, rememberMusicEntities } from '../library/deviceLibrary.js';
+import { keepCover } from '../library/videoThumbnails.js';
 import { isYouTubeRecording, playsFromYouTube } from '../services/youtubeData.js';
 import { forgetAudioLink, prepareYouTubeAudio, resolveYouTubeAudio } from '../services/youtubePlayback.js';
 import { clearAnimatedArtwork, showAnimatedArtwork } from './animatedArtwork.js';
@@ -203,7 +204,7 @@ async function resolveSource(track, signal, { localTracks, audioQuality }) {
   // Native asset handles can change after an app update. Resolve local history by its stable ID.
   const playbackTrack = isLocal ? localTracks.find(entry => entry.id === track.id) : track;
   if (!playbackTrack) throw new PlaybackUnavailableError('missing_source');
-  const source = youtube ? await resolveYouTubeAudio(playbackTrack, signal)
+  const source = youtube ? await resolveYouTubeAudio(playbackTrack, signal, { light: audioQuality === 'light' })
     : await resolvePlayback(playbackTrack, signal, { quality: audioQuality });
   if (source == null) throw new Error(nativeError);
   return { ...splitSource(source), isLocal, playbackTrack };
@@ -283,7 +284,8 @@ async function unpackSession(raw, localTracks, knownTracks, controller) {
     }
   }
   const remoteById = new Map(remoteTracks.map(track => [track.id, track]));
-  const knownById = new Map(knownTracks.map(track => [track.id, track]));
+  const knownById = new Map();
+  for (const track of knownTracks) knownById.set(track.id, keepCover(track, knownById.get(track.id)));
   const getTrack = id => {
     if (typeof id !== 'string') return null;
     return remoteIds.has(id) ? restoredTrack(id, remoteById.get(id), knownById.get(id), metadataPending) : localById.get(id) ?? null;
@@ -326,14 +328,22 @@ function refreshMetadata(session, tracks, ids) {
   return { ...refreshed, repeat: session.repeat, revision: session.revision };
 }
 
-function metadataFor(track) {
+function metadataFor(track, coverAddress) {
+  let artworkUrl = track.artworkUrl;
+  try {
+    artworkUrl = coverAddress(track);
+  } catch {
+    // The song plays all the same: the lock screen goes without that cover.
+  }
   return {
     title: track.title,
     artist: track.artist,
     albumTitle: track.albumTitle ?? track.album ?? undefined,
-    artworkUrl: track.artworkUrl,
+    artworkUrl,
   };
 }
+
+const trackArtwork = track => track.artworkUrl;
 
 function tellListener(onEvent, type, observation, seconds = 0) {
   onEvent?.({
@@ -361,13 +371,15 @@ export function usePlayback({
   onEvent,
   openVideo,
   autoplay = false,
-  audioQuality = 'lossless',
+  audioQuality = 'best',
   recommendNext,
   restoreSession = true,
   normalizeVolume = true,
   crossfade = 0,
   volume = 1,
   resumeAt,
+  // Where the lock screen finds the cover of a song.
+  coverAddress = trackArtwork,
 }) {
   // The audio engine runs exactly as it is written: the React Compiler leaves it alone.
   'use no memo';
@@ -458,8 +470,8 @@ export function usePlayback({
   useEffect(() => previewVolume(volume), [previewVolume, volume]);
 
   useEffect(() => {
-    options.current = { localTracks, knownTracks, onEvent, openVideo, autoplay, audioQuality, recommendNext, normalizeVolume, crossfade, resumeAt };
-  }, [localTracks, knownTracks, onEvent, openVideo, autoplay, audioQuality, recommendNext, normalizeVolume, crossfade, resumeAt]);
+    options.current = { localTracks, knownTracks, onEvent, openVideo, autoplay, audioQuality, recommendNext, normalizeVolume, crossfade, resumeAt, coverAddress };
+  }, [localTracks, knownTracks, onEvent, openVideo, autoplay, audioQuality, recommendNext, normalizeVolume, crossfade, resumeAt, coverAddress]);
 
   /** Move one deck's volume from `from` to `to` over `ms`, replacing any ramp already running on it. */
   const ramp = useCallback((index, from, to, ms, done) => {
@@ -610,7 +622,7 @@ export function usePlayback({
       const active = observation.current;
       if (active && active.track.id === refreshed.current?.id) {
         active.track = refreshed.current;
-        if (!active.video) player.updateLockScreenMetadata(metadataFor(active.track));
+        if (!active.video) player.updateLockScreenMetadata(metadataFor(active.track, options.current.coverAddress));
       }
       setSession(refreshed);
       scheduleSave(200);
@@ -642,7 +654,7 @@ export function usePlayback({
       if (action.type === 'clear-session') clearStandby();
       // The previous song's moving cover leaves with it; the new one arrives once its audio is ready.
       clearAnimatedArtwork();
-      if (next.current) player.updateLockScreenMetadata(metadataFor(next.current));
+      if (next.current) player.updateLockScreenMetadata(metadataFor(next.current, options.current.coverAddress));
       else player.clearLockScreenControls();
       if (action.type === 'restore' && next.current) {
         updatePhase(next.revision, 'restored', action.seconds);
@@ -874,7 +886,7 @@ export function usePlayback({
         if (!standby?.playing) decks.setGain(decks.index, active.gain);
         if (customMediaControls) {
           // Next and previous on the lock screen, headphones and car reach the app's own queue (patches/expo-audio).
-          player.setActiveForLockScreen(true, metadataFor(selectedTrack), selectedTrack.live
+          player.setActiveForLockScreen(true, metadataFor(selectedTrack, options.current.coverAddress), selectedTrack.live
             ? { isLiveStream: true, showNextTrack: true, showPreviousTrack: true }
             : { showSeekBackward: true, showSeekForward: true, showNextTrack: true, showPreviousTrack: true });
           // iOS 26: the cover moves on the Lock Screen, as in Apple Music.
@@ -1036,7 +1048,7 @@ export function usePlayback({
       && isYouTubeRecording(track) && standbyRef.current?.trackId !== track.id && !(warmed.current.get(track.id) > Date.now() - warmLifetime));
     if (!upcoming.length) return;
     for (const track of upcoming) warmed.current.set(track.id, Date.now());
-    upcoming.reduce((done, track) => done.then(() => prepareYouTubeAudio(track)).catch(() => {}), Promise.resolve());
+    upcoming.reduce((done, track) => done.then(() => prepareYouTubeAudio(track, { light: options.current.audioQuality === 'light' })).catch(() => {}), Promise.resolve());
   }, [nativeStatus]);
 
   /**

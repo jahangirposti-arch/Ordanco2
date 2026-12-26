@@ -1,3 +1,5 @@
+import { keepCover } from '../library/videoThumbnails.js';
+
 /** @param {unknown} id */
 export function remoteCatalogId(id) {
   if (typeof id !== 'string') return null;
@@ -39,11 +41,12 @@ export function remotePlaceholder(id, pending) {
 
 /**
  * A song of a restored session: as the catalog returns it now; when it does not answer, as the library remembers it, so
- * the song you left half way keeps its title and cover without a connection; and a placeholder when nobody knows it.
- * @template {{ id: string, title?: string, metadataPending?: boolean }} T
+ * the song you left half way keeps its title and cover without a connection; and a placeholder when nobody knows it. A song
+ * left with the cover of its album comes back with it.
+ * @template {import('../library/videoThumbnails.js').Covered & { id: string, title?: string, metadataPending?: boolean }} T
  * @param {string} id @param {T | undefined} remote @param {T | undefined} known @param {boolean} pending
  */
 export function restoredTrack(id, remote, known, pending) {
-  if (remote && !remote.metadataPending) return remote;
+  if (remote && !remote.metadataPending) return keepCover(remote, known);
   return known?.title ? known : remote ?? remotePlaceholder(id, pending);
 }

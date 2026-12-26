@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { lastPress, menuGutter, menuPlace, notePress } from '../src/components/menuPlace.js';
 import { shareMessage, totalDuration } from '../src/library/playlistText.js';
-import { lineClimb, lineReach } from '../src/playback/dockLine.js';
 import { playsFrom } from '../src/playback/nowPlaying.js';
+import { ringTurn } from '../src/playback/ringTurn.js';
 import { recordingIndex } from '../src/playback/recordingIdentity.js';
 
 const screen = { width: 390, height: 844 };
@@ -26,6 +26,20 @@ test('a menu opens under the finger, over it near the foot of the screen, and ne
   for (const x of [0, 40, 195, 350, 390]) for (const y of [0, 60, 300, 420, 600, 843]) fits(menuPlace({ x, y }, menu, screen, insets));
   // One asked for from the right opens towards the middle.
   assert.ok(menuPlace({ x: 370, y: 100 }, menu, screen, insets).left < 370 - menu.width / 2);
+});
+
+test('a menu leaves the dock in sight, unless it needs that room to be whole', () => {
+  const dock = 160;
+  const song = { width: 266, height: 312 };
+  for (const y of [100, 400, 473, 600, 700, 760, 843]) {
+    const place = menuPlace({ x: 370, y }, song, screen, insets, dock);
+    fits(place, song);
+    assert.ok(place.top + place.height <= screen.height - dock, `${y}: ${place.top + place.height}`);
+  }
+  const long = { width: 266, height: 650 };
+  const place = menuPlace({ x: 370, y: 400 }, long, screen, insets, dock);
+  fits(place, long);
+  assert.equal(place.height, 650);
 });
 
 test('a menu taller than the screen is cut to it, and one without a finger opens in the middle', () => {
@@ -63,25 +77,20 @@ test('a playlist as text lists its first forty songs and says how many are left'
   assert.ok(!lines.some(line => line.startsWith('41.')));
 });
 
-test('the line of the mini player goes from one end of the capsule to the other without going back', () => {
-  for (const [width, height] of [[366, 64], [300, 48], [120, 60]]) {
-    assert.ok(Math.abs(lineReach(1, width, height) + lineReach(0, width, height) - 1) < 1e-9, 'both ends climb the same');
-    assert.ok(lineReach(0, width, height) >= 0 && lineReach(1, width, height) <= 1);
-    assert.ok(Math.abs(lineReach(.5, width, height) - .5) < 1e-9);
-    let before = -1;
-    for (let part = 0; part <= 1.0001; part += .01) {
-      const reach = lineReach(part, width, height);
-      assert.ok(reach > before, `${width}x${height} at ${part}`);
-      before = reach;
-    }
+test('the ring of the mini player fills one half and then the other, and never goes past the whole of it', () => {
+  const turned = part => { const { first, second } = ringTurn(part); return first + second; };
+  let before = turned(0) - 1;
+  for (let part = 0; part <= 1.0001; part += .01) {
+    assert.ok(turned(part) > before, `at ${part}`);
+    before = turned(part);
   }
-  // It starts part way up the round end, not at its foot nor at the edge of the capsule.
-  const start = lineReach(0, 366, 64) * 366;
-  assert.ok(start > 0 && start < 32);
-  assert.ok(lineClimb > 0 && lineClimb < .5);
-  // Before the capsule is measured it is a plain bar.
-  assert.equal(lineReach(.4, 0, 0), .4);
-  assert.equal(lineReach(7, 366, 64), lineReach(1, 366, 64));
+  // The second half waits for the first one to be whole.
+  assert.equal(ringTurn(.3).second, ringTurn(0).second);
+  assert.equal(ringTurn(.5).first, ringTurn(1).first);
+  assert.equal(ringTurn(1).first - ringTurn(0).first, 180);
+  assert.equal(ringTurn(1).second - ringTurn(0).second, 180);
+  assert.deepEqual(ringTurn(7), ringTurn(1));
+  assert.deepEqual(ringTurn(-1), ringTurn(0));
 });
 
 test('a page pauses what plays only when it was started from its songs', () => {
