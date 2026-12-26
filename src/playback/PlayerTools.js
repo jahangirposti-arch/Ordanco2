@@ -1,5 +1,5 @@
 import React from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { selection } from '../components/haptics.js';
 import { PressableScale, useClock } from '../components/motion.js';
@@ -9,8 +9,6 @@ import { AudioOutputControl } from './audioOutput.js';
 
 const toolHeight = 40;
 const pairWidth = 58;
-// Windows chooses by itself where the sound comes out.
-const choosesOutput = Platform.OS !== 'web';
 
 /** What is left of the sleep timer, as its button says it; null when there is none. */
 function sleepText(sleep, now) {
@@ -47,10 +45,10 @@ export function PlayerTools({ audio, pane = null, withQueue = pane === 'queue', 
     <View style={ui.row}>
       <SideTool icon="list" label={waiting ? `Cola, ${waiting} canciones` : 'Cola'} selected={withQueue} onPress={() => open('queue')} />
       <View style={ui.pair}>
-        {choosesOutput ? <View style={[ui.half, ui.start, half]}><AudioOutputControl controlStyle={ui.output} /></View> : null}
+        <View style={[ui.half, ui.start, half]}><AudioOutputControl controlStyle={ui.output} /></View>
         <PressableScale accessibilityRole="button" onPress={() => { selection(); onPage('sleep'); }} scaleTo={.94} hitSlop={{ top: 4, bottom: 4, right: 6 }}
           accessibilityLabel={!sleep ? 'Temporizador de apagado' : `Temporizador activo: ${sleep.mode === 'track' ? 'al terminar la canción' : timer.replace('min', 'minutos')}`}
-          accessibilityState={{ selected: Boolean(sleep) }} style={[ui.half, choosesOutput ? ui.end : ui.alone, half, timer && ui.running]}>
+          accessibilityState={{ selected: Boolean(sleep) }} style={[ui.half, ui.end, half, timer && ui.running]}>
           {timer ? <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={[ui.timer, { color: color.accent }]}>{timer}</Text>
             : <Ionicons accessible={false} name="stopwatch-outline" size={22} color={color.ink} />}
         </PressableScale>
@@ -68,7 +66,6 @@ const ui = StyleSheet.create({
   half: { width: pairWidth, height: toolHeight, alignItems: 'center', justifyContent: 'center', borderRadius: 6, borderCurve: 'continuous' },
   start: { borderTopLeftRadius: toolHeight / 2, borderBottomLeftRadius: toolHeight / 2 },
   end: { borderTopRightRadius: toolHeight / 2, borderBottomRightRadius: toolHeight / 2 },
-  alone: { borderRadius: toolHeight / 2 },
   running: { width: 'auto', minWidth: pairWidth, paddingHorizontal: 12 },
   timer: { fontSize: 13, lineHeight: 17, fontWeight: '700', fontVariant: ['tabular-nums'] },
   // The system's button only answers inside its own frame.

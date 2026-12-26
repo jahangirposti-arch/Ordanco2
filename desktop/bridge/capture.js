@@ -67,7 +67,8 @@ export async function captureRef(target, { format = 'png', quality = 1, width, h
   styles.textContent = await stylesFor(element, data);
   body.setAttribute('style', `width:${shown.width}px;height:${shown.height}px;display:flex;flex-direction:column`);
   body.append(styles, copy);
-  const drawing = `<svg xmlns="http://www.w3.org/2000/svg" width="${across}" height="${down}" viewBox="0 0 ${shown.width} ${shown.height}">`
+  // The view fills the image even if its shape is not quite the one asked for: a fraction of a pixel left at the sides would be seen through.
+  const drawing = `<svg xmlns="http://www.w3.org/2000/svg" width="${across}" height="${down}" viewBox="0 0 ${shown.width} ${shown.height}" preserveAspectRatio="none">`
     + `<foreignObject width="100%" height="100%">${new XMLSerializer().serializeToString(body)}</foreignObject></svg>`;
 
   const image = new Image();

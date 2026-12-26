@@ -9,7 +9,7 @@ import { useGenreShelves, useYouTubeMusicFeed } from '../library/useYouTubeMusic
 import { chipsForGenres } from '../library/genreChips.js';
 import { rankedListening } from '../library/listeningStats.js';
 import { useAutoPlaylists } from '../library/useAutoPlaylists.js';
-import { genreShelfTitles, homePlaylists, recentlyAdded } from '../library/homeShelves.js';
+import { genreShelfTitles, homePlaylists, oncePerSong, recentlyAdded } from '../library/homeShelves.js';
 import { PlaylistCover, playlistTone } from '../library/PlaylistCover.js';
 import { youtubeVideoId } from '../services/youtubeData.js';
 import { AmbientLight } from '../components/AmbientLight.js';
@@ -52,8 +52,8 @@ function dateLine(now, hour) {
 }
 
 /** The cover of what plays lights the page, or that of the last song when nothing does. */
-function HomeLight({ track }) {
-  return <AmbientLight track={use(NowPlaying)?.track ?? track} />;
+function HomeLight({ track, layout }) {
+  return <AmbientLight track={use(NowPlaying)?.track ?? track} layout={layout} />;
 }
 
 /** The song that was left halfway, for when there is nothing in the player to go on with. */
@@ -158,18 +158,25 @@ export const DiscoverScreen = React.memo(function DiscoverScreen({ library, layo
   const genrePicks = useMemo(() => chipsForGenres(feed.chips, genres), [feed.chips, genres]);
   const genreShelves = useGenreShelves(genrePicks, active && listened && !chip);
   // Only YouTube Music songs: what you played from other catalogs stays in Library.
-  const playedOnYouTube = useMemo(() => recentTracks.filter(track => youtubeVideoId(track)).slice(0, 12), [recentTracks]);
+  const playedOnYouTube = useMemo(() => oncePerSong(recentTracks.filter(track => youtubeVideoId(track))).slice(0, 12), [recentTracks]);
   // Spotify's shortcuts: the albums and playlists you saved, the artists you follow and your latest songs.
+  // The song to go on with is not repeated among them.
+  const continueTrack = resume && youtubeVideoId(resume) ? resume : null;
+  const leadId = continueTrack?.id;
   const shortcuts = useMemo(() => [
     ...library.savedAlbums.filter(item => isYouTubeCollectionId(item.id) && item.title).slice(0, 3),
     ...library.followedArtists.filter(item => isYouTubeArtistId(item.id) && item.name).slice(0, 2),
-    ...playedOnYouTube,
+    ...oncePerSong(playedOnYouTube, continueTrack),
   ].filter((entry, index, list) => list.findIndex(other => other.id === entry.id) === index),
-  [library.savedAlbums, library.followedArtists, playedOnYouTube]);
-  const continueTrack = resume && youtubeVideoId(resume) ? resume : null;
-  // The song to go on with is not repeated among the shortcuts.
-  const leadId = continueTrack?.id;
+  [library.savedAlbums, library.followedArtists, playedOnYouTube, continueTrack]);
   const quickPicks = useMemo(() => shortcuts.filter(entry => entry.id !== leadId).slice(0, layout.desk ? 12 : 6), [shortcuts, leadId, layout.desk]);
+  // On a computer there is room for so many of them that few of the last songs are left for the foot of the page: only those are there.
+  const again = useMemo(() => {
+    if (!layout.desk) return playedOnYouTube;
+    const seen = new Set([leadId, ...quickPicks.map(entry => entry.id)]);
+    const left = playedOnYouTube.filter(entry => !seen.has(entry.id));
+    return left.length > 2 ? left : [];
+  }, [layout.desk, leadId, playedOnYouTube, quickPicks]);
   const lightTrack = youtube.seed ?? youtube.forYou[0] ?? playedOnYouTube[0] ?? feed.shelves[0]?.entries.find(entry => youtubeVideoId(entry));
   const playlists = useMemo(() => homePlaylists(library.lists, library.preferences.pinned), [library.lists, library.preferences.pinned]);
   const added = useMemo(() => recentlyAdded(savedTracks, [leadId, ...quickPicks.map(entry => entry.id)]), [savedTracks, leadId, quickPicks]);
@@ -192,7 +199,7 @@ export const DiscoverScreen = React.memo(function DiscoverScreen({ library, layo
 
   return (
     <>
-      <HomeLight track={waveCover} />
+      <HomeLight track={waveCover} layout={layout} />
       <HomeHeader date={dateLine(now, hour)} greeting={greeting} name={name} layout={layout} editable={editable} nav={nav} />
 
       <MoodChips chips={feed.chips} value={chip} onChange={setChip} />
@@ -216,7 +223,8 @@ export const DiscoverScreen = React.memo(function DiscoverScreen({ library, layo
           </View>
         </View>
 
-        {playlists.length ? <>
+        {/* In the window of a computer they are always in sight, along its side. */}
+        {playlists.length && !layout.onTable ? <>
           <SectionHeader title="Tus playlists" action="Ver todo" actionLabel="Ver todas tus playlists" onAction={() => nav.openLibrarySection('Playlists')} />
           <FlatList horizontal data={playlists} keyExtractor={list => list.id} showsHorizontalScrollIndicator={false}
             style={edge.style} contentContainerStyle={[ui.ownShelf, edge.content]} initialNumToRender={4} windowSize={3}
@@ -280,9 +288,9 @@ export const DiscoverScreen = React.memo(function DiscoverScreen({ library, layo
         <ArtistRow title="Artistas que te pueden gustar" caption="Parecidos a los que escuchas"
           artists={youtube.similar} layout={layout} nav={nav} />
 
-        {playedOnYouTube.length ? <>
+        {again.length ? <>
           <SectionHeader title="Vuelve a escuchar" />
-          <Columns layout={layout}><SongList songs={playedOnYouTube.slice(0, inRow > 1 ? inRow * 3 : 5)} nav={nav} largeText={layout.largeText} /></Columns>
+          <Columns layout={layout}><SongList songs={again.slice(0, inRow > 1 ? inRow * 3 : 5)} nav={nav} largeText={layout.largeText} /></Columns>
         </> : null}
       </>}
     </>

@@ -239,15 +239,18 @@ export class LivingCover {
     this.wake();
   }
 
-  /** Whether it is on the screen, with nothing over it. */
+  /** Whether it is on the screen, with nothing over it. The one at the head of a page has the page over it, until its veil closes. */
   seen() {
     const { left, top, width, height } = this.canvas.getBoundingClientRect();
     // The picture is beside the canvas, in the same box or in the one around it.
     const host = this.canvas.parentElement?.parentElement;
     if (!width || !host) return false;
+    const page = this.canvas.closest('[data-picture-page]');
+    const veil = page?.querySelector('[data-veil]');
+    if (veil && Number(getComputedStyle(veil).opacity) > .97) return false;
     return [[.5, .5], [.12, .12], [.88, .88]].some(([x, y]) => {
       const over = document.elementFromPoint(left + width * x, top + height * y);
-      return Boolean(over) && (host.contains(over) || over.contains(host));
+      return Boolean(over) && (host.contains(over) || over.contains(host) || Boolean(page?.contains(over)));
     });
   }
 
@@ -327,18 +330,21 @@ export class LivingCover {
   }
 }
 
-/** Follows the pointer over `element` until what it returns is called. @param {HTMLElement} element @param {LivingCover} living */
-export function followPointer(element, living) {
+/** Follows the pointer over `element` until what it returns is called: `within` is what gets it, when `element` is under something. @param {HTMLElement} element @param {LivingCover} living @param {Element} [within] */
+export function followPointer(element, living, within = element) {
+  const leave = () => { if (living.pointer.over) living.point(); };
   const move = event => {
     if (event.pointerType !== 'mouse') return;
     const { left, top, width, height } = element.getBoundingClientRect();
-    living.point((event.clientX - left) / width * 2 - 1, (event.clientY - top) / height * 2 - 1);
+    const x = (event.clientX - left) / width * 2 - 1;
+    const y = (event.clientY - top) / height * 2 - 1;
+    if (within !== element && Math.max(Math.abs(x), Math.abs(y)) > 1) leave();
+    else living.point(x, y);
   };
-  const leave = () => living.point();
-  element.addEventListener('pointermove', move, { passive: true });
-  element.addEventListener('pointerleave', leave);
+  within.addEventListener('pointermove', move, { passive: true });
+  within.addEventListener('pointerleave', leave);
   return () => {
-    element.removeEventListener('pointermove', move);
-    element.removeEventListener('pointerleave', leave);
+    within.removeEventListener('pointermove', move);
+    within.removeEventListener('pointerleave', leave);
   };
 }

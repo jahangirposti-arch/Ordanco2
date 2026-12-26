@@ -1,8 +1,8 @@
-/** The picture of an artist page, best first: YouTube Music cuts any of its images to a portrait around the face. */
-export function portraitUrls(artist) {
+/** The picture of an artist page, best first: YouTube Music cuts any of its images to a portrait around the face, or to a wide one (`lies`). */
+export function portraitUrls(artist, lies = false) {
   const urls = [...artist.artworkLargeUrls ?? [], ...artist.artworkUrls ?? [], artist.artworkUrl].filter(Boolean);
   const portraits = urls.filter(url => /googleusercontent\.com\/[^?]*=w\d+-h\d+[^/]*$/.test(url))
-    .map(url => url.replace(/=w\d+-h\d+[^/]*$/, '=w1080-h1440-p-l90-rj'));
+    .map(url => url.replace(/=w\d+-h\d+[^/]*$/, lies ? '=w1530-h900-p-l90-rj' : '=w1080-h1440-p-l90-rj'));
   return [...new Set([...portraits, ...urls])];
 }
 

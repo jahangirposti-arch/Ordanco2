@@ -12,10 +12,11 @@ import { SavedCheck } from './SavedCheck.js';
 import { impact } from './haptics.js';
 import { longPress } from './longPress.js';
 import { useFolioTheme } from '../theme/appearance.js';
-import { corner, fonts, spacing, springs } from '../theme/tokens.js';
+import { alpha, corner, fonts, lengthColumn, songRow, spacing, springs, touch } from '../theme/tokens.js';
 import { formatTime } from '../catalog/catalog.js';
 import { splitTitle } from '../catalog/cleanTitle.js';
 import { useOnline } from '../app/useOnline.js';
+import { songRow as rowOf } from '../desk/index.js';
 import { remoteCatalogId, remoteCatalogName } from '../catalog/remoteCatalog.js';
 import { playsOffline } from '../library/offline.js';
 import { swipeActionFor } from '../library/swipeActions.js';
@@ -47,15 +48,15 @@ function SwipeHint({ offset, side, icon, label, fill, tint }) {
 
 /**
  * A song that can be dragged to either side, each with an action of swipeActions.js, or none: that side stays still.
- * The song's options offer the same.
+ * The song's options offer the same. `still` is while songs are being chosen with a mouse, when the row stays the one it was.
  */
-function SwipeRow({ saved, right, left, onSwipe, children }) {
+function SwipeRow({ saved, right, left, onSwipe, still, children }) {
   const { color, reduceMotion } = useFolioTheme();
   const toRight = right?.id;
   const toLeft = left?.id;
   const offset = useSharedValue(0);
   const armed = useSharedValue(0);
-  const gesture = useMemo(() => Gesture.Pan().activeOffsetX([-22, 22]).failOffsetY([-12, 12])
+  const gesture = useMemo(() => Gesture.Pan().enabled(!still).activeOffsetX([-22, 22]).failOffsetY([-12, 12])
     .onUpdate(event => {
       offset.set(Math.max(toLeft ? -swipeEnd : 0, Math.min(toRight ? swipeEnd : 0, event.translationX * .8)));
       const side = offset.get() > swipeReach ? 1 : offset.get() < -swipeReach ? -1 : 0;
@@ -71,7 +72,7 @@ function SwipeRow({ saved, right, left, onSwipe, children }) {
     .onFinalize(() => {
       armed.set(0);
       offset.set(reduceMotion ? 0 : withSpring(0, springs.snap));
-    }), [armed, offset, onSwipe, reduceMotion, toLeft, toRight]);
+    }), [armed, offset, onSwipe, reduceMotion, still, toLeft, toRight]);
   const moving = useAnimatedStyle(() => ({ transform: [{ translateX: offset.get() }] }));
   const hint = ({ id, icon, label }) => (id === 'favorite' ? { icon, label: saved ? 'Quitar' : label, fill: color.accent, tint: color.onAccent }
     : { icon, label, fill: color.elevated, tint: color.ink });
@@ -93,18 +94,20 @@ const spokenActions = [{ name: 'longpress', label: 'Opciones' }, { name: 'next',
  * What the rows show of the app, from the one place that knows it (Listener): the song that sounds, the saved ones and the
  * ones being chosen. `manner` is how every row is and what it does, and it hardly ever changes. The lists do not hear of
  * any of it, only their rows: a new song draws two of them again, not the pages they are on.
- * @typedef {{ roomy?: boolean, expandedText: boolean, editable: boolean, hideUnplayable: boolean, swipeRight: string, swipeLeft: string, onPlay: Function, onSave: Function,
- *   onOptions: Function, onSwipe: Function, onPick: Function | null }} RowManner
+ * With a `mouse`, what a click does depends on the keys that are down, and `onPress` is asked; `roomy` is that a row has the width of a table.
+ * @typedef {{ roomy?: boolean, mouse?: boolean, expandedText: boolean, editable: boolean, hideUnplayable: boolean, swipeRight: string, swipeLeft: string, onPlay: Function, onSave: Function,
+ *   onOptions: Function, onSwipe: Function, onPick: Function | null, onPress?: Function }} RowManner
  */
 export const SongRows = createContext(/** @type {{ currentId?: string, playing: boolean, savedIndex: { find: Function }, picked?: Map<string, any>, manner: RowManner } | null} */ (null));
 
-// It answers the pointer whole (desktop/bridge/surface.js).
-const hover = { dataSet: { row: '' } };
+/** On a computer the row answers the pointer whole (desktop/bridge/surface.js), and is chosen, carried and gone through with the keys (src/desk/). */
+const held = (track, playOrder) => ({ ref: rowOf(track, playOrder), dataSet: { row: '', song: track.id } });
+const tapped = { dataSet: { songtap: '' } };
 
 const TrackRow = React.memo(function TrackRow({ track, playOrder, manner, picked, saved, active, playing, showSource, number, ranked, ownArtist, offline }) {
   const { color, styles } = useFolioTheme();
-  const { expandedText, editable, swipeRight, swipeLeft } = manner;
-  const onPlay = () => manner.onPlay(track, playOrder);
+  const { expandedText, editable, mouse, swipeRight, swipeLeft } = manner;
+  const onPlay = event => (mouse ? manner.onPress(track, playOrder, event) : manner.onPlay(track, playOrder));
   const onSave = () => manner.onSave(track);
   const onOptions = () => manner.onOptions(track);
   const onSwipe = action => manner.onSwipe(action, track);
@@ -118,11 +121,12 @@ const TrackRow = React.memo(function TrackRow({ track, playOrder, manner, picked
   const unavailable = track.isPlayable === false;
   const picking = Boolean(onPick);
   // Alone in the width of the page of a computer, it says more.
-  const whole = manner.roomy && !use(InColumns);
+  const whole = manner.roomy && !use(InColumns) && !number;
   const row = (
-    <View {...(manner.roomy ? hover : null)} style={[styles.trackRow, manner.roomy && ui.roomy, (unavailable || offline) && styles.disabled]}>
-      <Pressable accessibilityRole={picking ? 'checkbox' : 'button'}
-        accessibilityState={picking ? { checked: picked } : { selected: active, disabled: unavailable }}
+    <View {...(mouse ? held(track, playOrder) : null)} style={[styles.trackRow, mouse && ui.held, mouse && picked && { backgroundColor: alpha(color.accent, .16) }, (unavailable || offline) && styles.disabled]}>
+      {/* In a page a button is another element than a box to mark, and changing one for the other would leave the keyboard nowhere. */}
+      <Pressable accessibilityRole={picking && !mouse ? 'checkbox' : 'button'}
+        accessibilityState={!picking ? { selected: active || (mouse && picked), disabled: unavailable } : mouse ? { selected: picked } : { checked: picked }}
         accessibilityLabel={picking ? `${track.title}, ${track.artist ?? ''}` : `${playing ? 'Sonando: ' : 'Reproducir '}${track.title}, ${track.artist ?? ''}${offline ? ', necesita conexión' : ''}`}
         accessibilityHint={picking ? undefined : 'Mantén pulsado para ver más opciones'}
         accessibilityActions={picking ? undefined : !editable ? spokenActions.slice(0, 1)
@@ -132,7 +136,7 @@ const TrackRow = React.memo(function TrackRow({ track, playOrder, manner, picked
           if (action === 'longpress') onOptions();
           else onSwipe(action);
         }}
-        disabled={unavailable && !picking} onPress={onPick ?? onPlay} onLongPress={picking ? undefined : onOptions} delayLongPress={380}
+        {...(mouse ? tapped : null)} disabled={unavailable && !picking} onPress={mouse ? onPlay : onPick ?? onPlay} onLongPress={picking && !mouse ? undefined : onOptions} delayLongPress={380}
         style={({ pressed }) => [styles.trackTap, pressed && styles.pressed]}>
         {ranked ? <Text style={[ui.rank, { color: active ? color.accent : color.faint }]} maxFontSizeMultiplier={1.3}>{number}</Text> : null}
         {number && !ranked ? (
@@ -141,7 +145,7 @@ const TrackRow = React.memo(function TrackRow({ track, playOrder, manner, picked
           </View>
         ) : (
           <View>
-            <Artwork track={track} size={ranked ? 44 : 48} />
+            <Artwork track={track} size={ranked ? songRow.ranked : songRow.cover} />
             {active ? (
               <View pointerEvents="none" style={[StyleSheet.absoluteFill, ui.activeArt, { backgroundColor: color.scrim }]}>
                 <PlayingBars playing={playing} size={18} tint="#FFFFFF" />
@@ -156,10 +160,11 @@ const TrackRow = React.memo(function TrackRow({ track, playOrder, manner, picked
           </View>
           {detail ? <Text numberOfLines={expandedText ? undefined : 1} style={styles.muted}>{detail}</Text> : null}
         </View>
-        {whole && !number && track.album ? <Text numberOfLines={1} style={[styles.muted, ui.album]}>{track.album}</Text> : null}
-        {manner.roomy && track.duration > 0 && !track.live ? <Text style={[styles.muted, ui.length]}>{formatTime(track.duration)}</Text> : null}
+        {/* As the columns of a table, they are there for every song (SongColumns.js). */}
+        {whole ? <Text numberOfLines={1} style={[styles.muted, ui.album]}>{track.album ?? ''}</Text> : null}
+        {whole || (manner.roomy && track.duration > 0) ? <Text style={[styles.muted, ui.length]}>{track.duration > 0 && !track.live ? formatTime(track.duration) : ''}</Text> : null}
       </Pressable>
-      {picking ? <View pointerEvents="none" style={styles.iconButton}>
+      {picking ? <View pointerEvents="none" style={[styles.iconButton, whole && ui.box]}>
         <Feather accessible={false} name={picked ? 'check-circle' : 'circle'} size={22} color={picked ? color.accent : color.faint} />
       </View> : <>
       {ranked ? null : <Pressable accessibilityRole="button" accessibilityLabel={saved ? 'Quitar de favoritos: ' + track.title : 'Añadir a favoritos: ' + track.title}
@@ -173,8 +178,9 @@ const TrackRow = React.memo(function TrackRow({ track, playOrder, manner, picked
   );
   const right = swipeActionFor(swipeRight);
   const left = swipeActionFor(swipeLeft);
-  if (picking || unavailable || !editable || (!right && !left)) return row;
-  return <SwipeRow saved={saved} right={right} left={left} onSwipe={onSwipe}>{row}</SwipeRow>;
+  // Put in the strip and out of it, the row would be another one, without the keyboard that was on it.
+  if ((picking && !mouse) || unavailable || !editable || (!right && !left)) return row;
+  return <SwipeRow still={picking} saved={saved} right={right} left={left} onSwipe={onSwipe}>{row}</SwipeRow>;
 });
 
 /** The artist most of an album is by, whose name its songs need not repeat. */
@@ -265,9 +271,11 @@ export function PendingReference({ id, kind, onRemove }) {
 }
 
 const ui = StyleSheet.create({
-  roomy: { marginHorizontal: -spacing.sm, paddingHorizontal: spacing.sm, borderRadius: corner.md },
+  held: { marginHorizontal: -spacing.sm, paddingHorizontal: spacing.sm, borderRadius: corner.md },
   album: { flex: .7, minWidth: 0, marginTop: 0 },
-  length: { width: 46, marginTop: 0, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  length: { width: lengthColumn, marginTop: 0, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  // In a table it takes the room of the two buttons it is there for.
+  box: { width: touch.min * 2 },
   number: { width: 28, alignItems: 'center' },
   numberText: { marginTop: 0, fontVariant: ['tabular-nums'] },
   rank: { minWidth: 22, marginEnd: -spacing.xs, fontFamily: fonts.displayItalic, fontSize: 23, lineHeight: 28, fontWeight: 'normal' },

@@ -67,20 +67,34 @@ PressResponder.prototype._createEventHandlers = function withOtherButton() {
   } };
 };
 
+// Held on a song, the mouse carries it (src/desk/songDrag.js): its options are a matter of the other button, there too.
+const handleLongPress = PressResponder.prototype._handleLongPress;
+PressResponder.prototype._handleLongPress = function onlyFinger(event) {
+  if (!this._isPointerTouch && event.target instanceof Element && event.target.closest('[data-song]')) return;
+  handleLongPress.call(this, event);
+};
+
 const modalOpen = () => document.querySelector('[aria-modal="true"]') !== null;
-/** A step back: from what is open over the page, or from the page. */
-function back() {
-  // A window of the app over the page closes with Escape by itself.
-  if (modalOpen()) document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape' }));
-  else goBack();
+/**
+ * A step back or forth among the pages, which the app keeps in order (src/desk/useTrail.js). With something open over the page, a
+ * step back closes it.
+ */
+function step(delta) {
+  if (modalOpen()) {
+    // A window of the app over the page closes with Escape by itself.
+    if (delta < 0) document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape' }));
+    return;
+  }
+  const taken = !window.dispatchEvent(new CustomEvent('ondarco-step', { detail: delta, cancelable: true }));
+  if (!taken && delta < 0) goBack();
 }
 window.addEventListener('keydown', event => {
   if (event.key === 'F11') {
     event.preventDefault();
     windows.fullScreen();
-  } else if (event.key === 'ArrowLeft' && event.altKey) {
+  } else if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && event.altKey) {
     event.preventDefault();
-    back();
+    step(event.key === 'ArrowLeft' ? -1 : 1);
   } else if (event.key === 'Escape' && !modalOpen() && !event.defaultPrevented) {
     const { activeElement } = document;
     if (activeElement instanceof HTMLInputElement || activeElement instanceof HTMLTextAreaElement) activeElement.blur();
@@ -88,11 +102,11 @@ window.addEventListener('keydown', event => {
   }
 });
 window.addEventListener('mouseup', event => {
-  if (event.button !== 3) return;
+  if (event.button !== 3 && event.button !== 4) return;
   event.preventDefault();
-  back();
+  step(event.button === 3 ? -1 : 1);
 });
-windows.onCommand(command => { if (command === 'back') back(); });
+windows.onCommand(command => { if (command === 'back' || command === 'onward') step(command === 'back' ? -1 : 1); });
 // What is dropped on the window is not opened in it.
 for (const name of ['dragover', 'drop']) window.addEventListener(name, event => event.preventDefault());
 

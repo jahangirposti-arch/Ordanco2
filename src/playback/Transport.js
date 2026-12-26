@@ -68,7 +68,7 @@ function SourceBadges({ track, format, crossfade, rate }) {
 }
 
 /** The timeline, following every report of the player without re-rendering the rest of the screen, with the chorus marked on it. */
-function LiveTimeline({ audio, ...timeline }) {
+export function LiveTimeline({ audio, ...timeline }) {
   const { currentTime } = usePlaybackTime(audio);
   const chorus = useChorus(audio);
   const { onPart } = useHandlers({ onPart: seconds => { selection(); playFrom(audio, seconds); } });

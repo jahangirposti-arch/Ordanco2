@@ -24,7 +24,7 @@ import { clearSearchHistory, forgetSearch, isPrivateSession, searchSuggestions }
 import { useFolioTheme } from '../theme/appearance.js';
 import { rememberMusicEntities } from '../library/deviceLibrary.js';
 import { useChromeScroll } from '../app/chrome.js';
-import { spacing, touch } from '../theme/tokens.js';
+import { keyRadius, spacing, touch } from '../theme/tokens.js';
 
 let searches = 0;
 const nextSearch = () => ++searches;
@@ -33,6 +33,9 @@ const musicBrainzSearch = { songs: searchRecordings, albums: searchReleaseGroups
 const artistTypes = { Person: 'Artista', Group: 'Grupo', Orchestra: 'Orquesta', Choir: 'Coro' };
 
 const genreLabels = { Electronic: 'Electrónica', Latin: 'Latina', Alternative: 'Alternativa', 'Hip-Hop/Rap': 'Hip-hop y rap', 'R&B/Soul': 'R&B y soul' };
+
+// What there is without looking for anything, on a computer.
+const exploreKinds = [{ id: 'songs', label: 'Ánimos y géneros' }, { id: 'radio', label: 'Radio' }];
 
 const catalogKinds = new Set(['songs', 'albums', 'artists', 'playlists']);
 
@@ -77,11 +80,15 @@ function ResultSkeleton({ round }) {
   );
 }
 
-/** `fieldBelow` is whether its field is at the foot of the screen (FoldingDock) and not over the results. */
+/**
+ * `fieldBelow` is whether its field is at the foot of the screen (FoldingDock) and not over the results. In the window of a computer
+ * it is over the page (DeskStrip), with the last searches: here are what there is to explore and, once something is looked for, the results.
+ */
 export const SearchScreen = React.memo(function SearchScreen({
   library, setLibrary, query, onQuery, kind, onKind, onRememberQuery, keyboardOpen, fieldBelow, deviceTracks, nav, frame, bottomInset, layout,
 }) {
   const { color, styles } = useFolioTheme();
+  const { onTable } = layout;
   const term = query.trim();
   const list = useRef(null);
   const scrollProps = useChromeScroll(list);
@@ -146,10 +153,10 @@ export const SearchScreen = React.memo(function SearchScreen({
   }, [radioMode, radio.entries, radioBrowse.entries, enabled, waiting, kind, term, youtubePages, loadingLead, local, audiusPages, pages]);
   const playOrder = useMemo(() => kind === 'songs' || radioMode
     ? entries.filter(entry => entry.providerId !== 'musicbrainz') : [], [entries, kind, radioMode]);
-  const recent = !term ? searchSuggestions(library, '', 10) : [];
+  const recent = !term && !onTable ? searchSuggestions(library, '', 10) : [];
   // Ten searches against the history: cheap enough to work out on each render of the empty search.
   const covers = searchCovers(recent, library.history);
-  const suggestions = term && !enabled ? searchSuggestions(library, term, 4) : [];
+  const suggestions = term && !enabled && !onTable ? searchSuggestions(library, term, 4) : [];
 
   useEffect(() => {
     if (!term || enabled) return;
@@ -219,10 +226,11 @@ export const SearchScreen = React.memo(function SearchScreen({
 
   const header = (
     <View style={[styles.searchHeader, layout.desk && { maxWidth: layout.contentWidth }]}>
-      {keyboardOpen ? null : <Text accessibilityRole="header" style={[styles.heading, styles.searchHeading]}>Buscar</Text>}
-      {fieldBelow ? null : <SearchField query={query} kind={kind} onChange={onQuery} onSubmit={submit} />}
+      {keyboardOpen ? null : <Text accessibilityRole="header" style={[styles.heading, styles.searchHeading]}>{!onTable ? 'Buscar' : term ? 'Resultados' : 'Explorar'}</Text>}
+      {fieldBelow || onTable ? null : <SearchField query={query} kind={kind} onChange={onQuery} onSubmit={submit} />}
       {/* What to look for is asked once there is something to look for. */}
-      {keyboardOpen || term || kind !== 'songs' ? <SegmentedControl items={searchKinds} value={kind} onChange={onKind} label="Tipo de resultado" /> : null}
+      {onTable && !term ? <SegmentedControl items={exploreKinds} value={radioMode ? 'radio' : 'songs'} onChange={onKind} label="Qué explorar" />
+        : keyboardOpen || term || kind !== 'songs' ? <SegmentedControl items={searchKinds} value={kind} onChange={onKind} label="Tipo de resultado" /> : null}
       {radioMode && !term ? <Filters value={radioTag} onChange={setRadioTag} items={[{ id: '', label: 'Populares' }, ...radioGenres]} /> : null}
       {suggestions.length ? (
         <View style={styles.inlineActions}>
@@ -255,8 +263,8 @@ export const SearchScreen = React.memo(function SearchScreen({
           </View>
         ))}</Columns>
       </> : null}
-      {moods.data?.length ? <MoodGrid whole={layout.desk} moods={moods.data} layout={layout} nav={nav} /> : <>
-        <SectionHeader title={moods.isLoading ? 'Ánimos y géneros' : 'Explorar géneros'} caption={moods.isLoading ? 'Playlists para cada momento' : 'Lo más escuchado ahora'} />
+      {moods.data?.length ? <MoodGrid whole={layout.desk} titled={!onTable} moods={moods.data} layout={layout} nav={nav} /> : <>
+        {onTable ? null : <SectionHeader title={moods.isLoading ? 'Ánimos y géneros' : 'Explorar géneros'} caption={moods.isLoading ? 'Playlists para cada momento' : 'Lo más escuchado ahora'} />}
         {moods.isLoading ? <GenreTilesSkeleton layout={layout} count={layout.desk ? 24 : 8} />
           : <GenreTiles items={otherGenres} layout={layout} onOpen={at => nav.openGenre(audiusGenres[at])} />}
       </>}
@@ -309,6 +317,6 @@ const ui = StyleSheet.create({
   skeletonCopy: { flex: 1, gap: 8 },
   skeletonLine: { height: 12, borderRadius: 6 },
   skeletonShort: { width: '38%' },
-  suggestion: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: touch.min, paddingHorizontal: 12, borderRadius: 18 },
+  suggestion: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: touch.min, paddingHorizontal: 12, borderRadius: keyRadius(36) },
   libraryCover: { alignItems: 'center', justifyContent: 'center' },
 });

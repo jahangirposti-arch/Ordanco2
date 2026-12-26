@@ -36,7 +36,7 @@ function Hero({ layout, cover, light, overline, title, subtitle, onSubtitle, met
   const beside = layout.desk && wide;
   return (
     <>
-    {beside ? <AmbientLight track={light} /> : null}
+    {beside ? <AmbientLight track={light} layout={layout} /> : null}
     <View style={[ui.hero, wide && ui.heroWide]}>
       <View style={[elevation(2, color), ui.coverShadow]}>{cover}</View>
       <View style={[ui.heroCopy, wide && ui.heroCopyWide]}>
@@ -71,20 +71,20 @@ function openExternal(url, failure) {
   Linking.openURL(url).catch(() => showAlert(failure));
 }
 
-/** The text of an album or a playlist, cut to a few lines. */
-function Description({ children }) {
+/** The text of an album or a playlist, cut to a few lines (`most`). */
+function Description({ children, most = 3 }) {
   const { styles } = useFolioTheme();
   const [expanded, setExpanded] = useState(false);
   if (!children) return null;
   return (
     <View style={ui.about}>
-      <Text style={styles.intro} numberOfLines={expanded ? undefined : 3}>{children}</Text>
+      <Text style={[styles.intro, ui.description]} numberOfLines={expanded ? undefined : most}>{children}</Text>
       {children.length > 140 ? <TextButton onPress={() => setExpanded(value => !value)}>{expanded ? 'Menos' : 'Más'}</TextButton> : null}
     </View>
   );
 }
 
-/** `immersive` fills the top of the screen with the cover; it is then the whole page, and not part of one. */
+/** `immersive` fills the top of the page with the cover; it is then the whole page, and not part of one. */
 function CollectionDetail({ entry, layout, nav, actions, library, immersive, frame, bottomInset }) {
   const providerId = entry.providerId ?? 'audius';
   const device = providerId === 'local';
@@ -109,7 +109,7 @@ function CollectionDetail({ entry, layout, nav, actions, library, immersive, fra
   const options = <GlassButton icon="more-horizontal" label={`Más opciones de ${entry.title}`}
     onPress={() => nav.showEntryMenu({ ...entry, creatorId: creator?.creatorId, artist: entry.artist ?? creator?.artist }, { page: true, songs: tracks })} />;
   const buttons = (
-    <PageActions of={entry.title} tracks={tracks} nav={nav} plain={immersive ? undefined : layout.wide ? 'start' : 'center'}>
+    <PageActions of={entry.title} tracks={tracks} nav={nav} plain={layout.wide ? 'start' : immersive ? undefined : 'center'}>
       <SmartShuffle tracks={tracks} nav={nav} />
       {canSave ? <PageAction icon={saved ? 'checkmark-circle' : 'add'} label={saveLabel} selected={saved} disabled={!actions.editable} onPress={() => actions.toggleAlbum(entry)} /> : null}
     </PageActions>
@@ -130,12 +130,12 @@ function CollectionDetail({ entry, layout, nav, actions, library, immersive, fra
     const art = artworkSource(entry, layout.contentWidth) || !tracks[0] ? entry : tracks[0];
     return (
       <PictureTheme enabled {...artworkTone(art)}>
-        <CoverPage onBack={nav.goBack} frame={frame} bottomInset={bottomInset} title={entry.title}
+        <CoverPage layout={layout} alive={{ track: art }} onBack={nav.goBack} frame={frame} bottomInset={bottomInset} title={entry.title}
           cover={size => <Artwork track={art} size={size} radius={0} highResolution />}
           heading={<CoverHeading title={entry.title} subtitle={entry.artist} onSubtitle={openCreator} meta={[kind, ...facts].filter(Boolean).join(' · ')}
-            artist={creator && entry.artist ? { id: creator.creatorId, name: entry.artist, providerId: creator.providerId ?? providerId } : undefined}>{buttons}</CoverHeading>}
+            artist={creator && entry.artist ? { id: creator.creatorId, name: entry.artist, providerId: creator.providerId ?? providerId } : undefined}>{layout.onTable ? <Description most={2}>{entry.description}</Description> : null}{buttons}</CoverHeading>}
           actions={<TopActions>{options}</TopActions>}>
-          <Description>{entry.description}</Description>
+          {layout.onTable ? null : <Description>{entry.description}</Description>}
           {list}
         </CoverPage>
       </PictureTheme>
@@ -158,7 +158,7 @@ function MixDetail({ entry, layout, nav, actions, library, immersive, frame, bot
   const kept = library.lists.some(list => list.id === copy);
   const options = <GlassButton icon="more-horizontal" label={`Más opciones de ${entry.title}`} onPress={() => nav.showEntryMenu(entry, { page: true, songs: entry.tracks })} />;
   const buttons = (
-    <PageActions of={entry.title} tracks={entry.tracks} nav={nav} plain={immersive ? undefined : layout.wide ? 'start' : 'center'}>
+    <PageActions of={entry.title} tracks={entry.tracks} nav={nav} plain={layout.wide ? 'start' : immersive ? undefined : 'center'}>
       <SmartShuffle tracks={entry.tracks} nav={nav} />
       <PageAction icon={kept ? 'checkmark-circle' : 'add'} label={kept ? 'Abrir la playlist que has guardado' : 'Guardar como playlist'} selected={kept}
         disabled={!actions.editable || !entry.tracks.length} onPress={() => (kept ? nav.openPlaylist(copy) : setCopy(nav.saveMix(entry)))} />
@@ -172,10 +172,10 @@ function MixDetail({ entry, layout, nav, actions, library, immersive, frame, bot
     const art = entry.artwork?.length ? entry.artwork : entry.tracks;
     return (
       <PictureTheme enabled {...artworkTone(art[0])}>
-        <CoverPage onBack={nav.goBack} frame={frame} bottomInset={bottomInset} title={entry.title} cover={size => <ArtworkCollage tracks={art} size={size} radius={0} />}
-          heading={<CoverHeading title={entry.title} subtitle={entry.kind ?? 'Hecho para ti'} meta={meta}>{buttons}</CoverHeading>}
+        <CoverPage layout={layout} alive={{ tracks: art }} onBack={nav.goBack} frame={frame} bottomInset={bottomInset} title={entry.title} cover={size => <ArtworkCollage tracks={art} size={size} radius={0} />}
+          heading={<CoverHeading title={entry.title} subtitle={entry.kind ?? 'Hecho para ti'} meta={meta}>{layout.onTable ? <Description most={2}>{description}</Description> : null}{buttons}</CoverHeading>}
           actions={<TopActions>{options}</TopActions>}>
-          <Description>{description}</Description>
+          {layout.onTable ? null : <Description>{description}</Description>}
           {nav.renderTracks(entry.tracks)}
         </CoverPage>
       </PictureTheme>
@@ -229,7 +229,7 @@ function ShelvesDetail({ page, layout, nav }) {
   );
 }
 
-/** An album, playlist or mix on a phone, edge to edge: it scrolls by itself. */
+/** An album, playlist or mix on a phone or a computer, edge to edge: it scrolls by itself. */
 export function CollectionScreen({ detail, ...props }) {
   return detail.type === 'mix' ? <MixDetail {...props} entry={detail.entry} immersive /> : <CollectionDetail {...props} entry={detail.entry} immersive />;
 }
@@ -239,7 +239,7 @@ export function CatalogDetailScreen({ detail, library, layout, nav, actions }) {
   return (
     <>
       {type === 'shelves' || type === 'genre' ? <BackButton onPress={nav.goBack} /> : null}
-      {type === 'shelves' ? <ShelvesDetail page={detail.page} layout={layout} nav={nav} />
+      {type === 'shelves' ? <ShelvesDetail page={detail.mood} layout={layout} nav={nav} />
         : type === 'mix' ? <MixDetail entry={entry} layout={layout} nav={nav} actions={actions} library={library} />
         : type === 'genre' ? <GenreDetail genre={detail.genre} layout={layout} nav={nav} />
           : <CollectionDetail entry={entry} layout={layout} nav={nav} actions={actions} library={library} />}
@@ -261,7 +261,7 @@ const ui = StyleSheet.create({
   actionsBeside: { marginTop: spacing.md, alignSelf: 'stretch' },
   after: { height: spacing.lg },
   genreActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.xl, marginBottom: spacing.sm },
-  about: { marginTop: spacing.sm },
+  about: { marginTop: spacing.xs, maxWidth: 640 },
   footer: { marginTop: spacing.xl },
   genreHeader: { marginTop: spacing.sm },
   moodSwatch: { width: 44, height: 6, borderRadius: 3, marginBottom: spacing.md },

@@ -247,9 +247,10 @@ test('every page of the settings opens from the first one, and choices, switches
     '@expo/vector-icons/Feather': 'Icon',
     '../../app.json': { expo: { version: '1' } },
     '../library/listeningLibrary.js': { isPrivateSession: () => false, updatePreferences: (library, patch) => { changes.push(patch); return library; } },
-    '../theme/tokens.js': { brand: {}, corner: { lg: 16 }, spacing: { xs: 4 }, fonts: {}, touch: { min: 44 } },
+    '../theme/tokens.js': { brand: {}, corner: { lg: 16 }, spacing: { xs: 4 }, fonts: {}, touch: { min: 44 }, keyRadius: size => size / 2, buttonSize: { action: 48, chip: 36 }, songRow: { height: 64, cover: 48, ranked: 44 } },
     '../theme/appearance.js': { useNativeGlass: () => true, useOnGlass: () => false, useFolioTheme: () => ({ color, styles: {} }),
       GlassGroup: 'GlassGroup', GlassPressable: 'GlassPressable' },
+    '../theme/useLayout.js': { useLayout: () => ({ wide: false, onTable: false }) },
     '../components/motion.js': { useClock: () => 0, PressableScale: 'PressableScale' },
   };
   const evaluate = path => {
@@ -267,8 +268,8 @@ test('every page of the settings opens from the first one, and choices, switches
   const [header, { children: [home] }] = screen.children;
   const parts = [...all(header), ...all(home.type(home.props))];
   parts.filter(part => part.type === 'PressableScale' || (part.type === controls.SettingRow && part.props.onPress)).forEach(part => part.props.onPress());
-  // The one of Windows only opens in the program for Windows.
-  assert.deepEqual([...visits].sort(), Object.keys(settingsPages).filter(page => page !== 'windows').sort());
+  // The ones of the computer only open in the program for Windows.
+  assert.deepEqual([...visits].sort(), Object.keys(settingsPages).filter(page => page !== 'windows' && page !== 'desk').sort());
   const rows = parts.filter(part => part.type === controls.SettingRow);
   rows.filter(row => row.props.onPress).forEach(row => assert.equal(controls.SettingRow(row.props).children[0].children[0].props.color, color.accent));
   rows.filter(row => row.props.onToggle).slice(0, 2).forEach(row => row.props.onToggle(!row.props.toggle));

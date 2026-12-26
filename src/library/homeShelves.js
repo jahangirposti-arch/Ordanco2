@@ -1,4 +1,5 @@
 import { lastAddedFirst } from './librarySort.js';
+import { songKey } from './songKey.js';
 
 /**
  * What Home brings from the listener's own library, chosen without asking any catalog: it is there from the first
@@ -28,6 +29,23 @@ export function recentlyAdded(saved, shown = [], limit = 10) {
   const above = new Set(shown);
   const songs = lastAddedFirst(saved).filter(track => track?.title && !above.has(track.id)).slice(0, limit);
   return songs.length >= 3 ? songs : [];
+}
+
+/**
+ * Each song once, by its last recording heard: the one of an album and the one of its video are the same song.
+ * @template {object} T
+ * @param {T[]} songs the last heard first @param {object | null} [above] a song that is already shown
+ * @returns {T[]}
+ */
+export function oncePerSong(songs, above = null) {
+  const heard = new Set([songKey(above)].filter(Boolean));
+  return songs.filter(song => {
+    const key = songKey(song);
+    if (!key) return true;
+    if (heard.has(key)) return false;
+    heard.add(key);
+    return true;
+  });
 }
 
 /**

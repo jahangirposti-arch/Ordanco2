@@ -3,6 +3,7 @@ import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, net, protocol, screen, session, shell } from 'electron';
 import { createDatabases } from './database.js';
+import { createDisc, discPages, discPolicy } from './disc.js';
 import { answerEmbed, embedOrigin, embedPage, embedScheme } from './embed.js';
 import { createFiles, fileResponse } from './files.js';
 import { assetPath, origin, scheme } from './paths.js';
@@ -21,7 +22,8 @@ const here = fileURLToPath(new URL('..', import.meta.url));
 const web = join(here, 'build', 'web');
 const iconPath = join(here, 'build', 'icon.ico');
 const linkScheme = 'ondarco:';
-const titleBar = 32;
+// The upper edge is a bar of the app too, with its keys (src/desk/DeskStrip.js).
+const titleBar = 44;
 // How long the app has to write down where it was when it is closed for good.
 const farewell = 400;
 
@@ -58,6 +60,10 @@ let taskbar;
 
 /** @type {ReturnType<typeof createSync>} */
 let sync;
+/** @type {ReturnType<typeof createDisc>} */
+let disc;
+// Whether it was Modo sala that took the whole screen, and not the listener.
+let widened = false;
 
 const isColour = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 const linkIn = values => values.find(value => value.startsWith(linkScheme)) ?? null;
@@ -135,6 +141,7 @@ function openWindow(visible) {
   webContents.on('render-process-gone', (_, { reason }) => { if (!leaving && reason !== 'clean-exit') setTimeout(() => window?.reload(), 600); });
   window.on('app-command', (_, command) => {
     if (command === 'browser-backward') send('command', 'back');
+    else if (command === 'browser-forward') send('command', 'onward');
   });
   window.on('close', event => {
     if (leaving) return;
@@ -151,7 +158,12 @@ function openWindow(visible) {
   window.on('moved', keepPlace);
   window.on('maximize', keepPlace);
   window.on('unmaximize', keepPlace);
-  window.on('show', () => taskbar.refresh());
+  // The window and the record that floats are the same thing in two shapes: one comes when the other goes.
+  window.on('show', () => {
+    taskbar.refresh();
+    disc.close();
+  });
+  window.on('minimize', () => { if (preferences.get('discOnMinimize') && taskbar.sounding()) disc.open(); });
   window.on('closed', () => { window = null; });
   window.loadURL(origin + '/');
 }
@@ -163,6 +175,10 @@ const policy = ["default-src 'self'", "script-src 'self' 'wasm-unsafe-eval'", "s
 
 async function answer(request) {
   const { host, pathname } = new URL(request.url);
+  if (host === 'disc') {
+    const page = assetPath(discPages, pathname);
+    return page ? fileResponse(page, request, { 'Content-Security-Policy': discPolicy, 'Cache-Control': 'no-cache' }) : new Response(null, { status: 404 });
+  }
   if (host !== 'ondarco') return new Response(null, { status: 404 });
   const network = (input, init) => net.fetch(input, { bypassCustomProtocolHandlers: true, ...init });
   try {
@@ -205,8 +221,15 @@ function answerWindow() {
   for (const [name, run] of Object.entries(databases.calls)) handle('database:' + name, run);
   for (const [name, run] of Object.entries(databases.storage)) handle('storage:' + name, run);
   for (const [name, run] of Object.entries(sync.calls)) handle('sync:' + name, run);
+  for (const [name, run] of Object.entries(disc.calls)) handle('disc:' + name, run);
   handle('address', localAddress);
   handle('embed', (html, base) => embedPage(html, base));
+  // The path is put by the preload, from the file itself: the page does not know of any.
+  handle('take', files.take);
+  handle('pickFolder', async () => {
+    const { canceled, filePaths } = await inWindow(dialog.showOpenDialog, { properties: ['openDirectory'] });
+    return canceled ? null : files.take(filePaths[0]);
+  });
   handle('pick', async (kind, multiple) => {
     const { canceled, filePaths } = await inWindow(dialog.showOpenDialog, { filters: filters[kind] ?? filters.backup,
       properties: multiple ? ['openFile', 'multiSelections'] : ['openFile'] });
@@ -240,15 +263,21 @@ function answerWindow() {
     window?.setFullScreen(next);
     return next;
   });
+  handle('room', on => {
+    if (!window || Boolean(on) === widened) return;
+    if (on && window.isFullScreen()) return;
+    widened = Boolean(on);
+    window.setFullScreen(widened);
+  });
   handle('firstLink', () => {
     const link = pendingLink;
     pendingLink = null;
     return link;
   });
-  handle('options', () => ({ startsWithWindows: startsWithWindows(), keepRunning: preferences.get('keepRunning'), installed: app.isPackaged }));
+  handle('options', () => ({ startsWithWindows: startsWithWindows(), keepRunning: preferences.get('keepRunning'), discOnMinimize: preferences.get('discOnMinimize'), installed: app.isPackaged }));
   handle('setOption', (name, on) => {
     if (name === 'startsWithWindows') setStartsWithWindows(Boolean(on));
-    else if (name === 'keepRunning') preferences.set({ keepRunning: Boolean(on) });
+    else if (name === 'keepRunning' || name === 'discOnMinimize') preferences.set({ [name]: Boolean(on) });
   });
 }
 
@@ -274,13 +303,21 @@ else {
     // The one for trying things out is only seen from this computer: nobody has to be asked to let it through.
     sync = createSync({ preferences, root: join(library, 'files'), send, address: app.isPackaged ? '0.0.0.0' : '127.0.0.1' });
     sync.start();
-    taskbar = createTaskbar({ iconPath, window: () => window, show, quit, send: command => send('command', command) });
+    disc = createDisc({ preferences, iconPath, send, show, window: () => window });
+    taskbar = createTaskbar({ iconPath, window: () => window, show, quit, send: command => send('command', command), openDisc: disc.open });
     protocol.handle(scheme, answer);
     protocol.handle(embedScheme, answerEmbed);
-    // All the app asks of the computer: the whole screen, and that it does not turn off while the lyrics are read.
+    // All the app asks of the computer: the whole screen, that it does not turn off while the lyrics are read, the camera, to read a code,
+    // and where the music comes out. Only its own page can ask for the last two, and nobody for the microphone.
     const allowed = permission => permission === 'fullscreen' || permission === 'screen-wake-lock';
-    session.defaultSession.setPermissionRequestHandler((_, permission, allow) => allow(allowed(permission)));
-    session.defaultSession.setPermissionCheckHandler((_, permission) => allowed(permission));
+    const own = address => typeof address === 'string' && (address === origin || address.startsWith(origin + '/'));
+    session.defaultSession.setPermissionRequestHandler((_, permission, allow, details) => {
+      const { requestingUrl, mediaTypes } = /** @type {Electron.MediaAccessPermissionRequest} */ (details);
+      const seen = permission === 'media' && Boolean(mediaTypes?.length) && mediaTypes?.every(type => type === 'video');
+      allow(allowed(permission) || (own(requestingUrl) && (seen || permission === 'speaker-selection')));
+    });
+    // What is only checked: the names of the outputs are told along with those of the microphones.
+    session.defaultSession.setPermissionCheckHandler((_, permission, address) => allowed(permission) || (own(address) && (permission === 'media' || permission === 'speaker-selection')));
     answerWindow();
     pendingLink = linkIn(process.argv);
     settle(preferences, iconPath, process.argv.includes('--fresh'));

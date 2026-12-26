@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { shortcutList, shortcutOf } from '../src/app/shortcuts.js';
+import { shortcutGroups, shortcutOf } from '../src/app/shortcuts.js';
 import { deskGap, getDockMetrics, getLayoutMetrics, shelfGap, videoLayout } from '../src/theme/layout.js';
 
 const sizes = [[420, 560], [760, 600], [1000, 700], [1160, 720], [1336, 860], [1600, 900], [1920, 1032], [2560, 1400], [3440, 1400]];
@@ -84,7 +84,29 @@ test('the keys of the computer move the music, and leave alone whoever is writin
   const sections = ['Digit1', 'Digit2', 'Numpad3', 'Digit4'].map(code => shortcutOf({ code, ctrlKey: true })?.tab);
   assert.equal(new Set(sections).size, 4);
   assert.ok(sections.every(Boolean));
-  assert.equal(new Set(shortcutList.map(({ keys }) => keys)).size, shortcutList.length);
+  const written = shortcutGroups.flatMap(({ list }) => list.map(({ keys }) => keys));
+  assert.equal(new Set(written).size, written.length);
+});
+
+test('the keys of the window open what they say, and those of the text are left to whoever writes', () => {
+  const type = (event, state) => shortcutOf(event, state)?.type ?? null;
+  const ctrl = (code, more = {}, state) => type({ code, ctrlKey: true, ...more }, state);
+  assert.deepEqual(['KeyK', 'KeyB', 'KeyN', 'KeyO', 'Comma', 'KeyA', 'KeyZ'].map(code => ctrl(code)), ['commands', 'fold', 'create', 'files', 'settings', 'all', 'undo']);
+  // Orders are asked for from a field too, but there Ctrl + A and Ctrl + Z are of its text.
+  assert.equal(ctrl('KeyK', {}, { writing: true }), 'commands');
+  assert.equal(ctrl('KeyA', {}, { writing: true }), null);
+  assert.equal(ctrl('KeyZ', {}, { writing: true }), null);
+  assert.equal(ctrl('KeyV'), null);
+  assert.equal(ctrl('KeyD', { shiftKey: true }), 'disc');
+  assert.equal(ctrl('KeyS', { shiftKey: true }), 'room');
+  assert.equal(ctrl('KeyS', { shiftKey: true, repeat: true }), null);
+  assert.equal(ctrl('KeyF', { shiftKey: true }), null);
+  assert.equal(type({ code: 'F1' }), 'shortcuts');
+  assert.equal(type({ code: 'F1' }, { writing: true }), 'shortcuts');
+  assert.equal(type({ code: 'KeyS' }), 'shuffle');
+  assert.equal(type({ code: 'KeyR' }), 'repeat');
+  assert.equal(type({ code: 'Delete' }), 'remove');
+  assert.equal(type({ code: 'Delete' }, { writing: true }), null);
 });
 
 test('a video in the player takes what its controls leave of the window', () => {

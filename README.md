@@ -19,7 +19,7 @@ Antes de compilar, `npm run lint`, `npm run typecheck` y `npm test` comprueban e
 
 ## Ondarco en Windows
 
-Es la misma app del móvil dentro de una ventana ([desktop/](desktop/), con Electron), adaptada a ratón, teclado y pantallas anchas. Necesita las dependencias del proyecto (`npm ci`) y las suyas:
+Tiene todo lo de la app del móvil y la misma biblioteca, con un diseño y unas funciones propias para ratón, teclado y pantallas anchas ([desktop/](desktop/), con Electron). Necesita las dependencias del proyecto (`npm ci`) y las suyas:
 
 1. `cd desktop` y `npm install`. Descarga Electron (unos 160 MB).
 2. `npm run install-app`. Prepara la app, la instala en `%LOCALAPPDATA%\Programs\Ondarco` sin pedir permisos de administrador y la abre. Repite este paso para actualizarla después de cambiar el código.
@@ -27,13 +27,21 @@ Es la misma app del móvil dentro de una ventana ([desktop/](desktop/), con Elec
 La primera vez crea accesos directos en el escritorio y en el menú Inicio, hace que Windows la abra al iniciar sesión, oculta junto al reloj, y se queda con los enlaces `ondarco://`.
 
 - **Cerrar la ventana no para la música**: la app sigue junto al reloj. Desde su icono se abre, se maneja o se cierra del todo (**Salir**). En **Ajustes → Windows** se desactivan esto y el inicio con el equipo.
-- **Ventana**: biblioteca a la izquierda, **Ahora suena** con la cola o la letra a la derecha y un reproductor compacto al pie. En una ventana estrecha se ve como en un móvil.
+- **Ventana**: a la izquierda, las páginas de la app y tu biblioteca entera, con sus carpetas y un borde que se estira o se pliega con `Ctrl + B`. A la derecha, **Ahora suena** con la cola o la letra, y al pie un reproductor compacto que solo enseña lo que ese panel no tiene ya. Atrás y adelante están arriba, como en un navegador, para todas las páginas. En una ventana estrecha se ve como en un móvil.
+- **Playlists, álbumes y artistas** se ven como en el móvil: su imagen llena la cabecera y se funde con una página de su mismo color.
+- **Buscar o dar una orden** (`Ctrl + K` o el campo de arriba, el único de la ventana): encuentra canciones, playlists y ajustes, e `Intro` abre todos los resultados del catálogo. Los ánimos, los géneros y la radio están en **Explorar**. También hace lo que le escribas: «volumen 40», «parar la música en 30 minutos», «nueva playlist».
+- **Elegir y arrastrar canciones**: con `Ctrl`, `Mayús` y las flechas, como los archivos. Se arrastran a una playlist, a **Biblioteca** para guardarlas en favoritos o a la cola, y dentro de una playlist para ordenarla. Las listas se ordenan pulsando sus columnas.
+- **Soltar cosas en la ventana**: música, carpetas enteras, listas (`.m3u`, `.csv`, `.txt`), una imagen para la portada de una playlist, un enlace o la foto de un código QR. También se pueden pegar con `Ctrl + V`.
+- **Disco flotante** (`Ctrl + Mayús + D`): un reproductor redondo y pequeño que se queda por encima de los demás programas. Se arrastra a cualquier sitio; el anillo de fuera es la canción y el de dentro, el volumen. Con doble clic vuelve la ventana y con clic derecho salen sus opciones.
+- **Modo sala** (`Ctrl + Mayús + S`): lo que suena a pantalla completa, para leerlo desde lejos. Es el modo coche del móvil, para el PC.
+- **Tu resumen** (en **Perfil**): tu año a ventana completa, en capítulos que se pasan con la rueda, las flechas o sus nombres. Las canciones suenan sin salir de él, y el último capítulo es una imagen para copiar en un chat o guardar.
+- **Salida de audio**: Ondarco puede sonar por unos altavoces o auriculares distintos de los que usa Windows. Está en **Ajustes → Reproducción** y junto al volumen. Los vídeos de YouTube suenan siempre por la de Windows.
 - **Portadas animadas**: la que suena y la que tiene el ratón encima se mueven, y la primera sigue los graves de la canción. Se quitan en **Ajustes → Apariencia**. Las animaciones dependen de **Ajustes → Accesibilidad**, aunque Windows tenga las suyas desactivadas.
-- **Teclado**: la lista está en **Ajustes → Windows**. Las teclas multimedia y los botones de la barra de tareas también funcionan.
+- **Ratón y teclado**: **Ajustes → Ratón y teclado** dice qué hacen el clic y la rueda en una canción, y tiene la lista de atajos, que también sale con `F1`. Las teclas multimedia y los botones de la barra de tareas también funcionan.
 - **La misma música que en el móvil**: **Ajustes → Sincronizar con el móvil** enseña un código QR y el móvil lo lee en **Ajustes → Sincronizar con el PC**. Está contado en [Sincronizar el móvil y el PC](#sincronizar-el-móvil-y-el-pc).
 - **Desinstalar**: desde **Configuración → Aplicaciones** de Windows. La biblioteca se conserva en `%APPDATA%\Ondarco`.
 
-No existen en Windows el modo coche, el escáner de códigos QR, los ajustes de gestos ni la elección de la salida de audio, que se cambia en Windows. El **visualizador** funciona aquí también con las canciones de YouTube.
+El **visualizador** funciona aquí también con las canciones de YouTube.
 
 Para probar cambios sin instalar: `npm run build` y `npm start` desde `desktop`. Con `npm start -- --data=C:\ruta` usa otra biblioteca.
 
@@ -47,6 +55,7 @@ Para probar cambios sin instalar: `npm run build` y `npm start` desde `desktop`.
 | `src/catalog/` | Consultas y paginación, catálogo incluido e integraciones en `providers/` |
 | `src/library/` | Favoritos, playlists, archivos locales, historial y recomendaciones |
 | `src/playback/` | Motor de audio, cola, reproductor y minirreproductor |
+| `src/desk/` | Lo que solo tiene la app de Windows: biblioteca lateral, panel, órdenes, selección y arrastre de canciones, disco flotante y salida de audio |
 | `src/sync/` | La misma biblioteca en el móvil y en el PC. La parte del PC que espera al móvil está en `desktop/main/sync.js` |
 | `assets/` | Audio, portadas e identidad de la app |
 | `src/services/` | Clientes de MusicBrainz y YouTube (sin clave), identificación de grabaciones |

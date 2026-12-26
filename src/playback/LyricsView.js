@@ -98,8 +98,8 @@ export function LyricsView({ track, audio, bottomInset = 0, padding, picking = f
   );
 }
 
-/** Follows the player without a timer per frame: one timeout to the start of the next line, reset by every report. */
-function useSungLine(lines, audio, ahead = lead) {
+/** The line that is sung now, by its place. It follows the player without a timer per frame: one timeout to the start of the next line, reset by every report. */
+export function useSungLine(lines, audio, ahead = lead) {
   const { currentTime } = usePlaybackTime(audio);
   const playing = Boolean(audio.status.playing);
   const rate = audio.rate ?? 1;

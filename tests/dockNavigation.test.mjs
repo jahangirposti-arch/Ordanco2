@@ -92,3 +92,12 @@ test('the dock is only icons, the same on iOS and Android, with their names for 
   assert.ok(JSON.stringify(sidebar.buttons[1].children[0]({ pressed: false })).includes('Biblioteca'));
   assert.equal(mount({ reduceMotion: true }).indicator, null);
 });
+
+test('what a page is opened with never takes the name of what the app writes on it', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../src/app/Listener.js', import.meta.url), 'utf8');
+  const pages = source.match(/pushRoute\(\{[^\n]*/g);
+  assert.ok(pages.length > 8);
+  // A mood once came with its `page`, which the number of the page replaced: every one of them opened the same shelves.
+  for (const page of pages) assert.doesNotMatch(page, /[{,] ?(?:page|lift)(?::|,| ?\})/, page);
+});

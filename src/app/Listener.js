@@ -24,7 +24,7 @@ import { takeLift } from '../components/coverLift.js';
 import { ThemeToggle } from '../components/ThemeToggle.js';
 import { isEdgeToEdge } from '../components/ImmersivePage.js';
 import { EnterScreen, ThemeBackdrop } from '../components/motion.js';
-import { initialLibrary, isNewLibrary, listeningSummary, recordListening, recordSearch, removeHistoryEntry, toggleHiddenTrack, updatePreferences, updateProfile } from '../library/listeningLibrary.js';
+import { forgetSearch, initialLibrary, isNewLibrary, isPrivateSession, listeningSummary, recordListening, recordSearch, removeHistoryEntry, setPrivateSession, toggleHiddenTrack, updatePreferences, updateProfile } from '../library/listeningLibrary.js';
 import { playsOffline } from '../library/offline.js';
 import { mayHaveLyrics } from '../playback/lyricLines.js';
 import { WelcomeScreen } from '../screens/WelcomeScreen.js';
@@ -67,17 +67,16 @@ import { useSync } from '../sync/useSync.js';
 import { MusicBrainzScreen } from '../screens/MusicBrainzScreens.js';
 import { FolioTheme, GlassTarget, GlassTargetContext, useFolioTheme } from '../theme/appearance.js';
 import { PageThemeContext } from '../theme/context.js';
-import { getDockMetrics, searchesBelow } from '../theme/layout.js';
-import { useLayout } from '../theme/useLayout.js';
+import { deskMargin, getDockMetrics, isTable, searchesBelow, shelfEdge } from '../theme/layout.js';
+import { PageEdge, useLayout } from '../theme/useLayout.js';
 import { BottomDock } from './BottomDock.js';
 import { RouteScreen } from './RouteScreen.js';
 import { ChromeContext, useChromeController, useChromeScroll } from './chrome.js';
-import { DeskPanel } from './DeskPanel.js';
-import { DeskSidebar } from './DeskSidebar.js';
+import { DeskPanel, DeskSidebar, DeskStrip, DeskTable, DeskTools, closeStage, deskStore, inOrder, movedIds, pick, songWithKeys, songsOfPage, toggleStage, useDesk, useDeskColour, useTrail } from '../desk/index.js';
 import { Brand, Navigation, tabs } from './Navigation.js';
 import { NativeTabs } from './NativeTabs.js';
 import { SelectionBar } from './SelectionBar.js';
-import { alpha, spacing } from '../theme/tokens.js';
+import { alpha, corner, spacing } from '../theme/tokens.js';
 import { rememberYouTubeTracks, youtubeMusicProvider } from '../catalog/providers/youtubeMusic.js';
 import { importFailure, parsePlaylistLink, readPlaylist, spotifyLimit } from '../services/playlistImport.js';
 import { parseSongList } from '../services/songList.js';
@@ -86,7 +85,7 @@ import { getSongs } from '../services/youtubeMusic.js';
 import { isYouTubeRecording, youtubeVideoId } from '../services/youtubeData.js';
 import { prepareYouTubeAudio } from '../services/youtubePlayback.js';
 import { TabScene } from './TabScene.js';
-import { focusSearch, useDesktop } from './useDesktop.js';
+import { focusSearch, useDesktop, useLevel } from './useDesktop.js';
 import { useEntryMenus } from './useEntryMenus.js';
 import { useHandlers } from './useHandlers.js';
 import { useKeyboardOpen } from './useKeyboardOpen.js';
@@ -95,7 +94,7 @@ import { windows } from './windows.js';
 const legacyIds = new Set(legacyTracks.map(track => track.id));
 const emptyStacks = Object.fromEntries(tabs.map(item => [item.id, []]));
 
-// On phones these fill the screen with their picture and take its colour.
+// On phones and computers these fill the top of the page with their picture and take its colour.
 const pictureRoutes = new Set(['creator', 'collection', 'mix', 'playlist', 'mb-album', 'mb-artist']);
 // Of those, the ones that start with a square cover, which can be the one of the tile that opened them (RouteScreen).
 const coverRoutes = new Set(['collection', 'mix', 'playlist', 'mb-album']);
@@ -176,14 +175,14 @@ const statusBands = [1, .74, .5, .28];
  * content passes under the bar. iOS stacks its materials; Android 12+ blurs the content view and fades the bands.
  * Older Android, and Reduce Transparency, keep a light fade of the page colour.
  */
-function StatusFade({ edge, height, top, target, sides }) {
+function StatusFade({ edge, height, top, target }) {
   const { color, scheme, reduceMotion, solidSurfaces } = useFolioTheme();
   const shown = useAnimatedStyle(() => ({ opacity: reduceMotion ? edge.get() : withTiming(edge.get(), { duration: 180 }) }));
   const ios = Platform.OS === 'ios';
   const android = Platform.OS === 'android' && Number(Platform.Version) >= 31;
   const tint = scheme === 'light' ? 'light' : 'dark';
   return (
-    <Animated.View pointerEvents="none" style={[ui.statusFade, { height }, sides, shown]}>
+    <Animated.View pointerEvents="none" style={[ui.statusFade, { height }, shown]}>
       {solidSurfaces || (!ios && !android) ? (
         <LinearGradient colors={[alpha(color.paper, .94), alpha(color.paper, .82), alpha(color.paper, 0)]}
           locations={[0, top / height, 1]} style={StyleSheet.absoluteFill} />
@@ -240,7 +239,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   const [stacks, setStacks] = useState(emptyStacks);
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState('songs');
-  const [collection, setCollection] = useState('Playlists');
+  const [section, setCollection] = useState(/** @type {string | null} */ (null));
   const [dialog, setDialog] = useState(null);
   const [feedback, setFeedback] = useState('');
   // Decided once, when the library is read: emptying it later does not bring the welcome back. Erasing everything does.
@@ -257,8 +256,10 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   }), []);
   // The page on its way out: the dock already wears the colours of the one under it.
   const [leavingPage, setLeavingPage] = useState(null);
-  // Songs being chosen, on the page named by `scope`: going anywhere else ends it.
+  // Songs being chosen, on the page named by `scope`: going anywhere else ends it. `quiet` is one by one with a click, as the files
+  // of a computer are: the rows then only light up, and the bar comes out with the second.
   const [chosen, setChosen] = useState(null);
+  const showsChosen = Boolean(chosen) && (!chosen.quiet || chosen.tracks.size > 1);
   const [showPlayer, setShowPlayer] = useState(false);
   const [playerPage, setPlayerPage] = useState('player');
   const [origin, setOrigin] = useState(null);
@@ -324,8 +325,9 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   const network = useNetworkState();
   const cellular = network.type === NetworkStateType.CELLULAR;
   const { audioQuality, cellularQuality, dataSaver, haptics, hideUnplayable, restoreSession } = library.preferences;
-  const effectiveQuality = cellular ? (dataSaver ? 'light' : cellularQuality) : audioQuality;
-  const savingData = cellular && dataSaver;
+  // A computer does not say whether its Wi-Fi is that of a phone: there it is on for as long as the listener has it on.
+  const savingData = (cellular || Boolean(windows)) && dataSaver;
+  const effectiveQuality = savingData ? 'light' : cellular ? cellularQuality : audioQuality;
   useEffect(() => { setHapticsEnabled(haptics); }, [haptics]);
   useEffect(() => { setArtworkDataSaver(savingData); }, [savingData]);
   const openVideo = useCallback(() => {
@@ -347,10 +349,16 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   // Recommendations keep the queue going with songs like the one playing now.
   const radio = useRadio({ session, dispatchQueue, enabled: editable && library.preferences.radio !== false, lean: savingData });
   const trackId = track?.id;
-  const hasAccessory = Boolean(track || session.upNext.length || chosen);
+  const hasAccessory = Boolean(track || session.upNext.length || showsChosen);
   // On a computer what sounds is also beside the page, with what comes next or its lyrics, where there is room (DeskPanel).
   const { deskPanel } = library.preferences;
-  const layout = useLayout(0, Boolean(track) && deskPanel !== 'off');
+  const { side: deskSide, folded: sideFolded, click: clickDoes } = useDesk();
+  const layout = useLayout(0, Boolean(track) && deskPanel !== 'off', deskSide, sideFolded);
+  // The window of a computer is a table: the page and what sounds are pieces on it, under the bar of the window.
+  const { onTable } = layout;
+  // On a computer the playlists, the albums and the artists are always in sight, along the side: the library opens with the songs.
+  const collection = section ?? (onTable ? 'Canciones' : 'Playlists');
+  const deskColour = useDeskColour(track);
   const panelPage = !layout.panelWidth ? null : deskPanel === 'lyrics' && mayHaveLyrics(track) ? 'lyrics' : 'queue';
   const dock = useMemo(() => getDockMetrics(layout, { keyboardOpen, hasAccessory, height: dockHeight }), [layout, keyboardOpen, hasAccessory, dockHeight]);
   // The tabs of iPhone are the system's, under the same dock as everywhere.
@@ -427,15 +435,22 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
       return { ...previous, tracks };
     });
   }, []);
-  const isPicking = Boolean(picking);
+  /** On a computer: a click on a song with a key down, or any click where one chooses (src/desk/picking.js). */
+  const choose = useCallback((entry, order, how) => setChosen(previous => {
+    const at = previous?.scope === scope ? previous : null;
+    const next = pick(at, entry, order, how);
+    return next.tracks.size ? { ...next, scope, quiet: at ? at.quiet : clickDoes === 'choose' } : null;
+  }), [clickDoes, scope]);
+  const isPicking = Boolean(picking) && !picking.quiet;
+  const hasChosen = Boolean(picking);
   useEffect(() => {
-    if (!isPicking) return undefined;
+    if (!hasChosen) return undefined;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
       stopPicking();
       return true;
     });
     return () => back.remove();
-  }, [isPicking, stopPicking]);
+  }, [hasChosen, stopPicking]);
 
   const { longNotices, announceSongs } = library.preferences;
   useEffect(() => {
@@ -627,7 +642,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   }, [tab]);
 
   const showPlaylist = useCallback(id => {
-    setCollection('Playlists');
+    setCollection(null);
     setVisited(previous => previous.includes('library') ? previous : [...previous, 'library']);
     const page = newPage();
     setStacks(previous => ({ ...previous, library: [{ type: 'playlist', id, page }] }));
@@ -640,7 +655,8 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
     onDone: job => {
       success();
       const count = `${job.found} ${job.found === 1 ? 'canción' : 'canciones'}`;
-      setFeedback(!job.update ? `«${job.title}» ya está completa: ${count}.` : job.found ? `«${job.title}» está al día: ${count} más.` : `«${job.title}» ya estaba al día.`);
+      if (!job.found && job.missing.length) setFeedback(`No se encontró ninguna canción de «${job.title}».`);
+      else setFeedback(!job.update ? `«${job.title}» ya está completa: ${count}.` : job.found ? `«${job.title}» está al día: ${count} más.` : `«${job.title}» ya estaba al día.`);
     },
   });
   const { busy: importing, start: startImport, dismiss: dismissImport } = importer;
@@ -708,13 +724,17 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   const afterSheet = useCallback(task => {
     setTimeout(() => task().catch(error => setFeedback(importFailure(error))), Platform.OS === 'ios' ? 600 : 250);
   }, []);
+  /** What a code that was read says. */
+  const openCode = useCallback(text => {
+    if (offerPlaylist(text)) return;
+    if (parsePlaylistLink(text)) importLinkedPlaylist(text);
+    else if (!parseSyncLink(text)) setFeedback('Ese código no es de una playlist.');
+    else setFeedback(windows ? 'Ese código es para el móvil: escanéalo con él, en Ajustes, Sincronizar con el PC.' : 'Ese código es el del PC. Escanéalo en Ajustes, en Sincronizar con el PC.');
+  }, [importLinkedPlaylist, offerPlaylist]);
   const scanPlaylist = useCallback(() => afterSheet(async () => {
     const text = await scanQr();
-    if (text && !offerPlaylist(text)) {
-      if (parsePlaylistLink(text)) importLinkedPlaylist(text);
-      else setFeedback(parseSyncLink(text) ? 'Ese código es el del PC. Escanéalo en Ajustes, en Sincronizar con el PC.' : 'Ese código no es de una playlist.');
-    }
-  }), [afterSheet, importLinkedPlaylist, offerPlaylist]);
+    if (text) openCode(text);
+  }), [afterSheet, openCode]);
   const importSongFile = useCallback(() => afterSheet(async () => {
     const file = await pickSongFile();
     if (file) importLinkedPlaylist(file.text, file.name || 'Playlist importada');
@@ -737,6 +757,14 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
     if (next === tab && !hasRoute) scrollToTop();
     selectTab(next);
   }, [hasRoute, scrollToTop, selectTab, tab]);
+  // Along the side of the window of a computer Buscar is what there is to explore: it opens without the words of the last search.
+  const selectDeskTab = useCallback(next => {
+    if (next === 'search') {
+      setQuery('');
+      setKind('songs');
+    }
+    selectDockTab(next);
+  }, [selectDockTab]);
 
   const pushRoute = useCallback(next => {
     Keyboard.dismiss();
@@ -757,7 +785,9 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
     setQuery('');
     setKind('songs');
     selectTab('search');
-  }, [selectTab]);
+    // On a computer what one looks for is written over the page.
+    if (onTable) toggleStage('commands');
+  }, [onTable, selectTab]);
   const browseRadio = useCallback(() => {
     setQuery('');
     setKind('radio');
@@ -784,7 +814,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   }, [pushRoute]);
   const openCollection = useCallback(entry => pushRoute({ type: 'collection', entry }), [pushRoute]);
   // A page of YouTube Music shelves, such as a mood or genre ("Calma", "Ejercicio") with its playlists.
-  const openShelves = useCallback(page => pushRoute({ type: 'shelves', id: page.browseId + ':' + (page.params ?? ''), page }), [pushRoute]);
+  const openShelves = useCallback(page => pushRoute({ type: 'shelves', id: page.browseId + ':' + (page.params ?? ''), mood: page }), [pushRoute]);
   /** Spotify's radios: an artist's, or that of a song (radioSongs). */
   const playRadio = useCallback(source => {
     setFeedback(source.artistId ? `Preparando la radio de ${source.name ?? 'este artista'}…` : 'Preparando la radio de la canción…');
@@ -817,7 +847,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
     setStacks(emptyStacks);
     setVisited(['discover']);
     setTab('discover');
-    setCollection('Playlists');
+    setCollection(null);
     setKind('songs');
     setQuery('');
     setWelcome(true);
@@ -866,9 +896,21 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
     sheetClosedAt.current = Date.now();
     setDialog(null);
   }, []);
-  const { showSongMenu, showEntryMenu, folderSheet, saveMix } = useEntryMenus({ library, actions, savedIndex, setPreference, onFeedback: setFeedback, queueSong, saveSong, enqueueAll,
+  const { showSongMenu, showEntryMenu, folderSheet, saveMix, playEntry } = useEntryMenus({ library, actions, savedIndex, setPreference, onFeedback: setFeedback, queueSong, saveSong, enqueueAll,
     play, shufflePlay, playRadio, shareText, showDialog, openCreator });
   const showTrackOptions = useCallback(entry => showSongMenu(entry), [showSongMenu]);
+  // On a computer one goes back and forth among the pages, as in a browser.
+  const trail = useTrail({ tab, stack: stacks[tab],
+    alive: page => (page.type !== 'playlist' || library.lists.some(list => list.id === page.id)) && (page.type !== 'folder' || library.folders.some(folder => folder.id === page.id)),
+    onGo: ({ tab: next, stack }) => {
+      const open = stacks[tab];
+      // The page under this one: it goes as with any way back.
+      if (next === tab && stack.length === open.length - 1 && stack.every((entry, index) => entry.page === open[index].page)) { goBack(); return; }
+      Keyboard.dismiss();
+      setVisited(previous => previous.includes(next) ? previous : [...previous, next]);
+      setStacks(previous => ({ ...previous, [next]: stack }));
+      activateTab(next);
+    } });
   const openList = route?.type === 'playlist' ? library.lists.find(item => item.id === route.id) : undefined;
   const showRowOptions = useCallback(entry => showSongMenu(entry, { canPick: true, list: openList }), [showSongMenu, openList]);
   const swipeTrack = useCallback((action, entry) => {
@@ -878,12 +920,21 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   }, [showDialog, queueSong, saveSong]);
   const { swipeRight, swipeLeft } = library.preferences;
   // What the rows of songs show, wherever they are (SongRows): the pages do not hear of it.
-  const rowHandlers = useHandlers({ onPlay: play, onSave: toggleSaved, onOptions: showRowOptions, onSwipe: swipeTrack });
+  /** A click on the row of a song, or Intro on it. */
+  const pressRow = (entry, order, event) => {
+    const { detail = 0, ctrlKey = false, shiftKey = false } = event?.nativeEvent ?? {};
+    if (ctrlKey || shiftKey || isPicking) choose(entry, order, { many: ctrlKey || !shiftKey, range: shiftKey });
+    else if (clickDoes === 'choose' && detail === 1) choose(entry, order);
+    // The second click of two would start it again.
+    else if (detail < 2 || clickDoes === 'choose') play(entry, order);
+  };
+  const rowHandlers = useHandlers({ onPlay: play, onSave: toggleSaved, onOptions: showRowOptions, onSwipe: swipeTrack, onPress: pressRow });
   const { largeText } = layout;
   // The rows of a computer have room for the album and for how long the song is.
-  const roomy = layout.desk && layout.contentWidth >= 560;
-  const manner = useMemo(() => ({ ...rowHandlers, roomy, onPick: isPicking ? togglePicked : null, expandedText: largeText, editable, hideUnplayable, swipeRight, swipeLeft }),
-    [rowHandlers, roomy, isPicking, togglePicked, largeText, editable, hideUnplayable, swipeRight, swipeLeft]);
+  const roomy = isTable(layout);
+  const mouse = Boolean(layout.desk);
+  const manner = useMemo(() => ({ ...rowHandlers, roomy, mouse, onPick: isPicking ? togglePicked : null, expandedText: largeText, editable, hideUnplayable, swipeRight, swipeLeft }),
+    [rowHandlers, roomy, mouse, isPicking, togglePicked, largeText, editable, hideUnplayable, swipeRight, swipeLeft]);
   const { playing: sounding } = audio.status;
   const picked = picking?.tracks;
   const songRows = useMemo(() => ({ currentId: trackId, playing: sounding, savedIndex, picked, manner }), [trackId, sounding, savedIndex, picked, manner]);
@@ -892,7 +943,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   const locateDock = useCallback(done => {
     const frame = miniFrame.current;
     const cover = miniCover.current;
-    if (!frame || !cover) { done(null); return; }
+    if (!frame) { done(null); return; }
     let told = false;
     const tell = place => {
       if (told) return;
@@ -901,9 +952,12 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
       done(place);
     };
     const timeout = setTimeout(() => tell(null), 120);
-    frame.measureInWindow((x, y, width, height) => cover.measureInWindow((coverX, coverY, size) => {
-      tell(dockPlace({ x, y, width, height }, { x: coverX, y: coverY, width: size }, Dimensions.get('window').height, size / 2));
-    }));
+    frame.measureInWindow((x, y, width, height) => {
+      const place = (coverX, coverY, size, radius) => tell(dockPlace({ x, y, width, height }, { x: coverX, y: coverY, width: size }, Dimensions.get('window').height, radius));
+      // The capsule of a computer leaves its cover out while the one of the panel is seen.
+      if (cover) cover.measureInWindow((coverX, coverY, size) => place(coverX, coverY, size, size / 2));
+      else place(0, 0, 0, (height - 12) / 2);
+    });
   }, []);
   // The window of a computer has room for more than the song: the player opens with its lyrics or, without them, with the queue.
   const wholePlayer = layout.deskPlayer && !audio.videoMode;
@@ -934,13 +988,28 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
     setShowPlayer(true);
   }, []);
   const openQueue = useCallback(() => showPlayerPage('queue'), [showPlayerPage]);
+  // Modo sala, the page of the car on a computer, is asked for from anywhere: it goes back to the page of the player it was opened over, if there was one.
+  const roomFrom = useRef(/** @type {string | null} */ (null));
   const backFromPlayer = useCallback(() => {
     if (closeMenu()) return;
     // Beside the song, the lyrics and the queue are not a page one comes back from.
     const beside = wholePlayer && (playerPage === 'lyrics' || playerPage === 'queue');
-    if (trackId && playerPage !== 'player' && !beside) setPlayerPage('player');
+    const before = windows && playerPage === 'drive' ? roomFrom.current : 'player';
+    if (trackId && before && playerPage !== 'player' && !beside) setPlayerPage(before);
     else setClosing(true);
   }, [trackId, playerPage, wholePlayer]);
+  const openRoom = useCallback(() => {
+    if (!trackId) return;
+    if (showPlayer && !closing && playerPage === 'drive') { backFromPlayer(); return; }
+    roomFrom.current = showPlayer && !closing ? playerPage : null;
+    showPlayerPage('drive');
+  }, [backFromPlayer, closing, playerPage, showPlayer, showPlayerPage, trackId]);
+  /** The record that floats over the other programs, in place of the window. */
+  const openDisc = useCallback(() => {
+    if (!trackId) return;
+    if (showPlayer && playerPage === 'drive') setClosing(true);
+    windows?.disc.open().catch(() => {});
+  }, [playerPage, showPlayer, trackId]);
   const leavePlayer = useCallback(() => setClosing(true), []);
   /** The lyrics or the queue, by a key or by the bar: in the player when it is open, or else in the panel beside the page where it fits. The one that is open closes. */
   const turnPlayer = page => {
@@ -949,19 +1018,58 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
     else if (layout.fitsPanel) setPreference({ deskPanel: panelPage === page ? 'off' : page });
     else showPlayerPage(page);
   };
+  const uncover = () => { if (showPlayer) setClosing(true); };
+  // What the page shows the results of. On a computer it stays written in the field that is over the page.
+  const asked = tab === 'search' ? query.trim() : '';
+  const ask = () => toggleStage('commands', { text: asked });
   const goTo = next => {
-    if (showPlayer) setClosing(true);
+    uncover();
+    if (onTable) { selectDeskTab(next); return; }
     if (next === 'search' && next === tab && !hasRoute) focusSearch();
     selectDockTab(next);
   };
+  const sound = useLevel(audio, ownVolume);
+  const newPlaylist = () => { if (editable) showDialog('create'); };
+  const addFiles = () => {
+    if (!editable) return;
+    uncover();
+    openLibrarySection('Archivos');
+    actions.addMusic();
+  };
+  const undo = () => { if (feedback?.action === 'Deshacer') feedback.onAction(); };
+  /** Says what has been done, with a way back. */
+  const tellUndo = (text, onAction) => setFeedback({ text, action: 'Deshacer', onAction: () => { onAction(); setFeedback(''); } });
+  const countOf = entries => (entries.length === 1 ? '1 canción' : `${entries.length} canciones`);
+  /** Songs out of the playlist that is open. */
+  const takeOut = entries => {
+    const { id, ids } = openList;
+    actions.removeTracks(id, entries);
+    tellUndo(`${countOf(entries)} fuera de la playlist.`, () => actions.restoreTracks(id, ids, entries));
+    stopPicking();
+  };
+  const chooseAll = () => {
+    const order = picking?.pool ?? songsOfPage();
+    if (showPlayer || !order?.length) return;
+    setChosen({ scope, quiet: picking ? picking.quiet : clickDoes === 'choose', tracks: new Map(order.map(entry => [entry.id, entry])), pool: order, anchor: order[0].id });
+  };
+  const removeChosen = () => {
+    const entries = picking?.tracks.size ? inOrder(picking) : [songWithKeys()?.track].filter(Boolean);
+    if (openList && editable && !showPlayer && entries.length) takeOut(entries);
+  };
+  // What floats over a page takes its colours; in a window as narrow as a phone, its upper edge and the buttons of Windows do too.
+  const dockPage = stacks[tab].findLast(entry => entry.page !== leavingPage);
+  const dockTheme = (edgeToEdge && dockPage && pageThemes.get(dockPage.page)) || theme;
+  const edgeTheme = onTable ? theme : dockTheme;
   // Now Playing is dark whatever the theme is, unless it has no picture behind (PlayerModal).
   const underPicture = showPlayer && theme.ambient !== false && !solidSurfaces;
-  useDesktop({ audio, volume: ownVolume, covered: showPlayer, colours: { ink: underPicture ? '#F6F2EB' : color.ink, paper: color.paper }, does: {
+  useDesktop({ audio, sound, covered: showPlayer, colours: { ink: underPicture ? '#F6F2EB' : edgeTheme.color.ink, paper: onTable ? deskColour : edgeTheme.color.paper }, does: {
     lyrics: () => turnPlayer('lyrics'), queue: () => turnPlayer('queue'), favorite: () => { if (track && editable && !track.live) saveSong(track); },
-    search: () => goTo('search'), tab: goTo, refresh: () => { refreshHome(); },
+    search: () => (onTable ? ask() : goTo('search')), tab: goTo, refresh: () => { refreshHome(); }, shuffle: audio.toggleShuffle, repeat: audio.cycleRepeat,
+    commands: ask, shortcuts: () => toggleStage('shortcuts'), within: type => closeStage(type === 'search' ? 'commands' : type), fold: () => deskStore.set({ folded: !sideFolded }),
+    create: newPlaylist, files: addFiles, settings: () => openSettings(), undo, all: chooseAll, remove: removeChosen, disc: openDisc, room: openRoom,
   } });
-  // With a keyboard at hand, Buscar is opened to write.
-  const searchOpen = tab === 'search' && !hasRoute;
+  // With a keyboard at hand, Buscar is opened to write, where it has a field of its own.
+  const searchOpen = !onTable && tab === 'search' && !hasRoute;
   useEffect(() => { if (searchOpen) focusSearch(); }, [searchOpen]);
 
   // iOS cannot take the player away while the sheet that was open over it is still sliding off.
@@ -972,7 +1080,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   }, []);
   // The options open over Now Playing itself. Only an option that goes somewhere else in the app closes the player.
   const playerOptions = useCallback(entry => {
-    const onDrive = () => showPlayerPage('drive');
+    const onDrive = windows ? openRoom : () => showPlayerPage('drive');
     const link = entry.audiusUrl ?? entry.creditUrl ?? entry.youtubeUrl;
     showMenu(`Opciones de ${entry.title}`, [
       { icon: 'add-circle-outline', label: 'Añadir a una playlist', disabled: !editable, onPress: () => showDialog('add', { track: entry, direct: true }) },
@@ -982,10 +1090,11 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
       link && { icon: 'share-outline', label: 'Compartir', onPress: () => shareText(`${entry.title} — ${entry.artist ?? ''}\n${link}`, entry.title) },
       canHide(entry) && { icon: isHidden(entry) ? 'thumbs-down' : 'thumbs-down-outline', label: isHidden(entry) ? 'Volver a recomendar' : 'No recomendar', active: isHidden(entry),
         disabled: !editable, onPress: () => toggleHidden(entry) },
-      !windows && { icon: 'car-sport-outline', label: 'Modo coche', onPress: onDrive },
-      { icon: 'ellipsis-horizontal', label: 'Más opciones', onPress: () => showDialog('actions', { track: entry, onDrive: windows ? undefined : onDrive }) },
+      windows ? { icon: 'tv-outline', label: 'Modo sala', onPress: onDrive } : { icon: 'car-sport-outline', label: 'Modo coche', onPress: onDrive },
+      windows && { icon: 'browsers-outline', label: 'Disco flotante', onPress: openDisc },
+      { icon: 'ellipsis-horizontal', label: 'Más opciones', onPress: () => showDialog('actions', { track: entry, onDrive }) },
     ]);
-  }, [canHide, editable, isHidden, openCollection, openCreator, shareText, showDialog, showPlayerPage, toggleHidden]);
+  }, [canHide, editable, isHidden, openCollection, openCreator, openDisc, openRoom, shareText, showDialog, showPlayerPage, toggleHidden]);
 
   function scheduleTrack(type, entry) {
     queueSong(entry, type === 'play-next');
@@ -1015,7 +1124,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   const playerDoes = useHandlers({ onSaveQueue: saveQueue, onOptions: playerOptions, onBack: backFromPlayer });
   const does = useHandlers({
     play, shufflePlay, enqueueAll, shareText, openCreator, openCollection, openMix, openGenre, openPlaylist, openFolder, openHistory,
-    openLibrarySection, browseOnline, browseRadio, showDialog, showTrackOptions, showEntryMenu, goBack, selectTab, selectDockTab, changeTheme, setPreference,
+    openLibrarySection, browseOnline, browseRadio, showDialog, showTrackOptions, showEntryMenu, playEntry, goBack, selectTab, selectDockTab, selectDeskTab, addFiles, changeTheme, setPreference,
     deleteImported, deleteAllImports, removeFromHistory, toggleHidden, openSettings,
     openMusicBrainz, playMusicBrainz, openShelves, playRadio, playWave, openPlayer: presentPlayer, smartShuffle, saveMix, folderSheet, importPlaylist: importLinkedPlaylist, scanPlaylist, importSongFile, startPicking, prepare,
     resume: resumePlayback,
@@ -1035,45 +1144,36 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
     const order = list => (pinned.includes(list.id) ? pinned.indexOf(list.id) : pinned.length);
     const own = [...library.lists].sort((a, b) => order(a) - order(b)).map(list => ({ list, songs: playlistSongs(list, tracksById) })).filter(({ songs }) => songs.length);
     return [
+      ...(windows ? [{ id: 'wave', title: 'Tu onda', detail: 'Lo que más te gusta, sin parar', icon: 'radio', onPlay: () => { playWave(); } }] : []),
       ...(savedTracks.length ? [{ id: 'saved', title: 'Favoritos', detail: count(savedTracks), icon: 'heart', onPlay: () => play(savedTracks[0], savedTracks) }] : []),
       ...own.map(({ list, songs }) => ({ id: list.id, title: list.title, detail: count(songs), cover: <PlaylistCover list={list} tracksById={tracksById} size={60} />,
         onPlay: () => play(songs[0], songs) })),
     ];
-  }, [driving, library.lists, pinned, play, savedTracks, tracksById]);
+  }, [driving, library.lists, pinned, play, playWave, savedTracks, tracksById]);
 
   /** What can be done with the chosen songs: out of a playlist too, when they are being chosen there. */
   function selectionActions() {
-    const tracks = [...picking.tracks.values()];
-    const list = route?.type === 'playlist' ? library.lists.find(item => item.id === route.id) : null;
-    const label = tracks.length === 1 ? '1 canción' : `${tracks.length} canciones`;
-    const undo = (text, onAction) => setFeedback({ text, action: 'Deshacer', onAction: () => { onAction(); setFeedback(''); } });
-    const remove = list ? () => {
-      actions.removeTracks(list.id, tracks);
-      undo(`${label} fuera de la playlist.`, () => actions.restoreTracks(list.id, list.ids, tracks));
-      stopPicking();
-    } : null;
+    const tracks = mouse ? inOrder(picking) : [...picking.tracks.values()];
     return <SelectionBar count={tracks.length} editable={editable} onClose={stopPicking}
       onAll={picking.pool ? () => setChosen({ ...picking, tracks: new Map(picking.pool.map(entry => [entry.id, entry])) }) : undefined}
+      onPlay={mouse ? () => { play(tracks[0], tracks); stopPicking(); } : undefined}
       onQueue={() => { enqueueAll(tracks); stopPicking(); }}
-      onSave={() => { actions.saveTracks(tracks, true); success(); setFeedback(`${label} en favoritos.`); stopPicking(); }}
+      onSave={() => { actions.saveTracks(tracks, true); success(); setFeedback(`${countOf(tracks)} en favoritos.`); stopPicking(); }}
       onAdd={() => showDialog('add', { tracks })}
-      onRemove={remove} removeLabel="Quitar de la playlist" />;
+      onRemove={openList ? () => takeOut(tracks) : null} removeLabel="Quitar de la playlist" />;
   }
 
-  // The bar that scrolls a page of a computer is inside of it.
-  const contentWidth = layout.contentWidth + layout.gutter * 2 + (layout.desk ? spacing.md : 0);
-  // Full screen: content and the cover light run under the status bar; each screen starts below it.
-  const air = layout.desk ? spacing.xs : spacing.sm;
-  const frame = useMemo(() => ({ maxWidth: contentWidth, paddingHorizontal: layout.gutter, paddingTop: insets.top + air }),
-    [air, contentWidth, layout.gutter, insets.top]);
+  // Full screen: content and the cover light run under the status bar; each screen starts below it. On the table that is where
+  // the page itself starts.
+  const pageTop = onTable ? spacing.lg : insets.top + (layout.desk ? spacing.xs : spacing.sm);
+  const { frameWidth, gutter } = layout;
+  const frame = useMemo(() => ({ maxWidth: frameWidth, paddingHorizontal: gutter, paddingTop: pageTop }), [frameWidth, gutter, pageTop]);
   // The iPhone has no room above its tabs for the storage warning of the other layouts: it goes over the bar.
   const storageNotice = nativeTabs && storageError ? { text: ready ? 'Quedan cambios por guardar.' : 'No se pudo abrir tu biblioteca.',
     action: 'Reintentar', onAction: onRetryStorage } : null;
   const notice = feedback || storageNotice || (!showPlayer && playbackNotice);
   const bottomInset = dock.bottomInset;
-  const dockPage = stacks[tab].findLast(entry => entry.page !== leavingPage);
-  const dockTheme = (edgeToEdge && dockPage && pageThemes.get(dockPage.page)) || theme;
-  const selectionBar = picking ? selectionActions() : null;
+  const selectionBar = picking && showsChosen ? selectionActions() : null;
   const trackSaved = Boolean(track && savedIndex.find(track));
   const song = { saved: trackSaved, editable, onSave: actions.toggleSaved };
   const desk = { volume: ownVolume, panel: panelPage, onTurnQueue: () => turnPlayer('queue'), onTurnLyrics: () => turnPlayer('lyrics'), onOptions: nav.showTrackOptions };
@@ -1099,6 +1199,84 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   </FolioTheme.Provider> : null;
   // With the keyboard open the list of Buscar still ends over the dock, which goes up with it.
   const searchInset = Math.max(dockHeight, hasAccessory && !keyboardOpen ? 132 : 66);
+
+  // What only the app can do of what is asked for in the window of a computer (DeskTools).
+  const deskDoes = {
+    uncover, goTo, turn: turnPlayer, disc: openDisc, room: openRoom, code: openCode, addFiles, queueSong, save: saveSong, saveQueue, tell: setFeedback, refresh: () => { refreshHome(); },
+    offer: source => { if (!offerPlaylist(source)) importLinkedPlaylist(source); },
+    playVideo: id => {
+      setFeedback('Buscando la canción…');
+      youtubeMusicProvider.getTrack('youtube:' + id).then(song => {
+        if (song) play(song, [song]);
+        setFeedback(song ? '' : 'Ese vídeo no se puede escuchar aquí.');
+      }).catch(() => setFeedback('No se pudo abrir ese enlace. Comprueba tu conexión.'));
+    },
+    createCalled: title => { createPlaylist(title); },
+    private: () => {
+      const on = !isPrivateSession(library);
+      setLibrary(previous => setPrivateSession(previous, on ? 6 : 0));
+      setFeedback(on ? 'Sesión privada durante 6 horas: lo que escuches no deja rastro.' : 'Fuera de la sesión privada.');
+    },
+    choose,
+    // The one that is taken brings the chosen ones with it, if it is one of them.
+    carry: entry => (picking?.tracks.has(entry.id) ? inOrder(picking) : [entry]),
+    wheel: entry => swipeTrack(deskStore.get().middle, entry),
+    dropSongs: (aim, entries) => {
+      const list = library.lists.find(item => item.id === (aim.list ?? aim.to.slice('playlist:'.length)));
+      if (aim.to === 'queue') {
+        if (entries.length === 1) queueSong(entries[0], false);
+        else enqueueAll(entries);
+      } else if (!editable) return;
+      else if (aim.to === 'new') { showDialog('create', { tracks: entries }); return; }
+      else if (aim.to === 'saved') {
+        const fresh = entries.filter(entry => !savedIndex.find(entry));
+        if (!fresh.length) setFeedback('Ya estaban en favoritos.');
+        else {
+          actions.saveTracks(fresh, true);
+          tellUndo(`${countOf(fresh)} en favoritos.`, () => actions.saveTracks(fresh, false));
+        }
+      } else if (!list) return;
+      else if (aim.list) {
+        const ids = movedIds(list.ids, entries.map(entry => entry.id), aim.before);
+        if (ids.every((id, index) => id === list.ids[index])) return;
+        actions.setPlaylistSongs(list.id, ids);
+        tellUndo('Orden cambiado.', () => actions.setPlaylistSongs(list.id, list.ids));
+      } else {
+        const fresh = newTracks(entries, list.ids.map(id => tracksById.get(id)).filter(Boolean));
+        if (!fresh.length) setFeedback(`Ya ${entries.length === 1 ? 'estaba' : 'estaban'} en «${list.title}».`);
+        else {
+          actions.addTracks(list.id, fresh);
+          tellUndo(`${countOf(fresh)} en «${list.title}».`, () => actions.removeTracks(list.id, fresh));
+        }
+      }
+      stopPicking();
+    },
+    addMusicFiles: (assets, listId) => {
+      const list = library.lists.find(item => item.id === listId);
+      setFeedback(assets.length === 1 ? 'Añadiendo el archivo…' : `Añadiendo ${assets.length} archivos…`);
+      actions.addFiles(assets, list?.id).then(count => {
+        setFeedback(!count ? '' : list ? `${count === 1 ? '1 canción' : `${count} canciones`} en «${list.title}».` : { text: count === 1 ? 'Archivo añadido a tu biblioteca.' : `${count} archivos añadidos a tu biblioteca.`,
+          action: 'Ver', onAction: () => { setFeedback(''); uncover(); openLibrarySection('Archivos'); } });
+      });
+    },
+    setCover: (listId, uri, extension) => actions.applyCover(listId, uri, extension).then(done => { if (done) setFeedback('Portada guardada.'); }).catch(() => setFeedback('No se pudo usar esa imagen.')),
+    importList: importLinkedPlaylist,
+    searchFor: text => {
+      rememberQuery(text);
+      setQuery(text);
+      setKind(previous => (tab === 'search' && previous !== 'radio' ? previous : 'songs'));
+      uncover();
+      selectDockTab('search');
+    },
+    forgetSearch: term => setLibrary(previous => forgetSearch(previous, term)),
+    open: (what, entry) => {
+      if (what === 'playlist') openPlaylist(entry.id);
+      else if (what === 'folder') openFolder(entry.id);
+      else if (entry.kind === 'mb-album' || entry.kind === 'mb-artist') openMusicBrainz(entry);
+      else if (what === 'album') openCollection(entry);
+      else openCreator(entry);
+    },
+  };
 
   function renderRoot(id, inset = bottomInset) {
     if (id === 'search') return <SearchScreen library={library} setLibrary={setLibrary} query={query} onQuery={setQuery} kind={kind} onKind={setKind}
@@ -1212,12 +1390,13 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   return (
     <SafeAreaView style={styles.shell} edges={['left', 'right']} onStartShouldSetResponderCapture={watchPress}>
       <ThemeBackdrop backgroundColor={color.paper} />
+      {onTable ? <DeskTable colour={deskColour} /> : null}
       <StatusBar barStyle={scheme === 'light' ? 'dark-content' : 'light-content'} />
       <NowPlaying.Provider value={showPlayer ? playingBehind : playingFrom}><SongRows.Provider value={showPlayer ? rowsBehind : songRows}>
-      <GlassTargetContext.Provider value={glassTarget}>
-      <View style={[styles.workspace, layout.wide && styles.workspaceWide]} onMagicTap={track ? togglePlayback : undefined}>
-        {!layout.wide ? null : layout.desk ? <DeskSidebar tab={tab} onSelect={nav.selectDockTab} library={library} savedCount={savedTracks.length} tracksById={tracksById} nav={nav}
-          editable={editable} route={route} width={layout.sideNavWidth} top={insets.top} foot={spacing.sm} onTheme={nav.changeTheme} /> : <View style={[styles.sidebar, { width: layout.sideNavWidth, paddingTop: insets.top + spacing.xl }]}>
+      <GlassTargetContext.Provider value={glassTarget}><PageEdge.Provider value={shelfEdge(layout)}>
+      <View style={[styles.workspace, layout.wide && styles.workspaceWide, onTable && { paddingTop: insets.top }]} onMagicTap={track ? togglePlayback : undefined}>
+        {!layout.wide ? null : layout.desk ? <DeskSidebar tab={asked ? null : tab} onSelect={nav.selectDeskTab} library={library} tracksById={tracksById} nav={nav}
+          editable={editable} route={route} width={layout.sideNavWidth} folded={sideFolded} onTheme={nav.changeTheme} onPlay={nav.playEntry} /> : <View style={[styles.sidebar, { width: layout.sideNavWidth, paddingTop: insets.top + spacing.xl }]}>
           <Brand /><Navigation tab={tab} onSelect={selectTab} side />
           <View style={styles.sidebarActions}><ThemeToggle tint={color.soft} onChange={changeTheme} disabled={!editable} />
             <IconButton icon="settings" iconSize={20} label="Ajustes" tint={color.soft} onPress={() => openSettings()} /></View>
@@ -1231,7 +1410,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
             )} />
           </View>
           {bottomDock}
-        </View> : <View style={styles.mainPane}>
+        </View> : <View style={[styles.mainPane, onTable && ui.sheet]}>
           <KeyboardAvoidingView style={styles.grow} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
             {storageError ? <View style={[styles.content, frame]}>
               <Text accessibilityRole="alert" style={styles.notice}>{ready ? 'Quedan cambios por guardar en este dispositivo.'
@@ -1253,23 +1432,26 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
           {dock.bar ? null : bottomDock}
         </View>}
         {layout.panelWidth ? <DeskPanel audio={audio} radio={radio} saved={trackSaved} editable={editable} onSave={actions.toggleSaved} page={panelPage} width={layout.panelWidth}
-          top={insets.top} foot={spacing.sm} onPage={page => setPreference({ deskPanel: page })} onClose={() => setPreference({ deskPanel: 'off' })} onOpenPlayer={presentPlayer}
+          foot={spacing.sm} onPage={page => setPreference({ deskPanel: page })} onClose={() => setPreference({ deskPanel: 'off' })} onOpenPlayer={presentPlayer}
           onOpenCreator={() => nav.openCreator({ id: track.creatorId, name: track.artist, handle: track.creatorHandle, verified: track.creatorVerified, providerId: track.providerId })}
           onOptions={nav.showTrackOptions} onSaveQueue={playerDoes.onSaveQueue} onNotice={setFeedback} /> : null}
         {/* On a computer the mini player floats over the page, between the library and what sounds. */}
         {dock.bar ? bottomDock : null}
       </View>
-      </GlassTargetContext.Provider>
+      </PageEdge.Provider></GlassTargetContext.Provider>
       </SongRows.Provider></NowPlaying.Provider>
       {/* Keeps the clock and battery legible over content that scrolls beneath the status bar, and ends before content at rest.
           A page in the colours of its picture draws its own. */}
-      {ownColours ? null : <StatusFade edge={scrollEdge} height={insets.top + spacing.lg} top={insets.top} target={glassTarget} sides={layout.desk ? { left: layout.sideNavWidth, right: layout.panelWidth } : undefined} />}
+      {ownColours || onTable ? null : <StatusFade edge={scrollEdge} height={insets.top + spacing.lg} top={insets.top} target={glassTarget} />}
+      {layout.desk ? <FolioTheme.Provider value={edgeTheme}><DeskStrip height={insets.top} side={layout.sideNavWidth} wide={onTable} folded={sideFolded} canBack={trail.canBack} canForward={trail.canForward} hasTrack={Boolean(track)}
+        asked={asked} onClear={() => nav.selectDeskTab('search')} onStep={trail.step} onFold={() => deskStore.set({ folded: !sideFolded })} onDisc={openDisc} onRoom={openRoom} /></FolioTheme.Provider> : null}
       <PlayerModal onSaveQueue={playerDoes.onSaveQueue} visible={showPlayer} page={playerPage} audio={audio} radio={radio} saved={trackSaved} editable={editable}
         onOptions={playerDoes.onOptions} crossfade={library.preferences.crossfade ?? 0} normalizeVolume={library.preferences.normalizeVolume !== false}
-        onPreference={setPreference} volume={volume} driveSources={driveSources} onSave={actions.toggleSaved} onOpenCreator={nav.openCreator} onPage={showPlayerPage} origin={origin}
+        onPreference={setPreference} volume={windows && playerPage === 'drive' ? ownVolume : volume} driveSources={driveSources} onSave={actions.toggleSaved} onOpenCreator={nav.openCreator} onPage={showPlayerPage} origin={origin}
         locateDock={locateDock} closing={closing} onLeaving={leavePlayer} onBack={playerDoes.onBack} onClosed={closePlayer} notice={feedback} onNotice={setFeedback} overlay={showPlayer ? <>{dialogs}<MenuHost /></> : null} />
       {showPlayer ? null : <FolioTheme.Provider value={dockTheme}>{dialogs}
         <GlassTargetContext.Provider value={glassTarget}><MenuHost dock={dockHeight} /></GlassTargetContext.Provider></FolioTheme.Provider>}
+      {layout.desk ? <DeskTools audio={audio} sound={sound} picked={picked} library={library} tracksById={tracksById} nav={nav} saved={trackSaved} editable={editable} does={deskDoes} /> : null}
       <FolioTheme.Provider value={dockTheme}><AlertHost /></FolioTheme.Provider>
     </SafeAreaView>
   );
@@ -1277,6 +1459,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
 
 const ui = StyleSheet.create({
   route: { ...StyleSheet.absoluteFill },
+  sheet: { marginEnd: deskMargin, marginBottom: deskMargin, borderRadius: corner.lg - 2, overflow: 'hidden' },
   statusFade: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 3 },
   statusBand: { position: 'absolute', top: 0, left: 0, right: 0 },
   statusBandAndroid: { opacity: .4, overflow: 'hidden' },

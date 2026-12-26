@@ -245,15 +245,15 @@ export function ArtistRadios({ artists, layout, nav }) {
   );
 }
 
-/** "Ánimos y géneros": YouTube Music's categories, each opening its playlists. The first eight, or two rows of them on a computer, and the rest when asked for or when the page is for them (`whole`). */
-export function MoodGrid({ moods, layout, nav, whole = false }) {
+/** "Ánimos y géneros": YouTube Music's categories, each opening its playlists. The first eight, or two rows of them on a computer, and the rest when asked for or when the page is for them (`whole`). Without its title where the page already says it. */
+export function MoodGrid({ moods, layout, nav, whole = false, titled = true }) {
   const [expanded, setExpanded] = useState(false);
   if (!moods.length) return null;
   const few = layout.desk ? genreColumns(layout) * 2 : 8;
   const shown = expanded || whole ? moods : moods.slice(0, few);
   return (
     <>
-      <SectionHeader title="Ánimos y géneros" />
+      {titled ? <SectionHeader title="Ánimos y géneros" /> : null}
       <GenreTiles items={shown.map(mood => ({ id: mood.browseId + mood.params, title: mood.title }))} layout={layout} onOpen={at => nav.openShelves(shown[at])} />
       {moods.length > few && !whole ? <TextButton onPress={() => setExpanded(value => !value)}>{expanded ? 'Ver menos' : `Ver los ${moods.length}`}</TextButton> : null}
     </>

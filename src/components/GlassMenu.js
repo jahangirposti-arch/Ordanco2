@@ -5,7 +5,7 @@ import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring, wi
 import { scheduleOnRN } from 'react-native-worklets';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassFill, InsideGlassContext, useFolioTheme, useNativeGlass } from '../theme/appearance.js';
-import { curves, durations } from '../theme/tokens.js';
+import { curves, durations, menuSize } from '../theme/tokens.js';
 import { impact } from './haptics.js';
 import { lastPress, menuGutter, menuPlace } from './menuPlace.js';
 
@@ -42,9 +42,7 @@ export function closeMenu() {
   return true;
 }
 
-const rowHeight = 48;
-const rowsPadding = 12;
-const paneWidth = 268;
+const { row: rowHeight, padding: rowsPadding, width: paneWidth, radius } = menuSize;
 const opening = { duration: 340, dampingRatio: .78 };
 
 function MenuRow({ item, height, onChoose }) {
@@ -55,7 +53,7 @@ function MenuRow({ item, height, onChoose }) {
     <Pressable accessibilityRole="menuitem" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled, selected: active }}
       disabled={disabled} onPress={() => onChoose(item)}
       style={({ pressed }) => [ui.row, { height }, pressed && { backgroundColor: color.listFill }, disabled && styles.disabled]}>
-      <View style={ui.icon}><Ionicons accessible={false} name={icon} size={22} color={active ? color.accent : tint} /></View>
+      <View style={ui.icon}><Ionicons accessible={false} name={icon} size={menuSize.icon} color={active ? color.accent : tint} /></View>
       <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.8} style={[ui.label, { color: tint }]}>{label}</Text>
     </Pressable>
   );
@@ -80,7 +78,7 @@ function GlassMenu({ menu, dock, onGone }) {
   const height = Math.round(rowHeight * Math.min(1.7, scale));
   const width = Math.min(screen.width - insets.left - insets.right - menuGutter * 2, Math.round(paneWidth * Math.min(1.35, scale)));
   // Where it opened is where it stays, also if the keyboard was still going down.
-  const [place] = useState(() => menuPlace(menu.at, { width, height: height * menu.items.length + rowsPadding * 2 }, screen, insets, dock));
+  const [place] = useState(() => menuPlace(menu.at, { width, height: height * menu.items.length + rowsPadding * 2 }, screen, insets, dock, menuSize));
 
   const [leave] = useState(() => action => {
     if (leaving.current) return;
@@ -112,8 +110,8 @@ function GlassMenu({ menu, dock, onGone }) {
 
   return (
     <View style={ui.over} accessibilityViewIsModal onAccessibilityEscape={() => leave()}>
-      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: scheme === 'light' ? 'rgba(8, 24, 23, .3)' : 'rgba(0, 0, 0, .56)' }, dim]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Cerrar el menú" style={StyleSheet.absoluteFill} onPress={() => leave()} />
+      <Animated.View style={[StyleSheet.absoluteFill, menuSize.dims && { backgroundColor: scheme === 'light' ? 'rgba(8, 24, 23, .3)' : 'rgba(0, 0, 0, .56)' }, dim]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Cerrar el menú" tabIndex={-1} style={StyleSheet.absoluteFill} onPress={() => leave()} />
       </Animated.View>
       <Animated.View accessibilityRole="menu" accessibilityLabel={menu.label}
         style={[ui.pane, { left: place.left, top: place.top, width, height: place.height, transformOrigin: [place.origin.x, place.origin.y, 0] },
@@ -146,15 +144,13 @@ export function MenuHost({ dock = 0 }) {
   return <GlassMenu key={menu.id} menu={menu} dock={dock} onGone={() => setMenu(current => (current?.id === menu.id ? null : current))} />;
 }
 
-const radius = 36;
-
 const ui = StyleSheet.create({
   // The dock (2) and the shade of the status bar (3) rise over their parents to where this is: it has to be over them.
   over: { ...StyleSheet.absoluteFill, zIndex: 4 },
   pane: { position: 'absolute', borderRadius: radius, borderCurve: 'continuous', overflow: 'hidden' },
   fill: { flex: 1 },
   rows: { paddingVertical: rowsPadding },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingStart: 28, paddingEnd: 20 },
-  icon: { width: 26, alignItems: 'center' },
-  label: { flex: 1, fontSize: 17, lineHeight: 23, fontWeight: '500' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: menuSize.gap, paddingStart: menuSize.start, paddingEnd: menuSize.end },
+  icon: { width: menuSize.iconBox, alignItems: 'center' },
+  label: { flex: 1, fontSize: menuSize.text, lineHeight: menuSize.line, fontWeight: '500' },
 });

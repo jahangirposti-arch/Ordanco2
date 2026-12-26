@@ -28,12 +28,16 @@ const packages = {
 const files = [
   [/[\\/:]react-native-web[\\/]dist[\\/]exports[\\/]BackHandler[\\/]index\.js$/, bridge('backHandler')],
   [/[\\/:]react-native-web[\\/]dist[\\/]exports[\\/]Share[\\/]index\.js$/, bridge('share')],
+  [/[\\/:]react-native-web[\\/]dist[\\/]modules[\\/]createDOMProps[\\/]index\.js$/, bridge('domProps')],
   [/[\\/]react-native-safe-area-context[\\/].*[\\/]NativeSafeAreaProvider(?:\.web)?\.[jt]sx?$/, bridge('safeArea')],
 ];
 
 // A file of the app that is another one here: x.web.js, beside x.js.
 const app = path.join(__dirname, 'src') + path.sep;
 const twinOf = file => (file.startsWith(app) ? file.replace(/(?<!\.web)\.js$/, '.web.js') : file);
+
+// The reader of codes (src/desk/codes.js): only the page for Windows asks for it.
+config.resolver.assetExts.push('wasm');
 
 const resolve = config.resolver.resolveRequest;
 config.resolver.resolveRequest = (context, name, platform) => {
@@ -43,7 +47,8 @@ config.resolver.resolveRequest = (context, name, platform) => {
   const twin = twinOf(found.filePath);
   if (twin !== found.filePath && fs.existsSync(twin)) return { type: 'sourceFile', filePath: twin };
   const own = files.find(([place]) => place.test(found.filePath));
-  return own ? { type: 'sourceFile', filePath: own[1] } : found;
+  // The one in its place can still ask for it.
+  return own && context.originModulePath !== own[1] ? { type: 'sourceFile', filePath: own[1] } : found;
 };
 
 // Electron, and the app once built for it, have nothing for Metro.

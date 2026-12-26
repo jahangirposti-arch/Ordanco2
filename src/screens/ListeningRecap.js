@@ -12,19 +12,10 @@ import { modalOrientations } from '../theme/layout.js';
 import { OnDark } from '../theme/OnDark.js';
 import { heroColor } from '../theme/styles.js';
 import { fonts, spacing, type } from '../theme/tokens.js';
+import { minutes, minutesWord, playsText } from './recapFigures.js';
 
-const numberFormat = new Intl.NumberFormat('es');
 const dayFormat = new Intl.DateTimeFormat('es', { weekday: 'long', day: 'numeric', month: 'long' });
 const monthFormat = new Intl.DateTimeFormat('es', { month: 'long' });
-
-function minutes(seconds) {
-  return numberFormat.format(Math.floor(seconds / 60));
-}
-
-/** "1 minuto", "2 minutos". */
-function minutesWord(seconds) {
-  return Math.floor(seconds / 60) === 1 ? 'minuto' : 'minutos';
-}
 
 /**
  * A slide over the blurred image of its subject, with the text set large in the display face. Its content is centred
@@ -75,14 +66,15 @@ function TopFive({ entries, picture, lying }) {
 
 /**
  * "Tu resumen", as Spotify Wrapped and Apple Music Replay: full-screen slides of the listener's year, swiped or
- * tapped through (the left third goes back), with the stories progress bar at the top. Dark in every theme.
+ * tapped through (the left third goes back), with the stories progress bar at the top. Dark in every theme. In the window of a computer
+ * it is another one (ListeningRecap.web.js).
  */
-export function ListeningRecap({ visible, onClose, ...recap }) {
+export function ListeningRecap({ visible, onClose, onPlay, ...recap }) {
   return (
     <Modal visible={visible} animationType="fade" supportedOrientations={modalOrientations} backdropColor={heroColor.background}
       onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <StatusBar barStyle="light-content" />
-      <SafeAreaProvider><OnDark><Slides {...recap} onClose={onClose} /></OnDark></SafeAreaProvider>
+      <SafeAreaProvider><OnDark><Slides {...recap} onClose={onClose} onPlay={song => { onClose(); onPlay(song); }} /></OnDark></SafeAreaProvider>
     </Modal>
   );
 }
@@ -115,7 +107,7 @@ function Slides({ onClose, name, summary, days, topArtists, topTracks, topGenre,
     { key: 'minutes', image: songImage, body: <>
       <Kicker>{!totals.yearSeconds ? 'Has escuchado' : totals.current ? 'Este año has escuchado' : `En ${totals.year} has escuchado`}</Kicker>
       <Big style={ui.huge} lines={1}>{minutes(totals.yearSeconds || summary.seconds)}</Big>
-      <Line>{minutesWord(totals.yearSeconds || summary.seconds)} de música, en {numberFormat.format(totals.yearPlays || summary.plays)} {(totals.yearPlays || summary.plays) === 1 ? 'reproducción' : 'reproducciones'}.</Line>
+      <Line>{minutesWord(totals.yearSeconds || summary.seconds)} de música, en {playsText(totals.yearPlays || summary.plays)}.</Line>
       {totals.monthSeconds && totals.monthSeconds < totals.yearSeconds ? <Line style={ui.dim}>{minutes(totals.monthSeconds)} de ellos en {monthFormat.format(now)}.</Line> : null}
     </> },
     artist ? { key: 'artist', image: artistImage, body: (

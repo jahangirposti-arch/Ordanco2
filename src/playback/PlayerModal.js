@@ -35,6 +35,8 @@ import { usePlayerTheme } from './usePlayerTheme.js';
 import { volumeHeight } from './VolumeSlider.js';
 import { YouTubePlayer } from './YouTubePlayer.js';
 
+// On a computer the page of the car is Modo sala (DriveMode.web.js): it has all of the screen, with keys of its own.
+const wholeDrive = Platform.OS === 'web';
 const pageTitles = { queue: 'Cola de reproducción', info: 'Información', sleep: 'Temporizador', lyrics: 'Letra', sound: 'Sonido', drive: 'Modo coche' };
 // A page of the player rises into place from the bar that opens it; the player itself fades back in.
 const pageEntry = FadeInDown.duration(durations.emphasis).easing(curves.easeOut);
@@ -205,7 +207,8 @@ function PlayerPage({ audio, radio, page, saved, editable, onSaveQueue, onBack, 
   // Station logos often have transparent backgrounds. Use the station color for those pages.
   const backdropSource = track && track.kind !== 'station' && !solidSurfaces && ambient !== false ? pictureSource(track, 120) : null;
   const driving = page === 'drive' && Boolean(track);
-  const largeSource = driving && backdropSource ? pictureSource(track, 480) : null;
+  const inRoom = driving && wholeDrive;
+  const largeSource = driving && !inRoom && backdropSource ? pictureSource(track, 480) : null;
   const glassVariant = showingTrack && backdropSource ? 'clear' : 'regular';
   const edgeToEdge = isImmersive({ track, ambient, solidSurfaces, layout, videoMode: audio.videoMode });
   const immersive = !!showingTrack && !pane && edgeToEdge;
@@ -268,11 +271,11 @@ function PlayerPage({ audio, radio, page, saved, editable, onSaveQueue, onBack, 
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         <GlassTarget targetRef={backdrop} style={[StyleSheet.absoluteFill, { backgroundColor: color.paper }]}>
           <AmbientBackground track={track} source={backdropSource} large={largeSource} edgeToEdge={edgeToEdge} immersive={immersive} playing={audio.status.playing}
-            shade={driving ? 'drive' : onLyrics && !pickingLyrics ? 'lyrics' : pane || !showingTrack ? 'text' : 'cover'} swipe={swipe} />
+            shade={inRoom ? 'lyrics' : driving ? 'drive' : onLyrics && !pickingLyrics ? 'lyrics' : pane || !showingTrack ? 'text' : 'cover'} swipe={swipe} />
         </GlassTarget>
       </View>
       <SafeAreaView style={styles.grow}>
-        {returnsToPlayer ? <SwipeHandle direction="down" onSwipe={onBack}>{header}</SwipeHandle>
+        {inRoom ? null : returnsToPlayer ? <SwipeHandle direction="down" onSwipe={onBack}>{header}</SwipeHandle>
           : staged && showingTrack ? <View accessible accessibilityRole="header" accessibilityLabel="En reproducción" />
             : <View>{header}<Grabber pull={pull} onPress={onBack} /></View>}
         <Animated.View key={place} entering={entry} style={styles.grow}>
@@ -292,7 +295,7 @@ function PlayerPage({ audio, radio, page, saved, editable, onSaveQueue, onBack, 
             onOpenCreator={() => onOpenCreator({ id: track.creatorId, name: track.artist, handle: track.creatorHandle, verified: track.creatorVerified, providerId: track.providerId })}
             onPage={onPage} coverRef={setFramedCover} onOptions={onOptions} crossfade={crossfade} swipe={swipe} list={list} onScroll={onScroll} />
         ) : page === 'drive' && track ? (
-          <DriveMode audio={audio} saved={saved} editable={editable} onSave={onSave} padding={layout.gutter} sources={driveSources} volume={volume} onPicture={Boolean(backdropSource)} />
+          <DriveMode audio={audio} saved={saved} editable={editable} onSave={onSave} padding={layout.gutter} sources={driveSources} volume={volume} onPicture={Boolean(backdropSource)} onBack={onBack} />
         ) : page === 'lyrics' && track ? (
           <View style={styles.grow}>
             <LyricsView key={track.id} track={track} audio={audio} padding={layout.gutter} picking={pickingLyrics} />
@@ -312,7 +315,7 @@ function PlayerPage({ audio, radio, page, saved, editable, onSaveQueue, onBack, 
         )}
         </Animated.View>
         {/* On a phone the page itself knows where its notices do not cover anything (PlayerScreen). */}
-        {staged && showingTrack ? null : <View pointerEvents="box-none" style={ui.notice}><NoticeHost notice={notice} /></View>}
+        {staged && showingTrack ? null : <View pointerEvents="box-none" style={[ui.notice, inRoom && ui.noticeHigh]}><NoticeHost notice={notice} /></View>}
         {/* Over the page, whose cover goes up to the top. With the small cover there, it leaves the row under it free. */}
         {staged && showingTrack ? <Grabber pull={pull} onPress={onLeaving} short={Boolean(pane)} /> : null}
       </SafeAreaView>
@@ -361,6 +364,7 @@ const ui = StyleSheet.create({
   headerUnderBar: { textAlign: 'center', paddingTop: 10, paddingBottom: 0 },
   queueStart: { marginBottom: 16 },
   notice: { position: 'absolute', left: 0, right: 0, bottom: 16, alignItems: 'center' },
+  noticeHigh: { bottom: 124 },
   // Its edges, which the blur makes see-through, stay out of sight.
   oversize: { transform: [{ scale: 1.14 }] },
 });

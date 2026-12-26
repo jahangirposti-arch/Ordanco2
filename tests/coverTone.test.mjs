@@ -17,7 +17,23 @@ const hooks = registerHooks({
   },
 });
 const { averageColor, contrast, mainColor, tonedPalette } = await import('../src/theme/coverTone.js');
+const { deskTone } = await import('../src/theme/deskTone.js');
+const { palettes } = await import('../src/theme/tokens.js');
 hooks.deregister();
+
+test('the table of a computer is tinted by the cover and what is written on it is still read', () => {
+  for (const [name, palette] of Object.entries(palettes)) {
+    const light = name === 'light';
+    const bare = deskTone(palette, null, light);
+    assert.match(bare, /^#[0-9a-f]{6}$/);
+    const tones = [[1, 0, 0], [0, 0, 1], [1, 1, 1], [0, 0, 0], [1, .9, 0], [.4, .1, .6]].map(rgb => deskTone(palette, rgb, light));
+    for (const tone of [bare, ...tones]) {
+      assert.ok(contrast(palette.ink, tone) >= 7, `${name} ink on ${tone}`);
+      assert.ok(contrast(palette.soft, tone) >= 4.5, `${name} soft on ${tone}`);
+    }
+    assert.ok(new Set(tones).size > 3, `${name} takes the colour of the cover`);
+  }
+});
 
 test('a thumbhash gives the average colour of its picture', () => {
   // Header fields of 6 bits: lightness 32, P (blue-yellow) 32, Q (red-green) 48.
@@ -66,6 +82,8 @@ test('every picture gives a palette with legible text and a button that stands o
 test('the artist picture is asked for as a portrait, with the given ones as a fallback', () => {
   const image = 'https://lh3.googleusercontent.com/abc=w1200-h1200-l90-rj';
   assert.deepEqual(portraitUrls({ artworkLargeUrls: [image] }), ['https://lh3.googleusercontent.com/abc=w1080-h1440-p-l90-rj', image]);
+  // Along the top of a page in a computer it lies down.
+  assert.deepEqual(portraitUrls({ artworkLargeUrls: [image] }, true), ['https://lh3.googleusercontent.com/abc=w1530-h900-p-l90-rj', image]);
   assert.deepEqual(portraitUrls({ artworkUrl: 'https://audius.example/480x480.jpg' }), ['https://audius.example/480x480.jpg']);
   assert.deepEqual(portraitUrls({}), []);
 });

@@ -125,15 +125,32 @@ export const type = {
   kicker: { fontFamily: fonts.mono, fontSize: 11, lineHeight: 14, fontWeight: 'normal', letterSpacing: 1.4, textTransform: 'uppercase' },
 };
 
+// The app is only a web page inside the window it has on Windows (desktop/). A mouse is more precise than a finger, so there the
+// controls are smaller; and only what plays is round: everything else that is pressed is a key.
+const desk = Platform.OS === 'web';
+const keyCorner = 9;
+
 export const spacing = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, xxxl: 48 };
-export const corner = { xs: 6, sm: 8, md: 12, lg: 16, xl: 24, xxl: 30, round: 999 };
+/** `round` is for what is always a capsule, and `key` for the buttons, which are one on a phone and a key on a computer. */
+export const corner = { xs: 6, sm: 8, md: 12, lg: 16, xl: 24, xxl: 30, round: 999, key: desk ? keyCorner : 999 };
+/** The corners of a button of this size that does not play anything. @param {number} size */
+export const keyRadius = size => (desk ? Math.min(keyCorner, size / 2) : size / 2);
+/** The row of a song: how tall it is, and its cover, alone and beside its place in a chart. */
+export const songRow = Object.freeze({ height: desk ? 56 : 64, cover: 48, ranked: 44 });
+/** How much of the row of a song goes to how long it is, where there is room to say it. */
+export const lengthColumn = 62;
+/** The menus: on a computer they are small, dense and by the pointer, and the page behind them goes on as it was. */
+export const menuSize = Object.freeze(desk ? { row: 34, padding: 6, width: 256, radius: 12, icon: 17, iconBox: 20, gap: 11, start: 14, end: 14, text: 13.5, line: 18, dims: false, clearance: 2, over: 6 }
+  : { row: 48, padding: 12, width: 268, radius: 36, icon: 22, iconBox: 26, gap: 14, start: 28, end: 20, text: 17, line: 23, dims: true, clearance: 14, over: 30 });
+/** The buttons at the head of an album, a playlist or an artist, and the chips. */
+export const buttonSize = Object.freeze(desk ? { action: 38, chip: 30 } : { action: 48, chip: 36 });
 /** Artwork corner radii grow with the cover so small thumbnails never look like pills. */
 export function artworkRadius(size) {
   return size <= 48 ? 8 : size <= 72 ? 10 : size <= 180 ? 16 : 20;
 }
 
-/** Minimum touch target: 44 pt on iOS (HIG), 48 dp on Android (Material). */
-export const touch = Object.freeze({ min: Platform.OS === 'android' ? 48 : 44, comfortable: 48 });
+/** Minimum touch target: 44 pt on iOS (HIG), 48 dp on Android (Material). With a mouse, 36. */
+export const touch = Object.freeze({ min: desk ? 36 : Platform.OS === 'android' ? 48 : 44, comfortable: 48 });
 export const blur = { clear: 32, chrome: 60, sheet: 80, ambientIOS: 90, ambientAndroid: 28, driveIOS: 26, driveAndroid: 12 };
 
 /** Press 100–150 ms, small state changes 150–200 ms, nothing on screen above 300 ms. */

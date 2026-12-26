@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { alpha, corner, fonts, palettes, spacing, touch, type } from './tokens.js';
+import { alpha, buttonSize, corner, fonts, keyRadius, palettes, songRow, spacing, touch, type } from './tokens.js';
 
 export { corner, spacing, type };
 
@@ -85,7 +85,7 @@ function createStyles(color) { return StyleSheet.create({
   actionButton: {
     minHeight: touch.min, flexDirection: 'row', gap: spacing.sm, alignItems: 'center', alignSelf: 'flex-start',
     maxWidth: '100%', paddingHorizontal: spacing.lg, paddingVertical: spacing.sm,
-    borderRadius: corner.round, backgroundColor: color.wash,
+    borderRadius: corner.key, backgroundColor: color.wash,
   },
   // The primary pill is solid ink: cream at night, teal by day, like the two colours of the logo.
   primaryAction: { backgroundColor: color.ink },
@@ -98,7 +98,7 @@ function createStyles(color) { return StyleSheet.create({
   // The play disc: solid ink inside a thin groove that marks it as the one control that plays.
   playButton: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: color.ink },
   playGroove: { alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: color.ink + '3D' },
-  roundButton: { width: touch.min, height: touch.min, borderRadius: touch.min / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: color.wash },
+  roundButton: { width: touch.min, height: touch.min, borderRadius: keyRadius(touch.min), alignItems: 'center', justifyContent: 'center', backgroundColor: color.wash },
 
   // Sections
   section: { ...type.title2, color: color.ink, marginTop: spacing.xxl, marginBottom: spacing.md },
@@ -112,14 +112,14 @@ function createStyles(color) { return StyleSheet.create({
   spaceAbove: { marginTop: spacing.md },
 
   // Rows
-  trackRow: { flexDirection: 'row', alignItems: 'center', minHeight: 64, paddingVertical: spacing.xs },
+  trackRow: { flexDirection: 'row', alignItems: 'center', minHeight: songRow.height, paddingVertical: spacing.xs },
   activeTrackRow: {},
   separator: { height: StyleSheet.hairlineWidth, backgroundColor: color.line, marginStart: 64 },
-  loadingCover: { width: 48, height: 48, borderRadius: 6, backgroundColor: color.wash },
+  loadingCover: { width: songRow.cover, height: songRow.cover, borderRadius: 6, backgroundColor: color.wash },
   loadingCopy: { flex: 1, marginLeft: spacing.md, gap: spacing.sm },
   loadingTitle: { width: '46%', height: 12, borderRadius: 4, backgroundColor: color.wash },
   loadingArtist: { width: '28%', height: 9, borderRadius: 4, backgroundColor: color.wash },
-  trackTap: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48 },
+  trackTap: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: songRow.cover },
   trackTitle: { ...type.headline, fontWeight: '500', color: color.ink },
   // The current song uses the brand accent, bold type and the stylus icon.
   activeTrackTitle: { color: color.accent, fontWeight: '700' },
@@ -141,8 +141,8 @@ function createStyles(color) { return StyleSheet.create({
   spindle: { position: 'absolute' },
   grow: { flex: 1, minWidth: 0 },
   accent: { color: color.accent },
-  iconButton: { flexShrink: 0, width: touch.min, height: touch.min, borderRadius: touch.min / 2, alignItems: 'center', justifyContent: 'center' },
-  iconCircle: { borderRadius: touch.min / 2, backgroundColor: color.wash },
+  iconButton: { flexShrink: 0, width: touch.min, height: touch.min, borderRadius: keyRadius(touch.min), alignItems: 'center', justifyContent: 'center' },
+  iconCircle: { borderRadius: keyRadius(touch.min), backgroundColor: color.wash },
   pressed: { opacity: .62 },
   disabled: { opacity: .38 },
 
@@ -163,8 +163,8 @@ function createStyles(color) { return StyleSheet.create({
   input: { ...type.body, flex: 1, minWidth: 0, minHeight: touch.min, color: color.ink, paddingVertical: spacing.sm },
   filters: { gap: spacing.sm },
   filterWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  searchSource: { flexDirection: 'row', gap: spacing.xs, minHeight: 36, maxWidth: '100%', alignItems: 'center',
-    paddingHorizontal: spacing.lg, paddingVertical: spacing.xs, borderRadius: corner.round, backgroundColor: alpha(color.ink, .1),
+  searchSource: { flexDirection: 'row', gap: spacing.xs, minHeight: buttonSize.chip, maxWidth: '100%', alignItems: 'center',
+    paddingHorizontal: buttonSize.chip / 2 - 2, paddingVertical: spacing.xs, borderRadius: corner.key, backgroundColor: alpha(color.ink, .1),
     borderWidth: 1, borderColor: 'transparent' },
   // The chosen chip is a solid cream pill (teal by day); the others are a quiet fill, without an edge.
   activeSearchSource: { backgroundColor: color.ink },

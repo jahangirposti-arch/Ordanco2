@@ -4,7 +4,7 @@ import { glyph } from './glyphs.js';
 const quiet = { title: '', artist: '', playing: false, canSkip: false };
 
 /** What shows of the app outside its window: the icon by the clock, with its menu, and the buttons under its picture in the taskbar. */
-export function createTaskbar({ iconPath, window, show, quit, send }) {
+export function createTaskbar({ iconPath, window, show, quit, send, openDisc }) {
   let state = quiet;
   const tray = new Tray(nativeImage.createFromPath(iconPath));
 
@@ -31,6 +31,9 @@ export function createTaskbar({ iconPath, window, show, quit, send }) {
       { label: 'Siguiente', enabled: canSkip, click: () => send('next') },
       { label: 'Anterior', enabled: Boolean(title), click: () => send('previous') },
       { type: 'separator' },
+      { label: 'Disco flotante', enabled: Boolean(title), click: openDisc },
+      { label: 'Modo sala', enabled: Boolean(title), click: () => { show(); send('room'); } },
+      { type: 'separator' },
       { label: 'Abrir Ondarco', click: show },
       { label: 'Salir', click: quit },
     ]));
@@ -44,6 +47,7 @@ export function createTaskbar({ iconPath, window, show, quit, send }) {
 
   return {
     refresh: buttons,
+    sounding: () => Boolean(state.title),
     /** What plays, as the window tells it. */
     update(next) {
       const { title = '', artist = '', playing = false, canSkip = false } = next ?? {};

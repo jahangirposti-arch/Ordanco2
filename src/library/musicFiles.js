@@ -90,8 +90,9 @@ export function useImportedTracks(imports, ready, setLibrary) {
   return useMemo(() => imports.map(importedTrack), [imports]);
 }
 
-export async function importMusic() {
-  const result = await DocumentPicker.getDocumentAsync({
+/** Copies music into the app: the files `given`, which a computer has already chosen, or those picked in the dialog of the system. */
+export async function importMusic(given) {
+  const result = given ? { canceled: false, assets: given } : await DocumentPicker.getDocumentAsync({
     type: ['audio/*', 'application/octet-stream'],
     multiple: true,
     // Android's picker grants access to the selected URI for the immediate copy.

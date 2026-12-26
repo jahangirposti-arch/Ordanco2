@@ -11,16 +11,37 @@ const rules = `
   /* Only for who goes with the Tab key: a page that opens takes the focus too, and nobody looks for it then. */
   :focus-visible { outline: none; }
   [data-tabbing] :focus-visible { outline: 2px solid #80C7C7; outline-offset: 2px; }
+  /* A row shows it whole, and in a menu it is the one that is chosen. */
+  [data-tabbing] [data-row] :focus-visible:is([data-songtap], [data-rowtap]), [data-tabbing] [role="menuitem"]:focus-visible { outline: none; }
+  [data-tabbing] [data-row]:has(:is([data-songtap], [data-rowtap]):focus-visible) { outline: 2px solid #5FB3B0; outline-offset: -2px; }
+  [data-tabbing] [role="menuitem"]:focus-visible { background-color: rgba(95, 179, 176, .24); }
   /* A browser paints a field, which has no place of its own, under the glass that is behind it. */
   input, textarea { position: relative; z-index: 1; }
   [data-tabbing] :is(input, textarea):focus-visible { outline: none; }
-  /* What is under the pointer answers: a cover lights up, and a button or a row without one darkens or lightens under it. */
+  /* What is under the pointer answers: a cover lights up, and a button or a row without one darkens or lightens under it. What is
+     already chosen keeps its own colour, and the song of a row is lit with the whole row. */
   [role="button"] img, [role="link"] img { transition: filter 160ms ease-out; }
   [role="button"]:hover img, [role="link"]:hover img { filter: brightness(1.1); }
-  :is([role="button"], [role="tab"], [role="radio"], [role="menuitem"], [role="link"]):not([aria-disabled="true"], :has(img)):hover { box-shadow: inset 0 0 0 100vmax rgba(128, 146, 142, .14); }
+  :is([role="button"], [role="tab"], [role="radio"], [role="menuitem"], [role="link"]):not([aria-disabled="true"], [tabindex="-1"], [aria-selected="true"], [data-songtap], [data-rowtap], :has(img)):hover { box-shadow: inset 0 0 0 100vmax rgba(128, 146, 142, .14); }
   /* A row with a cover answers all of it, not only its picture. */
   [data-row] { transition: background-color 120ms ease-out; }
   [data-row]:hover { background-color: rgba(128, 146, 142, .14); }
+  [data-song] { scroll-margin: 72px 0 112px; }
+  /* Songs carried with the mouse: what can take them says so, and the one under the pointer more (src/desk/songDrag.js). */
+  [data-carrying], [data-carrying] * { cursor: grabbing !important; }
+  [data-carrying] [data-row]:hover { background-color: transparent; }
+  [data-carrying] [data-drop]:not([data-drop="queue"]) { box-shadow: inset 0 0 0 1px rgba(128, 199, 199, .38); }
+  [data-carrying] [data-drop][data-drop-over] { box-shadow: inset 0 0 0 2px #5FB3B0, 0 0 0 1px #5FB3B0; background-color: rgba(95, 179, 176, .2); }
+  .ondarco-carried { position: fixed; top: 0; left: 0; z-index: 2147483002; pointer-events: none; display: flex; align-items: center; gap: 10px; max-width: 280px; padding: 7px 12px 7px 7px; border-radius: 10px;
+    background: #10201F; color: #F6F2EB; font: 600 13px/17px "Segoe UI Variable Text", "Segoe UI", sans-serif; box-shadow: 0 12px 32px rgba(0, 0, 0, .42), 0 0 0 1px rgba(246, 242, 235, .16); }
+  .ondarco-carried[data-taken] { box-shadow: 0 12px 32px rgba(0, 0, 0, .42), 0 0 0 2px #5FB3B0; }
+  .ondarco-carried img { width: 36px; height: 36px; border-radius: 6px; object-fit: cover; }
+  .ondarco-carried > div { min-width: 0; }
+  .ondarco-carried b, .ondarco-carried span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ondarco-carried b { font-weight: 600; }
+  .ondarco-carried span { font-weight: 400; font-size: 12px; line-height: 16px; color: #B9C6C2; }
+  .ondarco-carried i { font-style: normal; min-width: 22px; padding: 2px 6px; border-radius: 6px; text-align: center; background: #5FB3B0; color: #061B1B; }
+  .ondarco-between { position: fixed; z-index: 2147483001; height: 2px; border-radius: 2px; background: #5FB3B0; pointer-events: none; box-shadow: 0 0 0 1px rgba(6, 27, 27, .25); }
   /* The settings go in two columns, whose pieces are not cut. */
   #root [data-columns] { display: block; container: columns / inline-size; columns: 320px 2; column-gap: 32px; }
   #root [data-columns] > * { break-inside: avoid; }
@@ -36,7 +57,16 @@ const rules = `
     background: #10201F; color: #F6F2EB; font: 600 12px/16px "Segoe UI Variable Text", "Segoe UI", sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     box-shadow: 0 6px 20px rgba(0, 0, 0, .36), 0 0 0 1px rgba(246, 242, 235, .14); transition: opacity 120ms ease-out; }
   .ondarco-hint[data-shown] { opacity: 1; }
-  #ondarco-title { position: fixed; top: 0; left: 0; right: 0; z-index: 2147483000; -webkit-app-region: drag; }
+  /* The window moves by its upper edge, except where there is a key of the app (src/desk/DeskStrip.js). */
+  #ondarco-title { position: fixed; top: 0; left: 0; right: 0; pointer-events: none; -webkit-app-region: drag; }
+  [data-nodrag] { -webkit-app-region: no-drag; }
+  /* What a row can do comes out when the pointer is on it. */
+  [data-onhover] { opacity: 0; transition: opacity 120ms ease-out; }
+  [data-row]:hover [data-onhover], [data-onhover]:focus-within { opacity: 1; }
+  /* Modo sala, while nobody touches anything: only what sounds is left (src/playback/DriveMode.web.js). */
+  [data-quiet], [data-quiet] * { cursor: none !important; }
+  [data-edge]::after { content: ''; position: absolute; top: 12px; bottom: 12px; right: 1px; width: 2px; border-radius: 2px; background: rgba(128, 146, 142, .8); opacity: 0; transition: opacity 140ms ease-out; }
+  [data-edge]:hover::after { opacity: 1; }
   ::-webkit-scrollbar { width: 12px; height: 12px; }
   ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
   ::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 999px; background: rgba(140, 158, 154, .38) content-box; min-height: 44px; }
@@ -62,5 +92,6 @@ export function startSurface(titleBar) {
   const title = document.createElement('div');
   title.id = 'ondarco-title';
   title.style.height = titleBar + 'px';
-  document.body.append(title);
+  // The first thing in the page: of two regions, the one that comes later wins.
+  document.body.prepend(title);
 }

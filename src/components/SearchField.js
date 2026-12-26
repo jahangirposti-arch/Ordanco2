@@ -3,7 +3,7 @@ import { StyleSheet, TextInput, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { searchKind } from '../catalog/searchKinds.js';
 import { GlassSurface, useFolioTheme, useNativeGlass } from '../theme/appearance.js';
-import { spacing } from '../theme/tokens.js';
+import { keyRadius, spacing } from '../theme/tokens.js';
 import { IconButton } from './Controls.js';
 
 /** How the window of a computer finds it, to write in it at once (useDesktop.js). */
@@ -41,8 +41,8 @@ export function SearchField({ query, kind, onChange, onSubmit, bare = false }) {
 }
 
 const ui = StyleSheet.create({
-  // A capsule, like the segmented bar under it.
-  field: { borderRadius: 24, paddingStart: spacing.lg },
+  // A capsule, like the segmented bar under it; on a computer both are keys.
+  field: { borderRadius: keyRadius(48), paddingStart: spacing.lg },
   bare: { flex: 1, borderWidth: 0, backgroundColor: 'transparent', paddingStart: 18, paddingEnd: spacing.xs },
   clear: { backgroundColor: 'transparent' },
 });

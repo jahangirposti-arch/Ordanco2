@@ -6,7 +6,7 @@ import { GlideGradient } from '../components/glide.js';
 import { DeskBar, deskBar } from '../playback/DeskBar.js';
 import { PlaybackDock } from '../playback/PlaybackDock.js';
 import { GlassGroup, NATIVE_GLASS, useFolioTheme } from '../theme/appearance.js';
-import { dockStand } from '../theme/layout.js';
+import { deskMargin, dockStand } from '../theme/layout.js';
 import { alpha, curves, durations, spacing, springs } from '../theme/tokens.js';
 import { Arriving } from './Arriving.js';
 import { NoticeHost } from './DockNotice.js';
@@ -46,7 +46,7 @@ export function BottomDock({ audio, song, dock, layout, fold, notice, bar, searc
     entranceY.set(reduceMotion ? 0 : withSpring(0, springs.sheet));
   }, [entranceY, reduceMotion]);
   const stand = dockStand(bottom, layout.gutter, NATIVE_GLASS && floating);
-  const { foot, side } = dock.bar ? { foot: spacing.md, side: spacing.md } : stand;
+  const { foot, side } = dock.bar ? { foot: spacing.md + deskMargin, side: spacing.md } : stand;
   // Over the keyboard there is no home indicator to keep clear of.
   const lowered = typing ? foot - spacing.sm : 0;
   // An animation is a value of its own: a style that added a number to it would give the phone neither.
@@ -58,11 +58,11 @@ export function BottomDock({ audio, song, dock, layout, fold, notice, bar, searc
   const rowsHeight = useSharedValue(0);
   // What is said over the dock comes down with it.
   const follow = useAnimatedStyle(() => ({ transform: [{ translateY: floating ? progress.get() * Math.max(0, rowsHeight.get() - dockSizes.folded) : 0 }] }));
-  const room = dock.bar ? Math.min(deskBar.width + side * 2, layout.windowWidth - layout.sideNavWidth - layout.panelWidth) : layout.contentWidth + (layout.gutter - side) * 2;
+  const room = dock.bar ? Math.min(deskBar.width + side * 2, layout.windowWidth - layout.sideNavWidth - layout.sheetEnd) : layout.contentWidth + (layout.gutter - side) * 2;
   return (
     // Only Buscar goes up with the keyboard. The rest of the time this does nothing, but stays: the dock is then the same one
     // on the way to Buscar and back.
-    <KeyboardAvoidingView enabled={searching} behavior="padding" pointerEvents="box-none" style={[over && ui.over, dock.bar && { left: layout.sideNavWidth, right: layout.panelWidth }]}>
+    <KeyboardAvoidingView enabled={searching} behavior="padding" pointerEvents="box-none" style={[over && ui.over, dock.bar && { left: layout.sideNavWidth, right: layout.sheetEnd }]}>
     <View testID="bottom-dock" collapsable={false} pointerEvents="box-none" style={styles.dockLayer}>
       {floating && hasSomething && !solidSurfaces ? <GlideGradient
         colors={[alpha(color.paper, 0), alpha(color.paper, .18), alpha(color.paper, .76)]} locations={[0, .42, 1]}

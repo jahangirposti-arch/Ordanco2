@@ -44,6 +44,6 @@ const types = {
   html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8',
   map: 'application/json', ttf: 'font/ttf', otf: 'font/otf', woff: 'font/woff', woff2: 'font/woff2', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
   webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml', heic: 'image/heic', ico: 'image/x-icon', mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac',
-  wav: 'audio/wav', flac: 'audio/flac',
+  wav: 'audio/wav', flac: 'audio/flac', wasm: 'application/wasm',
 };
 export const typeOf = path => types[/\.([a-z0-9]+)$/i.exec(path)?.[1].toLowerCase()] ?? 'application/octet-stream';

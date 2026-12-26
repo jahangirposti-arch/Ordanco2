@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { clearListeningData, initialLibrary, recordListening, recordSearch } from '../src/library/listeningLibrary.js';
 import { listeningPeriods, normalizeListeningDays, rankedArtists, rankedListening, recapTotals } from '../src/library/listeningStats.js';
+import { fitting, minutes, minutesWord, playsText, recapBars, recapDays, tallest } from '../src/screens/recapFigures.js';
 import { discoverySeeds, relatedToFavorites } from '../src/library/recommendations.js';
 
 const track = { id: 'import-x', title: 'Niebla', artist: 'Alba', album: 'Norte', genre: 'Ambient' };
@@ -91,6 +92,42 @@ test('the recap is of this year, or of the last one with music until the new one
     { year: 2026, current: false, yearSeconds: 1080, yearPlays: 8, monthSeconds: 0, peak: { key: '2026-03-05', seconds: 900 } });
   assert.equal(recapTotals({ ...days, '2027-01-01': { plays: 1, seconds: 30 } }, january).yearSeconds, 30);
   assert.deepEqual(recapTotals({}, january), { year: 2027, current: true, yearSeconds: 0, yearPlays: 0, monthSeconds: 0, peak: null });
+});
+
+test('the bars of the recap are the months of the year, or the days of its only month', () => {
+  assert.equal(recapBars(undefined, 2026), null);
+  // One day alone has nothing to be compared with, and those of other years do not count.
+  assert.equal(recapBars({ '2026-12-26': { plays: 3, seconds: 600 }, '2025-12-26': { plays: 3, seconds: 600 } }, 2026), null);
+  const month = recapBars({ '2026-02-01': { plays: 2, seconds: 120 }, '2026-02-28': { plays: 5, seconds: 900 }, '2026-02-10': { plays: 1, seconds: 0 } }, 2026);
+  assert.equal(month?.unit, 'day');
+  assert.equal(month?.bars.length, 28);
+  assert.deepEqual(month?.bars.filter(bar => bar.seconds).map(bar => [bar.key, bar.plays]), [['1', 2], ['28', 5]]);
+  assert.equal(new Date(month?.bars[27].at ?? 0).getDate(), 28);
+  const year = recapBars({ '2026-02-01': { plays: 2, seconds: 120 }, '2026-02-02': { plays: 1, seconds: 60 }, '2026-12-31': { plays: 5, seconds: 900 } }, 2026);
+  assert.equal(year?.unit, 'month');
+  assert.deepEqual(year?.bars.map(bar => bar.seconds), [0, 180, 0, 0, 0, 0, 0, 0, 0, 0, 0, 900]);
+  assert.equal(tallest(year?.bars ?? []).key, '12');
+  assert.equal(new Date(tallest(year?.bars ?? []).at).getMonth(), 11);
+});
+
+test('the recap knows the longest run of days with music, across the end of a month', () => {
+  const heard = { plays: 1, seconds: 60 };
+  assert.deepEqual(recapDays(undefined, 2026), { count: 0, streak: 0 });
+  assert.deepEqual(recapDays({ '2026-03-01': heard, '2026-01-31': heard, '2026-02-01': heard, '2026-02-02': heard, '2025-12-31': heard, '2026-02-03': { plays: 0, seconds: 0 }, '2026-02-04': heard }, 2026), { count: 5, streak: 3 });
+  // The clocks change in between.
+  assert.equal(recapDays({ '2026-03-28': heard, '2026-03-29': heard, '2026-03-30': heard }, 2026).streak, 3);
+});
+
+test('the words of the recap agree with their figures, and its titles fit where they go', () => {
+  assert.deepEqual([minutes(119), minutesWord(119), minutes(4_560_000), minutesWord(0)], ['1', 'minuto', '76.000', 'minutos']);
+  assert.deepEqual([playsText(1), playsText(2)], ['1 reproducción', '2 reproducciones']);
+  const place = { width: 600, most: 150, least: 40 };
+  assert.equal(fitting('Wham!', place), 150);
+  const long = fitting('Los Fabulosos Cadillacs', place);
+  assert.ok(long < 150 && long > 40);
+  // A word is not cut in two, however few there are.
+  assert.ok(fitting('Supercalifragilistico', place) * 21 * .43 <= 602);
+  assert.equal(fitting('Una canción con un título que no se acaba nunca, de los que hay en los discos en directo (versión extendida)', place), 40);
 });
 
 test('saved albums, favorites and meaningful repeated listening seed discovery without searches or private listening', () => {

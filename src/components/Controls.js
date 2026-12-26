@@ -4,8 +4,8 @@ import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSpring } from '
 import Feather from '@expo/vector-icons/Feather';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { GlassFill, GlassPressable, GlassSurface, useFolioTheme, useNativeGlass, useOnGlass } from '../theme/appearance.js';
-import { alpha, corner, durations, spacing, springs, touch } from '../theme/tokens.js';
-import { useShelfEdge } from '../theme/useLayout.js';
+import { alpha, buttonSize, corner, durations, keyRadius, spacing, springs, touch } from '../theme/tokens.js';
+import { useLayout, useShelfEdge } from '../theme/useLayout.js';
 import { BrandArcs } from './BrandArcs.js';
 import { selection } from './haptics.js';
 import { FavoriteIcon, PressableScale } from './motion.js';
@@ -33,7 +33,7 @@ export function GlassButton({ icon, label, hint, onPress, variant, iconSize = 21
   const { color } = useFolioTheme();
   return (
     <GlassPressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled }}
-      disabled={disabled} onPress={onPress} radius={size / 2} variant={variant} style={{ width: size, height: size }}>
+      disabled={disabled} onPress={onPress} radius={keyRadius(size)} variant={variant} style={{ width: size, height: size }}>
       <Feather accessible={false} name={icon} size={iconSize} color={tint ?? color.ink} />
     </GlassPressable>
   );
@@ -41,7 +41,7 @@ export function GlassButton({ icon, label, hint, onPress, variant, iconSize = 21
 
 /** The buttons at the head of a page, joined in one capsule of glass. Its children are IconButtons. */
 export function ButtonCapsule({ children }) {
-  return <GlassSurface radius={touch.min / 2} style={glass.capsule}>{children}</GlassSurface>;
+  return <GlassSurface radius={keyRadius(touch.min)} style={glass.capsule}>{children}</GlassSurface>;
 }
 
 export function MenuAction({ icon, title, detail, onPress, disabled = false, destructive = false, trailing = 'chevron-right' }) {
@@ -62,8 +62,8 @@ export function MenuAction({ icon, title, detail, onPress, disabled = false, des
   );
 }
 
-// Chips are 36 high so a row of them stays compact; the slop brings each target to the platform minimum.
-const chipSlop = { top: (touch.min - 36) / 2, bottom: (touch.min - 36) / 2 };
+// Chips are low so a row of them stays compact; the slop brings each target to the platform minimum.
+const chipSlop = { top: (touch.min - buttonSize.chip) / 2, bottom: (touch.min - buttonSize.chip) / 2 };
 
 export function Chip({ label, icon, selected, onPress, disabled = false, onLongPress, accessibilityHint, accessibilityLabel }) {
   const { styles, color, highContrast } = useFolioTheme();
@@ -107,14 +107,16 @@ export function Filters({ items, value, onChange, wrap = false, disabled = false
 }
 
 const segmentInset = 3;
+// With a mouse the choices are as wide as their words and stay together, instead of going from one side of the page to the other.
+const hugsWords = Platform.OS === 'web';
 
 /**
  * Mutually exclusive choices in one capsule, as in the iOS 26 control: a pane marks the choice and glides to the next
  * one. On iOS 26 the track is Liquid Glass and the pane a lighter layer on it; elsewhere both are plain fills.
  * Up to three choices share the width evenly; more take what their word needs, and where they do not fit (a narrow
- * phone, large text) the row slides, so no word is ever cut.
+ * phone, large text) the row slides, so no word is ever cut. `wide` fills its place on a computer too.
  */
-export function SegmentedControl({ items, value, onChange, label, disabled = false }) {
+export function SegmentedControl({ items, value, onChange, label, disabled = false, wide = false }) {
   const { color, styles, reduceMotion } = useFolioTheme();
   const native = useNativeGlass();
   const [box, setBox] = useState({ width: 0, height: touch.min + 2 * segmentInset });
@@ -122,8 +124,9 @@ export function SegmentedControl({ items, value, onChange, label, disabled = fal
   const [rowWidth, setRowWidth] = useState(0);
   const scroller = useRef(/** @type {ScrollView | null} */ (null));
   const frame = frames[value];
-  const sliding = items.length > 3;
-  const radius = box.height / 2;
+  const hugs = hugsWords && !wide;
+  const sliding = items.length > 3 && !hugs;
+  const radius = keyRadius(box.height);
   const left = useSharedValue(0);
   const width = useSharedValue(0);
   useEffect(() => {
@@ -152,7 +155,7 @@ export function SegmentedControl({ items, value, onChange, label, disabled = fal
             onLayout={({ nativeEvent: { layout } }) => setFrames(previous => (
               previous[item.id]?.x === layout.x && previous[item.id]?.width === layout.width ? previous
                 : { ...previous, [item.id]: { x: layout.x, width: layout.width } }))}
-            style={({ pressed }) => [styles.searchKind, sliding && glass.segment, { borderRadius: radius - segmentInset },
+            style={({ pressed }) => [styles.searchKind, (sliding || hugs) && glass.segment, hugs && glass.word, { borderRadius: radius - segmentInset },
               selected && !frame && styles.searchKindSelected, pressed && !selected && styles.pressed]}>
             <Text numberOfLines={1} adjustsFontSizeToFit={!sliding} minimumFontScale={.85}
               style={[styles.chipText, styles.searchKindText, !selected && { fontWeight: '500', color: color.soft }]}>{item.label}</Text>
@@ -164,7 +167,7 @@ export function SegmentedControl({ items, value, onChange, label, disabled = fal
   return (
     <View accessibilityRole="tablist" accessibilityLabel={label}
       onLayout={({ nativeEvent: { layout } }) => setBox({ width: layout.width, height: layout.height })}
-      style={[styles.searchKinds, { borderRadius: radius }, native && glass.clear]}>
+      style={[styles.searchKinds, hugs && glass.together, { borderRadius: radius }, native && glass.clear]}>
       {native ? <GlassFill radius={radius} /> : null}
       {sliding ? (
         <ScrollView ref={scroller} horizontal showsHorizontalScrollIndicator={false} alwaysBounceHorizontal={false} overScrollMode="never"
@@ -224,7 +227,7 @@ export function ActionButton({ children, icon, onPress, strong = false, role = '
     // iOS 26: Apple's glass button, tinted cream (teal by day) when it is the strong action. Glass answers the press itself.
     return (
       <GlassPressable accessibilityRole={role} accessibilityLabel={label ?? (typeof children === 'string' ? children : undefined)}
-        accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} radius={touch.min / 2}
+        accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} radius={keyRadius(touch.min)}
         tintColor={strong ? color.ink : undefined} style={[styles.actionButton, style]} contentStyle={glass.action}>
         {icon ? <Feather accessible={false} name={icon} size={17} color={strong ? color.paper : color.ink} /> : null}
         <Text style={[styles.buttonText, styles.flexText, strong && styles.primaryActionText]}>{children}</Text>
@@ -330,9 +333,12 @@ export function SectionHeader({ title, caption, action, onAction, actionLabel, f
   );
 }
 
+/** The way back of a page. In the window of a computer it is over all of them (DeskStrip): here only its place is left, beside what else there is. */
 export function BackButton({ onPress, label = 'Volver' }) {
   const { styles, color } = useFolioTheme();
   const native = useNativeGlass();
+  const { desk } = useLayout();
+  if (desk) return <View />;
   if (native) {
     // iOS 26 navigation: a round glass back button; the destination is still announced to VoiceOver.
     return (
@@ -425,6 +431,8 @@ const glass = {
   back: { marginStart: 0, marginBottom: spacing.sm },
   capsule: { flexDirection: /** @type {'row'} */ ('row'), paddingHorizontal: 2 },
   segment: { flexBasis: /** @type {'auto'} */ ('auto'), flexShrink: 0 },
+  word: { flexGrow: 0, minHeight: 30, paddingHorizontal: spacing.md },
+  together: { alignSelf: /** @type {'flex-start'} */ ('flex-start'), maxWidth: /** @type {'100%'} */ ('100%') },
   action: { gap: spacing.sm },
 };
 

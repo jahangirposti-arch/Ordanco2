@@ -142,7 +142,7 @@ function Ranking({ title, entries }) {
 
 /**
  * Who the listener is, in one row: their photo, their name with what they keep, and the page's buttons in a capsule of glass.
- * With very large text the name goes under the row.
+ * With very large text the name goes under the row. Without `onSettings` the settings are somewhere else on the screen.
  */
 function ProfileHeader({ name, counts, profile, stacked, onShare, onSettings }) {
   const { styles, color } = useFolioTheme();
@@ -158,10 +158,10 @@ function ProfileHeader({ name, counts, profile, stacked, onShare, onSettings }) 
         {/* An opaque disc under the photo, so the light of the cover does not show through its tint. */}
         <View style={[elevation(1, color), { borderRadius: photoSize / 2, backgroundColor: color.dark }]}><ProfileAvatar profile={profile} size={photoSize} /></View>
         {stacked ? <View style={styles.grow} /> : who}
-        <ButtonCapsule>
+        {onShare || onSettings ? <ButtonCapsule>
           {onShare ? <IconButton icon="share" iconSize={19} label="Compartir tu resumen de escucha" onPress={onShare} /> : null}
-          <IconButton label="Ajustes" onPress={onSettings}><Ionicons accessible={false} name="options-outline" size={22} color={color.ink} /></IconButton>
-        </ButtonCapsule>
+          {onSettings ? <IconButton label="Ajustes" onPress={onSettings}><Ionicons accessible={false} name="options-outline" size={22} color={color.ink} /></IconButton> : null}
+        </ButtonCapsule> : null}
       </View>
       {stacked ? <View style={ui.headerRow}>{who}</View> : null}
     </>
@@ -171,7 +171,8 @@ function ProfileHeader({ name, counts, profile, stacked, onShare, onSettings }) 
 /**
  * The listener's own page, lit by the song they play most: their photo and name, three figures of their listening, and their
  * recap; then their top artists with real portraits, top songs, listening activity as a chart, top albums and genres,
- * playlists, recent listening and the artists they follow. Settings live behind the sliders.
+ * playlists, recent listening and the artists they follow. Settings live behind the sliders, or in the sidebar where there is one.
+ * In the window of a computer the playlists and the artists they follow are along its side, and not here again.
  */
 export const ProfileScreen = React.memo(function ProfileScreen({ library, summary, layout, nav, recentTracks, savedTracks, tracksById }) {
   const { styles, color } = useFolioTheme();
@@ -219,9 +220,9 @@ export const ProfileScreen = React.memo(function ProfileScreen({ library, summar
 
   return (
     <>
-      <AmbientLight track={heroTrack} />
+      <AmbientLight track={heroTrack} layout={layout} />
       <ProfileHeader name={name} counts={counts} profile={library.profile} stacked={layout.largeText} onShare={summary.plays ? share : undefined}
-        onSettings={() => nav.openSettings()} />
+        onSettings={layout.wide ? undefined : () => nav.openSettings()} />
       <View style={roomy && ui.headBeside}>
       {figures ? <View style={[ui.figures, roomy && styles.grow]}>
         {figures.map(([value, label]) => (
@@ -238,8 +239,8 @@ export const ProfileScreen = React.memo(function ProfileScreen({ library, summar
       </View>
 
       {privateActive ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Sesión privada activa. Abrir ajustes de privacidad"
-          onPress={() => nav.openSettings('privacy')} style={({ pressed }) => [ui.banner, { backgroundColor: color.accentSoft }, pressed && styles.pressed]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Sesión privada activa. Abrir ${layout.desk ? 'Ajustes' : 'ajustes de privacidad'}`}
+          onPress={() => nav.openSettings(layout.desk ? undefined : 'privacy')} style={({ pressed }) => [ui.banner, { backgroundColor: color.accentSoft }, pressed && styles.pressed]}>
           <Feather accessible={false} name="eye-off" size={18} color={color.accent} />
           <Text style={[styles.buttonText, styles.grow]}>Sesión privada: no se guarda lo que escuchas.</Text>
           <Feather accessible={false} name="chevron-right" size={18} color={color.accent} />
@@ -266,7 +267,7 @@ export const ProfileScreen = React.memo(function ProfileScreen({ library, summar
         {ranks.genres.length ? <View style={roomy && ui.told}><Ranking title="Tus géneros" entries={ranks.genres} /></View> : null}
       </View>
 
-      {library.lists.length ? <>
+      {library.lists.length && !layout.onTable ? <>
         <SectionHeader title="Tus playlists" action="Biblioteca" actionLabel="Abrir tus playlists" onAction={() => nav.openLibrarySection('Playlists')} />
         <View style={ui.playlists}>
           {library.lists.slice(0, layout.desk ? layout.shelfCount : 6).map(list => (
@@ -282,11 +283,11 @@ export const ProfileScreen = React.memo(function ProfileScreen({ library, summar
         <CoverShelf entries={recentTracks.slice(0, 12)} size={tile} playable onSelect={entry => nav.play(entry, recentTracks)} onLongPress={nav.showTrackOptions} />
       </> : null}
 
-      <ArtistShelf title="Siguiendo" artists={followed.map(artist => ({ ...artist, detail: 'Artista' }))} layout={layout} onArtist={openArtist} onMenu={nav.showEntryMenu} />
+      {layout.onTable ? null : <ArtistShelf title="Siguiendo" artists={followed.map(artist => ({ ...artist, detail: 'Artista' }))} layout={layout} onArtist={openArtist} onMenu={nav.showEntryMenu} />}
 
       <ListeningRecap visible={recapOpen} onClose={() => setRecapOpen(false)} name={library.profile.name} summary={summary}
-        days={library.listeningDays} topArtists={topArtists} topTracks={topTracks} topGenre={ranks.genres[0]?.name} now={now} lying={layout.shortLandscape}
-        onPlay={song => { setRecapOpen(false); nav.play(song, topTracks.length ? topTracks : [song]); }} onShare={share} />
+        days={library.listeningDays} topArtists={topArtists} topTracks={topTracks} songs={ranked} topGenre={ranks.genres[0]?.name} now={now} lying={layout.shortLandscape}
+        onPlay={song => nav.play(song, topTracks.length ? topTracks : [song])} onArtist={openArtist} onShare={share} />
     </>
   );
 });

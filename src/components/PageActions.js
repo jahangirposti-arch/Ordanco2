@@ -4,10 +4,10 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { usePlayButton } from '../playback/nowPlaying.js';
 import { GlassGroup, GlassPressable } from '../theme/appearance.js';
 import { useFolioTheme } from '../theme/context.js';
-import { spacing } from '../theme/tokens.js';
+import { buttonSize, keyRadius, spacing } from '../theme/tokens.js';
 import { usePane } from './ImmersivePage.js';
 
-const actionSize = 48;
+const actionSize = buttonSize.action;
 // The least that Reproducir takes, for text of the usual size and as far as its own grows.
 const playWidth = 148;
 const largestText = 1.6;
@@ -18,8 +18,8 @@ export function PageAction({ icon, label, hint, onPress, selected, disabled = fa
   const pane = usePane();
   return (
     <GlassPressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ selected, disabled }} disabled={disabled}
-      onPress={onPress} radius={actionSize / 2} tintColor={pane} style={ui.action}>
-      <Ionicons accessible={false} name={icon} size={selected ? 25 : 23} color={selected ? color.accent : color.ink} />
+      onPress={onPress} radius={keyRadius(actionSize)} tintColor={pane} style={ui.action}>
+      <Ionicons accessible={false} name={icon} size={Math.round(actionSize * (selected ? .52 : .48))} color={selected ? color.accent : color.ink} />
     </GlassPressable>
   );
 }
@@ -39,7 +39,7 @@ export function PageActions({ of, tracks, nav, plain, children }) {
   return (
     <GlassGroup spacing={spacing.sm} style={[ui.row, plain && ui.plain, plain && { alignSelf: plain === 'start' ? 'flex-start' : 'center' }]}>
       <GlassPressable accessibilityRole="button" accessibilityLabel={playing ? 'Pausar' : `Reproducir ${of}`} accessibilityState={{ disabled: none }} disabled={none}
-        onPress={onPress} radius={actionSize / 2} tintColor={color.ink} style={[ui.play, { flexBasis: playWidth * Math.min(largestText, Math.max(1, fontScale)) }]} contentStyle={ui.playContent}>
+        onPress={onPress} radius={keyRadius(actionSize)} tintColor={color.ink} style={[ui.play, { flexBasis: playWidth * Math.min(largestText, Math.max(1, fontScale)) }]} contentStyle={ui.playContent}>
         <Ionicons accessible={false} name={playing ? 'pause' : 'play'} size={20} color={color.paper} />
         <Text style={[styles.primaryActionText, ui.playText]} numberOfLines={1} maxFontSizeMultiplier={largestText}>{playing ? 'Pausar' : 'Reproducir'}</Text>
       </GlassPressable>

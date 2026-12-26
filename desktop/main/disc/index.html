@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Ondarco</title>
+<link rel="stylesheet" href="disc.css">
+</head>
+<body>
+<main id="disc" data-quiet="">
+  <div class="plate"></div>
+  <svg id="arcs" viewBox="0 0 200 200" aria-hidden="true">
+    <path class="song rail"></path><path class="song line" id="played" pathLength="1"></path>
+    <path class="level rail"></path><path class="level line" id="volume" pathLength="1"></path>
+  </svg>
+  <div class="cover"><div id="record"><img id="art" alt="" draggable="false"><div class="grooves"></div></div><div class="spindle"></div></div>
+  <div class="face">
+    <div class="words" id="words"><b id="title"></b><span id="artist"></span></div>
+    <div class="keys">
+      <button id="previous" aria-label="Canción anterior"><svg viewBox="0 0 24 24"><path d="M19 6.2v11.6L10 12zM10 6.2v11.6L1.6 12z"></path></svg></button>
+      <button id="toggle" class="play" aria-label="Reproducir"><svg viewBox="0 0 24 24"><path id="sign"></path></svg></button>
+      <button id="next" aria-label="Canción siguiente"><svg viewBox="0 0 24 24"><path d="M5 6.2v11.6l9-5.8zM14 6.2v11.6l8.4-5.8z"></path></svg></button>
+    </div>
+    <div class="keys small">
+      <button id="favorite" aria-label="Añadir a favoritos"><svg viewBox="0 0 24 24" class="drawn"><path d="M12 20.2 4.6 13a4.7 4.7 0 0 1 0-6.7 4.8 4.8 0 0 1 6.7 0l.7.7.7-.7a4.8 4.8 0 0 1 6.7 0 4.7 4.7 0 0 1 0 6.7z"></path></svg></button>
+      <button id="window" aria-label="Volver a la ventana"><svg viewBox="0 0 24 24" class="drawn"><path d="M14.5 4H20v5.5M20 4l-7 7M9.5 20H4v-5.5M4 20l7-7"></path></svg></button>
+    </div>
+  </div>
+  <div class="told" id="told"></div>
+  <div class="bubble" id="bubble"></div>
+  <div id="position" role="slider" tabindex="0" aria-label="Posición de reproducción" aria-valuemin="0"></div>
+</main>
+<script type="module" src="disc.js"></script>
+</body>
+</html>

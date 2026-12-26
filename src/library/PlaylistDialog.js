@@ -78,7 +78,7 @@ function Importer({ nav, onClose }) {
         <ActionButton icon="download" strong disabled={!valid} onPress={submit}>Importar</ActionButton>
       </View>
       <View style={styles.spaceAbove}>
-        {Platform.OS === 'web' ? null : <MenuAction icon="maximize" title="Escanear un código QR" detail="El que enseña otro móvil con Ondarco" onPress={() => { onClose(); nav.scanPlaylist(); }} />}
+        <MenuAction icon="maximize" title="Escanear un código QR" detail={Platform.OS === 'web' ? 'Con la cámara, o desde una imagen' : 'El que enseña otro móvil con Ondarco'} onPress={() => { onClose(); nav.scanPlaylist(); }} />
         <MenuAction icon="file-text" title="Importar un archivo" detail="Para listas de más de 100 canciones de Spotify: el CSV que crea exportify.net"
           onPress={() => { onClose(); nav.importSongFile(); }} />
       </View>
@@ -103,7 +103,7 @@ function SharePlaylist({ list, tracksById, nav, onText, onClose }) {
         <Image accessibilityLabel={`Código QR de ${list.title}`} source={{ uri: code }} contentFit="contain" style={ui.qrImage} />
       </View> : null}
       <Text style={[styles.muted, ui.summary]}>
-        {code ? 'En el otro móvil: Biblioteca › Importar playlist › Escanear un código QR.'
+        {code ? (Platform.OS === 'web' ? 'En el móvil' : 'En el otro móvil') + ': Biblioteca › Importar playlist › Escanear un código QR.'
           : link ? 'Esta playlist es demasiado larga para un código QR: envía su enlace.' : 'Esta playlist aún no tiene canciones que se puedan compartir.'}
         {link && left > 0 ? ` ${left === 1 ? 'Una canción no se puede' : `${left} canciones no se pueden`} compartir.` : ''}
       </Text>
@@ -468,7 +468,7 @@ function DialogBody({ dialog, lists, folders = [], tracks, legacyIds, seeds, act
                 chevron onPress={() => onShow('card', menu)} /> : null}
               <OptionRow key="info" icon="info" title={track.kind === 'station' ? 'Información de la emisora' : 'Información de la grabación'} chevron
                 onPress={() => onShow('info', menu)} />
-              {dialog.onDrive ? <OptionRow key="drive" icon="navigation" title="Modo coche" chevron onPress={run(dialog.onDrive)} /> : null}
+              {dialog.onDrive ? <OptionRow key="drive" icon={Platform.OS === 'web' ? 'tv' : 'navigation'} title={Platform.OS === 'web' ? 'Modo sala' : 'Modo coche'} chevron onPress={run(dialog.onDrive)} /> : null}
               {dialog.canPick ? <OptionRow key="pick" icon="check-square" title="Seleccionar varias" onPress={run(() => nav.startPicking(track))} /> : null}
             </ListGroup>
             {heard || canHide || imported ? <ListGroup>

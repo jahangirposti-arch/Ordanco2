@@ -19,12 +19,14 @@ import { PlaylistSuggestions } from '../library/PlaylistSuggestions.js';
 import { PlaylistCover, playlistArt, playlistTone } from '../library/PlaylistCover.js';
 import { heroSize } from './heroSize.js';
 import { shareMessage, totalDuration } from '../library/playlistText.js';
-import { playlistSorts, playlistView } from '../library/playlistView.js';
+import { playlistView, sortTitle } from '../library/playlistView.js';
 import { uniqueRecordings } from '../playback/recordingIdentity.js';
 import { usePrepareFirst } from '../playback/usePrepareFirst.js';
 import { useFolioTheme } from '../theme/appearance.js';
 import { ChromeContext, useChromeScroll } from '../app/chrome.js';
-import { spacing } from '../theme/tokens.js';
+import { SongColumns } from '../desk/index.js';
+import { isTable } from '../theme/layout.js';
+import { keyRadius, songRow, spacing } from '../theme/tokens.js';
 
 const trackKey = track => track.id;
 const trackLabel = track => track.title ?? '';
@@ -32,10 +34,12 @@ const trackLabel = track => track.title ?? '';
 /** From this many songs on, a playlist can be searched and sorted. */
 const searchable = 6;
 
-/** The search field of a playlist, and the order of its songs. */
-function ListTools({ query, onQuery, onFocused, sort, onSort }) {
+/** The search field of a playlist, and the order of its songs. On a computer, where there is a field over the page already, it only comes when it is asked for (`asks`). */
+function ListTools({ query, onQuery, onFocused, sort, onSort, asks }) {
+  const [open, setOpen] = useState(false);
+  const field = !asks || open || Boolean(query);
+  const words = asks ? 'Filtrar la playlist' : 'Buscar en la playlist';
   const { color, styles, scheme } = useFolioTheme();
-  const order = playlistSorts.find(item => item.id === sort);
   const input = useRef(null);
   // Android closes its keyboard without leaving the field.
   useEffect(() => {
@@ -44,19 +48,22 @@ function ListTools({ query, onQuery, onFocused, sort, onSort }) {
   }, []);
   return (
     <View style={ui.tools}>
-      <Animated.View style={[styles.search, styles.grow, ui.search, glide]}>
+      {field ? <Animated.View style={[styles.search, styles.grow, ui.search, glide]}>
         <Feather accessible={false} name="search" size={18} color={color.soft} />
-        <TextInput ref={input} accessibilityLabel="Buscar en la playlist" value={query} onChangeText={onQuery} onFocus={() => onFocused(true)} onBlur={() => onFocused(false)} placeholder="Buscar en la playlist" autoCorrect={false}
+        <TextInput ref={input} autoFocus={asks} accessibilityLabel={words} value={query} onChangeText={onQuery} onFocus={() => onFocused(true)} onBlur={() => { onFocused(false); setOpen(false); }} placeholder={words} autoCorrect={false}
           placeholderTextColor={color.faint} selectionColor={color.accent} keyboardAppearance={scheme === 'light' ? 'light' : 'dark'} returnKeyType="search"
           style={[styles.input, ui.input]} />
-        {query ? <IconButton icon="x" iconSize={18} size={36} label="Borrar la búsqueda" tint={color.soft} onPress={() => onQuery('')} /> : null}
-      </Animated.View>
-      <RoundAction icon="sliders" label={`Ordenar: ${order?.title ?? ''}`} selected={sort !== 'added'} onPress={onSort} />
+        {query ? <IconButton icon="x" iconSize={18} size={36} label="Borrar la búsqueda" tint={color.soft} onPress={() => { onQuery(''); if (asks) { setOpen(true); input.current?.focus(); } }} /> : null}
+      </Animated.View> : <>
+        <View style={styles.grow} />
+        <RoundAction icon="search" label={words} onPress={() => setOpen(true)} />
+      </>}
+      <RoundAction icon="sliders" label={`Ordenar: ${sortTitle(sort)}`} selected={sort !== 'added'} onPress={onSort} />
     </View>
   );
 }
 
-/** A playlist of the listener's: edge to edge in the colours of its cover on phones, with a plain header elsewhere. */
+/** A playlist of the listener's: edge to edge in the colours of its cover on phones and computers, with a plain header elsewhere. */
 export function PlaylistScreen(props) {
   const immersive = useEdgeToEdge(props.layout);
   return (
@@ -72,7 +79,8 @@ function PlaylistPage({ list, tracksById, layout, actions, nav, editable, frame,
   const [reordering, setReordering] = useState(false);
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
-  const searching = !reordering && (focused || Boolean(query));
+  // Where there is a keyboard of its own the cover does not have to make room for it.
+  const searching = !layout.onTable && !reordering && (focused || Boolean(query));
   const onScreen = Boolean(use(ChromeContext));
   // The way back leaves the search first.
   useEffect(() => {
@@ -133,7 +141,7 @@ function PlaylistPage({ list, tracksById, layout, actions, nav, editable, frame,
   ] });
   const options = <GlassButton icon="more-horizontal" label="Más opciones de la playlist" onPress={openMenu} />;
   const buttons = (
-    <PageActions of="la playlist" tracks={tracks} nav={nav} plain={immersive ? undefined : layout.wide ? 'start' : 'center'}>
+    <PageActions of="la playlist" tracks={tracks} nav={nav} plain={layout.wide ? 'start' : immersive ? undefined : 'center'}>
       <SmartShuffle tracks={tracks} nav={nav} />
       <PageAction icon="add" label="Añadir canciones" disabled={!editable} onPress={() => nav.showDialog('edit', { playlistId: list.id })} />
     </PageActions>
@@ -147,11 +155,15 @@ function PlaylistPage({ list, tracksById, layout, actions, nav, editable, frame,
   ) : null;
   const importing = importer?.job?.listId === list.id
     ? <ImportProgress importer={importer} onMissing={() => nav.showDialog('missing', { songs: importer.job.missing })} /> : null;
-  const tools = !reordering && ordered.length >= searchable ? <ListTools query={query} onQuery={setQuery} onFocused={setFocused} sort={sort}
-    onSort={() => nav.showDialog('sort', { sort, onSort: next => actions.updatePlaylist(list.id, { sort: next }) })} /> : null;
+  const onSort = next => actions.updatePlaylist(list.id, { sort: next });
+  const tools = !reordering && ordered.length >= searchable ? <ListTools query={query} onQuery={setQuery} onFocused={setFocused} sort={sort} asks={layout.onTable}
+    onSort={() => nav.showDialog('sort', { sort, onSort })} /> : null;
+  const columns = !reordering && tracks.length > 1 && isTable(layout) ? <SongColumns sort={sort} natural="added" onSort={onSort} /> : null;
+  // In its own order, its songs are moved by dragging them with the mouse (src/desk/songDrag.js).
+  const sortable = layout.desk && editable && sort === 'added' && !query ? { dataSet: { reorder: list.id } } : null;
   const header = (
     <>
-      {beside ? <AmbientLight track={art.track ?? art.tracks?.[0]} /> : null}
+      {beside ? <AmbientLight track={art.track ?? art.tracks?.[0]} layout={layout} /> : null}
       <View style={ui.bar}><BackButton onPress={onBack} label="Biblioteca" />{options}</View>
       <View style={[ui.hero, layout.wide && ui.heroWide]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Cambiar la portada" accessibilityHint="Elige una imagen de tu dispositivo"
@@ -171,10 +183,11 @@ function PlaylistPage({ list, tracksById, layout, actions, nav, editable, frame,
       {importing}
       {tools}
       {reorderBar}
+      {columns}
     </>
   );
   const sorter = reordering ? (
-    <DraggableList data={tracks} keyExtractor={trackKey} labelFor={trackLabel} rowHeight={64} onMove={move}
+    <DraggableList data={tracks} keyExtractor={trackKey} labelFor={trackLabel} rowHeight={songRow.height} onMove={move}
       renderRow={entry => (
         <View style={styles.trackRow}>
           <View style={styles.trackTap}>
@@ -205,18 +218,22 @@ function PlaylistPage({ list, tracksById, layout, actions, nav, editable, frame,
 
   if (immersive) {
     return (
-      <CoverPage onBack={query ? () => setQuery('') : onBack} backLabel={query ? 'Dejar de buscar' : 'Biblioteca'} compact={searching} frame={frame} bottomInset={bottomInset}
+      <View {...sortable} style={styles.grow}>
+      <CoverPage layout={layout} alive={art} onBack={query ? () => setQuery('') : onBack} backLabel={query ? 'Dejar de buscar' : 'Biblioteca'} compact={searching} frame={frame} bottomInset={bottomInset}
         title={list.title}
         cover={size => <PlaylistCover list={list} tracksById={tracksById} size={size} radius={0} />}
-        heading={<CoverHeading title={list.title} meta={['Playlist', meta].join(' · ')}>{buttons}</CoverHeading>}
+        heading={<CoverHeading title={list.title} meta={['Playlist', meta].join(' · ')}>
+          {list.description && layout.onTable ? <Text style={[styles.intro, ui.description]} numberOfLines={3}>{list.description}</Text> : null}{buttons}</CoverHeading>}
         actions={<TopActions>{options}</TopActions>}
         list={reordering ? undefined : { data: tracks, view: query, keyExtractor: trackKey, renderItem, empty, footer }}>
-        {list.description && !searching ? <Text style={styles.intro}>{list.description}</Text> : null}
+        {list.description && !searching && !layout.onTable ? <Text style={styles.intro}>{list.description}</Text> : null}
         {searching ? null : importing}
         {tools}
         {reorderBar}
+        {columns}
         {sorter}
       </CoverPage>
+      </View>
     );
   }
 
@@ -231,7 +248,7 @@ function PlaylistPage({ list, tracksById, layout, actions, nav, editable, frame,
   }
 
   return (
-    <View style={[styles.grow, ui.column, { maxWidth: frame.maxWidth }]}>
+    <View {...sortable} style={[styles.grow, ui.column, { maxWidth: frame.maxWidth }]}>
       <SlidingList {...scrollProps} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" data={tracks} view={query} keyExtractor={trackKey}
         renderItem={renderItem}
         contentContainerStyle={{ paddingHorizontal: frame.paddingHorizontal, paddingTop: frame.paddingTop, paddingBottom: 32 + bottomInset }}
@@ -254,7 +271,7 @@ const ui = StyleSheet.create({
   after: { height: spacing.lg },
   bar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: spacing.sm },
   tools: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm },
-  search: { minHeight: 44, borderRadius: 22 },
+  search: { minHeight: 44, borderRadius: keyRadius(44) },
   input: { minHeight: 42, fontSize: 16, paddingVertical: 0 },
   reorderBar: { marginBottom: spacing.sm, gap: spacing.md },
 });

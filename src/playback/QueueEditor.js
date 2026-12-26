@@ -8,14 +8,14 @@ import { ActionButton, Chip, EmptyState, IconButton, SectionHeader, TextButton }
 import { DraggableList } from '../components/DraggableList.js';
 import { selection } from '../components/haptics.js';
 import { useFolioTheme } from '../theme/appearance.js';
-import { alpha, curves, durations, spacing, type } from '../theme/tokens.js';
+import { alpha, curves, durations, keyRadius, songRow, spacing, type } from '../theme/tokens.js';
 import { LoadingRing } from './LoadingRing.js';
 import { queueSections } from './playbackQueue.js';
 
 const repeatLabels = { off: 'Repetir', all: 'Repetir todo', one: 'Repetir una' };
 const trackKey = entry => entry.id;
 const trackLabel = entry => entry.title ?? '';
-const rowHeight = 64;
+const rowHeight = songRow.height;
 // More rows than a phone shows: the rest of a long part are drawn once these are on the screen.
 const firstRows = 10;
 
@@ -106,7 +106,7 @@ function QueuePart({ entries, start, dispatchQueue, marked = false, scroll, moti
               <Pressable accessibilityRole="button" accessibilityLabel={`Reproducir de la cola: ${entry.title}`}
                 style={({ pressed }) => [styles.trackTap, pressed && styles.pressed]}
                 onPress={() => dispatchQueue({ type: 'play-pending', id: entry.id })}>
-                <Artwork track={entry} size={44} />
+                <Artwork track={entry} size={songRow.ranked} />
                 <View style={styles.grow}>
                   <Text style={styles.trackTitle} numberOfLines={1}>{splitTitle(entry.title).name}</Text>
                   <Text style={styles.muted} numberOfLines={1}>
@@ -193,7 +193,7 @@ export function QueueEditor({ audio, radio, onSave, onNotice, inside = false, pa
         {onSave && (track || count) ? <Chip icon="plus-square" label="Guardar cola" accessibilityLabel="Guardar la cola como playlist" selected={false} onPress={onSave} /> : null}
       </View>}
       {queued.length ? <QueuePart key="queued" {...shared} entries={queued} start={0}
-        title={heading('Siguiente en tu cola', queued, 'que has añadido · arrastra para reordenar', true,
+        title={heading(inside && Platform.OS === 'web' ? 'Tu cola' : 'Siguiente en tu cola', queued, 'que has añadido · arrastra para reordenar', true,
           next.length || recommended.length ? { action: 'Quitar', onAction: clearQueued, actionLabel: 'Quitar las canciones que has añadido' } : clearAll)} /> : null}
       {next.length ? <QueuePart key="next" {...shared} entries={next} start={queued.length} marked
         title={heading(queued.length ? 'Después' : 'A continuación', next, 'de lo que has puesto · arrastra para reordenar',
@@ -225,7 +225,7 @@ export function QueueEditor({ audio, radio, onSave, onNotice, inside = false, pa
 
 const ui = StyleSheet.create({
   orders: { flexDirection: 'row', gap: spacing.sm, paddingTop: spacing.xs, paddingBottom: spacing.sm },
-  order: { flex: 1, height: 38, borderRadius: 19, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 12 },
+  order: { flex: 1, height: keyRadius(38) < 19 ? 32 : 38, borderRadius: keyRadius(38), flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 12 },
   orderText: { fontSize: 14, lineHeight: 19, fontWeight: '600' },
   part: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 48, marginTop: spacing.xs },
   partTitle: { ...type.title3 },

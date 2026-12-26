@@ -3,6 +3,7 @@ import { isSwipeAction } from './swipeActions.js';
 import { addListeningDay, normalizeListeningDays, rankedArtists } from './listeningStats.js';
 import { cleanYouTubeCredit } from '../services/youtubeCredit.js';
 import { normalizeFolders } from './playlistFolders.js';
+import { isPlaylistSort } from './playlistView.js';
 import { keepCover } from './videoThumbnails.js';
 
 /**
@@ -77,7 +78,7 @@ import { keepCover } from './videoThumbnails.js';
  *   livingCovers: boolean, deskPanel: 'queue' | 'lyrics' | 'off'}} Preferences
  */
 /** @typedef {{name: string, photo?: string}} Profile */
-/** @typedef {{id: string, title: string, ids: string[], description?: string, cover?: string, sort?: 'recent' | 'title' | 'artist', source?: string}} Playlist */
+/** @typedef {{id: string, title: string, ids: string[], description?: string, cover?: string, sort?: string, source?: string}} Playlist */
 /** @typedef {{id: string, filename: string, title?: string, artist?: string, album?: string, metadataRead?: boolean, coverFormat?: string}} ImportedTrack */
 /** @typedef {import('./playlistFolders.js').PlaylistFolder} PlaylistFolder */
 /** @typedef {{saved: string[], lists: Playlist[], folders: PlaylistFolder[], imports: ImportedTrack[], onlineTracks: FolioTrack[], savedAlbums: SavedAlbum[], followedArtists: ArtistProfile[], searchHistory: string[], history: HistoryEntry[], hidden: string[], totals: ListeningTotals, listeningDays: Record<string,{seconds:number,plays:number}>, preferences: Preferences, profile: Profile}} Library */
@@ -313,7 +314,7 @@ function normalizePlaylist(list) {
   const description = label(list.description, 300);
   if (description) playlist.description = description;
   if (typeof list.cover === 'string' && coverFilename.test(list.cover)) playlist.cover = list.cover;
-  if (['recent', 'title', 'artist'].includes(list.sort)) playlist.sort = list.sort;
+  if (isPlaylistSort(list.sort)) playlist.sort = list.sort;
   // Where an imported playlist came from, to bring its new songs (playlistUpdate.js).
   const source = label(list.source, 300);
   if (source) playlist.source = source;

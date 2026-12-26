@@ -47,6 +47,8 @@ test('song lists are read from CSV files and from plain lines', () => {
   assert.deepEqual(parseSongList(csv), [{ title: 'Uno, dos', artist: 'Ana, Luz', duration: 181 }, { title: 'Dijo "sí"', artist: 'Zoe', duration: 91 }]);
   assert.deepEqual(parseSongList('title;artist;duration\nSol;Ana;3:05\n'), [{ title: 'Sol', artist: 'Ana', duration: 185 }]);
   assert.deepEqual(parseSongList('Mi lista\n\n1. Sol — Ana https://x.test/a\nLuz - Mar\n'), [{ title: 'Sol', artist: 'Ana' }, { title: 'Mar', artist: 'Luz' }]);
+  assert.deepEqual(parseSongList('#EXTM3U\r\n#EXTINF:214 tvg-id="1",Rick Astley - Never Gonna Give You Up\r\nC:\\Música\\x.mp3\r\n#EXTINF:-1,Ana - Sol\r\ny.mp3\r\n\r\nD:/a/03 - Luz - Mar.flac\r\n#EXTINF:9,Sin artista\r\nz.mp3\r\n'),
+    [{ title: 'Never Gonna Give You Up', artist: 'Rick Astley', duration: 214 }, { title: 'Sol', artist: 'Ana' }, { title: 'Mar', artist: 'Luz' }]);
   assert.deepEqual(parseSongList('nada que ver'), []);
 });
 

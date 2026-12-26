@@ -19,8 +19,9 @@ import { getMusicEntity, rememberMusicEntities } from '../library/deviceLibrary.
 import { isPrivateSession } from '../library/listeningLibrary.js';
 import { usePrepareFirst } from '../playback/usePrepareFirst.js';
 import { GlassSurface, useFolioTheme, useNativeGlass } from '../theme/appearance.js';
+import { useLayout } from '../theme/useLayout.js';
 import { corner, elevation, spacing } from '../theme/tokens.js';
-import { ArtistHeader, FollowAction, PlainArtist, Portrait, portraitSize } from './ArtistScreen.js';
+import { ArtistHeader, FollowAction, PlainArtist, portraitPage } from './ArtistScreen.js';
 
 const artistTypes = { Person: 'Artista', Group: 'Grupo', Orchestra: 'Orquesta', Choir: 'Coro', Character: 'Personaje', Other: 'Otro' };
 
@@ -145,8 +146,9 @@ function LibraryButtons({ entry, library, actions, nav }) {
 /** The way back and the page's menu, over a plain header. The way back is the one piece of glass of the other pages. */
 function PlainBar({ nav, options }) {
   const native = useNativeGlass();
+  const { desk } = useLayout();
   const back = <BackButton onPress={nav.goBack} />;
-  return <View style={ui.bar}>{native ? back : <GlassSurface radius={22} style={ui.back}>{back}</GlassSurface>}{options}</View>;
+  return <View style={ui.bar}>{native || desk ? back : <GlassSurface radius={22} style={ui.back}>{back}</GlassSurface>}{options}</View>;
 }
 
 function RecordingDetail({ entry, layout, nav, localTracks, library, actions, canRemember }) {
@@ -234,7 +236,7 @@ function AlbumDetail({ entry, layout, nav, localTracks, library, actions, canRem
   const saved = library.savedAlbums.some(item => item.id === album.id);
   const options = <GlassButton icon="more-horizontal" label={`Más opciones de ${album.title}`} onPress={() => nav.showEntryMenu(album, { page: true, songs: tracks })} />;
   const buttons = (
-    <PageActions of="el álbum" tracks={tracks} nav={nav} plain={immersive ? undefined : layout.wide ? 'start' : 'center'}>
+    <PageActions of="el álbum" tracks={tracks} nav={nav} plain={layout.wide ? 'start' : immersive ? undefined : 'center'}>
       <SmartShuffle tracks={tracks} nav={nav} />
       <PageAction icon={saved ? 'checkmark-circle' : 'add'} label={saved ? 'Quitar álbum de la biblioteca' : 'Guardar álbum'} selected={saved} disabled={!actions.editable}
         onPress={() => actions.toggleAlbum(album)} />
@@ -256,7 +258,7 @@ function AlbumDetail({ entry, layout, nav, localTracks, library, actions, canRem
   );
   if (immersive) {
     return (
-      <CoverPage onBack={nav.goBack} frame={frame} bottomInset={bottomInset} title={album.title} cover={width => <Artwork track={album} size={width} radius={0} highResolution />}
+      <CoverPage layout={layout} alive={{ track: album }} onBack={nav.goBack} frame={frame} bottomInset={bottomInset} title={album.title} cover={width => <Artwork track={album} size={width} radius={0} highResolution />}
         heading={<CoverHeading title={album.title} subtitle={album.artist} onSubtitle={openArtist} meta={[kind, ...facts].filter(Boolean).join(' · ')}>{buttons}</CoverHeading>}
         actions={<TopActions>{options}</TopActions>}>{body}</CoverPage>
     );
@@ -379,7 +381,7 @@ function ArtistProfile({ artist, query, photo, layout, nav, library, actions, ca
   );
   if (immersive) {
     return (
-      <ImmersivePage picture={<Portrait artist={artist} />} pictureHeight={portraitSize(Boolean(artist.artworkUrl), width, height)} heading={header}
+      <ImmersivePage {...portraitPage(artist, layout, width, height)} heading={header}
         onBack={nav.goBack} frame={frame} bottomInset={bottomInset} title={artist.name}
         actions={<TopActions>{options}</TopActions>}>{body}</ImmersivePage>
     );

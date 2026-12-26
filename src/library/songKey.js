@@ -1,0 +1,17 @@
+/** The words of a name, without accents, marks or case. */
+export function words(value) {
+  return String(value ?? '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+    .replace(/['’‘`´]/g, '').replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+/** The title without notes: "Yellow (2000 remaster)", "Yellow - Live" and "Yellow" read "yellow". */
+export function titleWords(title) {
+  return words(String(title ?? '').replace(/\s*[([][^)\]]*[)\]]/g, ' ').replace(/\s[-–—]\s.*$/, ''));
+}
+
+/** The song regardless of recording, so two recordings of one song never both reach the queue. */
+export function songKey(track) {
+  const title = titleWords(track?.title);
+  const artist = words(track?.primaryArtist || String(track?.artist ?? '').split(/\s*(?:&|,|\bfeat\.?|\bft\.?|\bx\b)\s*/i)[0]);
+  return title && artist ? artist + '|' + title : '';
+}

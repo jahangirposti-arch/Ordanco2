@@ -5,11 +5,54 @@ export const playlistSorts = Object.freeze([
   { id: 'title', icon: 'type', title: 'Título' },
   { id: 'artist', icon: 'user', title: 'Artista' },
 ]);
+/** What the columns of a computer put them in order by (SongColumns.js), and how it is said. Each one also goes the other way round. */
+const columns = { title: 'título', artist: 'artista', album: 'álbum', duration: 'duración' };
+const otherWay = '-down';
 
-const plain = text => String(text ?? '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+/** @typedef {{ title?: string, artist?: string, album?: string, duration?: number }} Song */
+
+/** An order in its two parts: what it goes by, and whether it goes the other way round. @param {string} sort */
+export function sortParts(sort) {
+  return sort.endsWith(otherWay) ? { field: sort.slice(0, -otherWay.length), down: true } : { field: sort, down: false };
+}
+
+/** Whether a playlist can be kept in this order. @param {unknown} sort @returns {sort is string} */
+export function isPlaylistSort(sort) {
+  return typeof sort === 'string' && (sort === 'recent' || Object.hasOwn(columns, sortParts(sort).field));
+}
+
+/** What a click on the column `field` changes the order to: to it, then the other way round, and then to the one there was. @param {string} sort @param {string} field @param {string} natural */
+export function nextSort(sort, field, natural) {
+  const now = sortParts(sort);
+  return now.field !== field ? field : now.down ? natural : field + otherWay;
+}
+
+/** An order in words, for what comes after "Ordenar:". @param {string} sort */
+export function sortTitle(sort) {
+  const { field, down } = sortParts(sort);
+  const named = playlistSorts.find(item => item.id === field)?.title ?? columns[/** @type {keyof typeof columns} */ (field)] ?? '';
+  return named && named[0].toUpperCase() + named.slice(1) + (down ? ', al revés' : '');
+}
+
+const plain = (/** @type {unknown} */ text) => String(text ?? '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 const collator = new Intl.Collator('es', { sensitivity: 'base', numeric: true });
+/** @type {(name: 'title' | 'artist' | 'album') => (a: Song, b: Song) => number} */
+const byText = name => (a, b) => collator.compare(a[name] ?? '', b[name] ?? '');
+const byTitle = byText('title');
+/** @type {Record<string, (a: Song, b: Song) => number>} */
+const compare = {
+  title: byTitle,
+  artist: (a, b) => byText('artist')(a, b) || byTitle(a, b),
+  album: (a, b) => byText('album')(a, b) || byTitle(a, b),
+  duration: (a, b) => (a.duration ?? 0) - (b.duration ?? 0),
+};
 
-/** The songs of a playlist that have every word of `query` in their title, artist or album, in the order asked for. */
+/**
+ * The songs of a playlist that have every word of `query` in their title, artist or album, in the order asked for. Those that do
+ * not say what they are being put in order by go last, whichever way it goes.
+ * @template {Song} T
+ * @param {T[]} tracks @param {{ query?: string, sort?: string }} [view] @returns {T[]}
+ */
 export function playlistView(tracks, { query = '', sort = 'added' } = {}) {
   const words = plain(query).split(/\s+/).filter(Boolean);
   const found = words.length ? tracks.filter(track => {
@@ -17,7 +60,9 @@ export function playlistView(tracks, { query = '', sort = 'added' } = {}) {
     return words.every(word => text.includes(word));
   }) : tracks;
   if (sort === 'recent') return [...found].reverse();
-  if (sort === 'title') return [...found].sort((a, b) => collator.compare(a.title ?? '', b.title ?? ''));
-  if (sort === 'artist') return [...found].sort((a, b) => collator.compare(a.artist ?? '', b.artist ?? '') || collator.compare(a.title ?? '', b.title ?? ''));
-  return found;
+  const { field, down } = sortParts(sort);
+  const order = compare[field];
+  if (!order) return found;
+  const name = /** @type {keyof Song} */ (field);
+  return [...found].sort((a, b) => Number(!a[name]) - Number(!b[name]) || (down ? order(b, a) : order(a, b)));
 }

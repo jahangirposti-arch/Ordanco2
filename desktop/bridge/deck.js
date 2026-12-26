@@ -1,3 +1,4 @@
+import { joinOutput } from '../../src/desk/outputs.js';
 import { hear } from './pulse.js';
 import { streamAddress } from './windows.js';
 
@@ -24,6 +25,7 @@ export class Deck {
     this.audio = createAudio();
     this.audio.preload = 'auto';
     this.audio.preservesPitch = true;
+    this.leaveOutput = joinOutput(this.audio);
     this.updateInterval = updateInterval;
     this.address = null;
     this.failure = null;
@@ -182,6 +184,7 @@ export class Deck {
   }
 
   release() {
+    this.leaveOutput();
     this.setAudioSamplingEnabled(false);
     this.replace(null);
     clearInterval(this.timer);

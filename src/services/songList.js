@@ -1,6 +1,6 @@
 /**
- * A list of songs as a file or a text: the CSV that Exportify, TuneMyMusic or Soundiiz make of a playlist of any size,
- * or one song to a line. Each song is `{ title, artist, duration }`.
+ * A list of songs as a file or a text: the CSV that Exportify, TuneMyMusic or Soundiiz make of a playlist of any size, the M3U of
+ * a player for computers, or one song to a line. Each song is `{ title, artist, duration }`.
  */
 const titleNames = ['track name', 'track', 'title', 'song', 'name', 'título', 'titulo', 'canción', 'cancion', 'nombre de la canción', 'nombre del track'];
 const artistNames = ['artist name(s)', 'artist name', 'artists', 'artist', 'artista', 'artistas', 'nombre del artista', 'nombre(s) del artista'];
@@ -53,6 +53,29 @@ function fromCsv(text) {
   })).filter(song => song.title && song.artist);
 }
 
+const byArtist = text => {
+  const [, artist, title] = /^(.+?)\s+[-–]\s+(.+)$/.exec(text.trim()) ?? [];
+  return artist ? { title: title.trim(), artist: artist.trim() } : null;
+};
+
+/** An M3U: each song in its line of notes ("#EXTINF:214,Artista - Título") or, without one, in the name of its file. */
+function fromM3u(text) {
+  let noted = null;
+  return text.split(/\r?\n/).map(line => line.trim()).flatMap(line => {
+    const note = /^#EXTINF:\s*(-?\d+)[^,]*,(.*)$/i.exec(line);
+    if (note) {
+      const song = byArtist(note[2]);
+      noted = song && { ...song, ...(Number(note[1]) > 0 ? { duration: Number(note[1]) } : null) };
+      return [];
+    }
+    if (!line || line.startsWith('#')) return [];
+    const file = line.split(/[\\/]/).at(-1).replace(/\.[a-z0-9]{2,4}$/i, '').replace(/^\d+\s*[.)-]?\s+/, '');
+    const song = noted ?? byArtist(file);
+    noted = null;
+    return song ? [song] : [];
+  });
+}
+
 /** One song to a line: "Artista - Título", or "1. Título — Artista" as the app itself shares a playlist. */
 function fromLines(text) {
   return text.split(/\r?\n/).map(line => line.replace(/https?:\/\/\S+/g, '').replace(/^\s*\d+[.)]\s+/, '').trim()).flatMap(line => {
@@ -66,7 +89,7 @@ function fromLines(text) {
 /** The songs of a list, each once; empty when the text is not one. */
 export function parseSongList(text) {
   const value = String(text ?? '').replace(/^﻿/, '');
-  const songs = fromCsv(value) ?? fromLines(value);
+  const songs = /^\s*#EXT(?:M3U|INF)/i.test(value) ? fromM3u(value) : fromCsv(value) ?? fromLines(value);
   const seen = new Set();
   return songs.filter(song => {
     const key = (song.title + '\n' + song.artist).toLowerCase();

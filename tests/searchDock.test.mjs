@@ -49,7 +49,7 @@ test('the Search landing page and its results, of every catalog, share one list'
     ...modules,
     '../app/chrome.js': chrome,
     '../theme/appearance.js': { useNativeGlass: () => false, useFolioTheme: () => ({ color: {}, styles: {} }) },
-    '../theme/tokens.js': { corner: {}, spacing: {}, touch: {} },
+    '../theme/tokens.js': { corner: {}, spacing: {}, touch: {}, keyRadius: size => size / 2, buttonSize: {}, songRow: {} },
     '../components/SearchField.js': { SearchField: 'SearchField' },
     '../components/Controls.js': { SegmentedControl: 'Kinds' },
     '../catalog/searchKinds.js': { searchKinds },

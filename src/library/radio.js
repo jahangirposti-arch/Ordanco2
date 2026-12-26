@@ -2,29 +2,13 @@ import { hasAlternateVersionLabel } from '../catalog/recordingVersions.js';
 import { getDeezerRelatedArtists, getDeezerTopTracks, searchDeezerArtists } from '../services/deezerService.js';
 import { searchRecordings } from '../services/musicBrainzService.js';
 import { youtubeVideoId } from '../services/youtubeData.js';
+import { songKey, titleWords, words } from './songKey.js';
 
 /**
  * A radio for the queue: the best-known songs of the artist playing now, alternated with those of a few
  * related artists. Deezer chooses the songs; each one is matched to its MusicBrainz recording, so it plays
  * through the same YouTube match, history and favorites as a MusicBrainz search result.
  */
-
-function words(value) {
-  return String(value ?? '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
-    .replace(/['’‘`´]/g, '').replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-}
-
-/** The title without notes: "Yellow (2000 remaster)", "Yellow - Live" and "Yellow" read "yellow". */
-function titleWords(title) {
-  return words(String(title ?? '').replace(/\s*[([][^)\]]*[)\]]/g, ' ').replace(/\s[-–—]\s.*$/, ''));
-}
-
-/** The song regardless of recording, so two recordings of one song never both reach the queue. */
-export function songKey(track) {
-  const title = titleWords(track?.title);
-  const artist = words(track?.primaryArtist || String(track?.artist ?? '').split(/\s*(?:&|,|\bfeat\.?|\bft\.?|\bx\b)\s*/i)[0]);
-  return title && artist ? artist + '|' + title : '';
-}
 
 /**
  * Interleave the seed artist's songs with the related artists' songs, the seed artist on every other turn,

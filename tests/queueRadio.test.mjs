@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
+import { songKey } from '../src/library/songKey.js';
 
 const hooks = registerHooks({
   resolve(specifier, context, next) {
@@ -9,7 +10,7 @@ const hooks = registerHooks({
   },
 });
 const deezer = await import('../src/services/deezerService.js');
-const { buildRadio, composeRadio, findRecording, pickRecording, songKey } = await import('../src/library/radio.js');
+const { buildRadio, composeRadio, findRecording, pickRecording } = await import('../src/library/radio.js');
 hooks.deregister();
 
 const mbid = index => `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`;

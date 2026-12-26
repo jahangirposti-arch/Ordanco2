@@ -15,6 +15,8 @@ import { ImmersivePage, PictureTheme, TopActions, shadow, useEdgeToEdge } from '
 import { ArtistBio } from '../components/MusicDetails.js';
 import { PageAction, PageActions } from '../components/PageActions.js';
 import { useFolioTheme } from '../theme/context.js';
+import { sheetPicture } from '../theme/layout.js';
+import { useLayout } from '../theme/useLayout.js';
 import { elevation, fonts, spacing } from '../theme/tokens.js';
 import { artistListening, listeningLine, portraitUrls } from './artistPage.js';
 
@@ -60,41 +62,47 @@ export function FollowAction({ artist, followed, editable, onFollow }) {
     selected={followed} disabled={!editable} onPress={onFollow} />;
 }
 
-/** How tall the picture of an artist is: less so when it is only an initial. */
-export function portraitSize(pictured, width, height) {
-  return Math.round(pictured ? Math.min(width * 1.42, height * .68) : Math.min(width * 1.1, height * .56));
+// How much wider than tall the picture of an artist is in the window of a computer.
+const lying = 1.7;
+
+/** The picture of an artist's page (ImmersivePage) and how large it is: less so when it is only an initial. In the window of a computer it is a wide one. */
+export function portraitPage(artist, layout, width, height) {
+  const pictured = Boolean(artist.artworkUrl);
+  const tall = layout.lying ? sheetPicture(layout, height) : Math.round(pictured ? Math.min(width * 1.42, height * .68) : Math.min(width * 1.1, height * .56));
+  const wide = layout.lying ? Math.min(layout.sheetWidth, Math.round(tall * (pictured ? lying : 1.1))) : width;
+  return { layout, picture: <Portrait key={artist.id} artist={artist} lies={layout.lying} initial={Math.round(wide * (layout.lying ? .5 : .44))} />, pictureHeight: tall, pictureWidth: wide };
 }
 
-/** The artist's own picture, drawn whole at the top; a large initial when there is none. */
-export function Portrait({ artist }) {
+/** The artist's own picture, drawn whole at the top; a large `initial` when there is none. */
+export function Portrait({ artist, lies, initial }) {
   const { reduceMotion } = useFolioTheme();
-  const { width } = useWindowDimensions();
-  const urls = useMemo(() => portraitUrls(artist), [artist]);
+  const urls = useMemo(() => portraitUrls(artist, lies), [artist, lies]);
   const [failed, setFailed] = useState(0);
   const uri = urls[failed];
-  return uri ? <Image key={uri} accessible={false} source={{ uri }} contentFit="cover" contentPosition="top" cachePolicy="memory-disk" priority="high"
+  return uri ? <Image key={uri} accessible={false} source={{ uri }} contentFit="cover" contentPosition={lies ? { top: '22%', left: '50%' } : 'top'} cachePolicy="memory-disk" priority="high"
     transition={reduceMotion ? 0 : 260} onError={() => setFailed(current => (current === failed ? current + 1 : current))} style={StyleSheet.absoluteFill} />
-    : <View style={ui.portraitEmpty}><CreatorAvatar creator={{ ...artist, artworkUrl: undefined, artworkUrls: [] }} size={Math.round(width * .44)} /></View>;
+    : <View style={ui.portraitEmpty}><CreatorAvatar creator={{ ...artist, artworkUrl: undefined, artworkUrls: [] }} size={initial} /></View>;
 }
 
 /**
  * The name, what is known of the artist, the listener's own figures and the buttons (`children`, besides the ones that play):
- * over the foot of the picture on phones, and in a PlainArtist elsewhere.
+ * over the foot of the picture on phones, beside it on a computer, and in a PlainArtist elsewhere.
  */
 export function ArtistHeader({ artist, meta, listening, tracks, nav, immersive, children }) {
   const { color, styles } = useFolioTheme();
+  const { lying } = useLayout();
   return (
     <>
       <View style={ui.nameRow}>
         <Text accessibilityRole="header" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={.6} maxFontSizeMultiplier={1.3}
-          style={[ui.name, { color: color.ink }, immersive && shadow]}>{artist.name}</Text>
+          style={[ui.name, immersive && lying && ui.tableName, { color: color.ink }, immersive && shadow]}>{artist.name}</Text>
         {artist.verified ? <Feather accessibilityLabel="Verificado" name="check-circle" size={20} color={color.accent} /> : null}
       </View>
       {meta || listening ? <View style={ui.facts}>
         {meta ? <Text style={[styles.buttonText, ui.fact, { color: color.soft }, immersive && shadow]}>{meta}</Text> : null}
         {listening ? <Text style={[styles.buttonText, ui.fact, { color: color.accent }, immersive && shadow]}>{listeningLine(listening)}</Text> : null}
       </View> : null}
-      <PageActions of={`canciones de ${artist.name}`} tracks={tracks} nav={nav} plain={immersive ? undefined : 'start'}>{children}</PageActions>
+      <PageActions of={`canciones de ${artist.name}`} tracks={tracks} nav={nav} plain={immersive && !lying ? undefined : 'start'}>{children}</PageActions>
     </>
   );
 }
@@ -128,7 +136,6 @@ function ArtistPage({ artist, layout, nav, actions, library, summary, section, o
     Number.isFinite(artist.trackCount) ? count(artist.trackCount, 'canción', 'canciones') : device ? count(tracks.length, 'canción', 'canciones') : null,
   ].filter(Boolean).join(' · ');
   const listening = artistListening(summary, artist);
-  const portraitHeight = portraitSize(Boolean(artist.artworkUrl), width, height);
   const options = <GlassButton icon="more-horizontal" label={`Más opciones de ${artist.name}`} onPress={() => nav.showEntryMenu(artist, { page: true, songs: tracks })} />;
   const header = (
     <ArtistHeader artist={artist} meta={meta} listening={listening} tracks={tracks} nav={nav} immersive={immersive}>
@@ -151,7 +158,7 @@ function ArtistPage({ artist, layout, nav, actions, library, summary, section, o
     return (
       <ScrollView {...scrollProps} style={styles.grow} contentContainerStyle={[styles.content, frame, { paddingBottom: 32 + bottomInset }]}
         scrollIndicatorInsets={{ bottom: bottomInset }}>
-        {layout.desk ? <AmbientLight track={artist} /> : null}
+        {layout.desk ? <AmbientLight track={artist} layout={layout} /> : null}
         <View style={ui.plainBar}><BackButton onPress={nav.goBack} />{options}</View>
         <PlainArtist artist={artist} layout={layout}>{header}</PlainArtist>
         {body}
@@ -159,12 +166,12 @@ function ArtistPage({ artist, layout, nav, actions, library, summary, section, o
     );
   }
   return (
-    <ImmersivePage picture={<Portrait key={artist.id} artist={artist} />} pictureHeight={portraitHeight} heading={header} actions={<TopActions>{options}</TopActions>}
+    <ImmersivePage {...portraitPage(artist, layout, width, height)} heading={header} actions={<TopActions>{options}</TopActions>}
       onBack={nav.goBack} frame={frame} bottomInset={bottomInset} title={artist.name}>{body}</ImmersivePage>
   );
 }
 
-/** An artist: edge to edge in the colours of the portrait on phones, with a plain header elsewhere. */
+/** An artist: edge to edge in the colours of the portrait on phones and computers, with a plain header elsewhere. */
 export function ArtistScreen({ entry, ...props }) {
   const artist = useArtist(entry);
   const immersive = useEdgeToEdge(props.layout);
@@ -180,6 +187,7 @@ const ui = StyleSheet.create({
   portraitEmpty: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   name: { flexShrink: 1, fontFamily: fonts.display, fontSize: 46, lineHeight: 54, letterSpacing: -.8 },
+  tableName: { fontSize: 64, lineHeight: 72, letterSpacing: -1.4 },
   facts: { gap: spacing.xs, marginTop: -spacing.sm },
   fact: { fontSize: 15, lineHeight: 20 },
   sections: { marginTop: spacing.md, marginBottom: spacing.xs },

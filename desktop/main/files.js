@@ -1,12 +1,16 @@
 import { createReadStream } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { basename, dirname, extname } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { fileParts, filePath, typeOf } from './paths.js';
 import { parseRange, rangeOf } from './ranges.js';
 
 const pickedPrefix = 'picked:';
+const music = /\.(?:mp3|m4a|aac|wav|flac)$/i;
+// Of a folder, what is inside down to here and up to so many songs.
+const deepest = 8;
+const mostSongs = 5000;
 const missing = error => error?.code === 'ENOENT' || error?.code === 'ENOTDIR';
 
 /** A file of the disk as an answer for the window, with the part of it that a player asks for. */
@@ -44,13 +48,32 @@ export function createFiles(root) {
     await fs.mkdir(dirname(path), { recursive: true });
     return path;
   };
+  /** A file the listener has chosen, as the window hears of it. */
+  async function remember(path) {
+    const { size, mtimeMs } = await fs.stat(path);
+    const uri = pickedPrefix + randomUUID() + extname(path).toLowerCase();
+    chosen.set(uri, path);
+    return { uri, name: basename(path), size, mimeType: typeOf(path), lastModified: Math.round(mtimeMs) };
+  }
+  async function musicIn(folder, depth = 0, found = /** @type {string[]} */ ([])) {
+    const entries = await fs.readdir(folder, { withFileTypes: true }).catch(() => []);
+    entries.sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true }));
+    for (const entry of entries) {
+      if (found.length >= mostSongs) break;
+      const path = join(folder, entry.name);
+      if (entry.isFile() && music.test(entry.name)) found.push(path);
+      else if (entry.isDirectory() && depth < deepest) await musicIn(path, depth + 1, found);
+    }
+    return found;
+  }
   return {
-    /** A file the listener has chosen, as the window hears of it. */
-    async remember(path) {
-      const { size, mtimeMs } = await fs.stat(path);
-      const uri = pickedPrefix + randomUUID() + extname(path).toLowerCase();
-      chosen.set(uri, path);
-      return { uri, name: basename(path), size, mimeType: typeOf(path), lastModified: Math.round(mtimeMs) };
+    remember,
+    /** What was let go on the window, or a folder that was chosen: the file, or all the music there is in the folder. */
+    async take(path) {
+      if (typeof path !== 'string' || !isAbsolute(path)) return [];
+      const stat = await fs.stat(path).catch(() => null);
+      if (!stat) return [];
+      return Promise.all((stat.isDirectory() ? await musicIn(path) : [path]).map(remember));
     },
     pathOf: at,
     calls: {

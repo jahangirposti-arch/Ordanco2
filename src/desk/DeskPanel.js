@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { splitTitle } from '../catalog/cleanTitle.js';
 import { AmbientLight } from '../components/AmbientLight.js';
 import { Artwork } from '../components/Artwork.js';
@@ -12,14 +13,17 @@ import { mayHaveLyrics } from '../playback/lyricLines.js';
 import { QueueEditor } from '../playback/QueueEditor.js';
 import { usePlayerTheme } from '../playback/usePlayerTheme.js';
 import { FolioTheme, useFolioTheme } from '../theme/appearance.js';
+import { deskMargin } from '../theme/layout.js';
 import { durations, spacing } from '../theme/tokens.js';
+import { DeskKey } from './DeskKey.js';
 
-const side = 18;
+const side = 16;
 const pages = [{ id: 'queue', label: 'A continuación' }, { id: 'lyrics', label: 'Letra' }];
 
-function Sounding({ audio, radio, saved, editable, onSave, page, onPage, onClose, onOpenPlayer, onOpenCreator, onOptions, onSaveQueue, onNotice, width, top, foot }) {
+function Sounding({ audio, radio, saved, editable, onSave, page, onPage, onClose, onOpenPlayer, onOpenCreator, onOptions, onSaveQueue, onNotice, width, foot }) {
   const { color, styles, reduceMotion } = useFolioTheme();
   const { height } = useWindowDimensions();
+  const { top } = useSafeAreaInsets();
   const { track, status } = audio;
   const { name, note } = splitTitle(track.title);
   // On a low window the cover leaves room for what comes under it.
@@ -27,12 +31,12 @@ function Sounding({ audio, radio, saved, editable, onSave, page, onPage, onClose
   const withLyrics = mayHaveLyrics(track);
   const shown = page === 'lyrics' && withLyrics ? 'lyrics' : 'queue';
   return (
-    <View style={[ui.panel, { width, paddingTop: top, backgroundColor: color.paper, borderColor: color.line }]}>
+    <View style={[ui.panel, { width, backgroundColor: color.paper }]} {...{ dataSet: { drop: 'queue' } }}>
       <AmbientLight track={track} fixed height={Math.round(height * .8)} />
       <View style={ui.head}>
         <Text accessibilityRole="header" style={[styles.kicker, styles.grow]}>Ahora suena</Text>
-        <IconButton icon="maximize-2" iconSize={16} size={32} label="Ver en grande" tint={color.soft} onPress={onOpenPlayer} />
-        <IconButton icon="x" iconSize={18} size={32} label="Cerrar este panel" tint={color.soft} onPress={onClose} />
+        <DeskKey icon="maximize-2" iconSize={15} label="Ver en grande" onPress={onOpenPlayer} />
+        <DeskKey icon="x" iconSize={17} label="Cerrar este panel" onPress={onClose} />
       </View>
       <Animated.View key={track.id} entering={reduceMotion ? undefined : FadeIn.duration(durations.base)} style={ui.song}>
         <Pressable accessibilityRole="button" accessibilityLabel={`Abrir reproductor: ${track.title}`} onPress={onOpenPlayer} {...longPress(() => onOptions(track))}
@@ -47,11 +51,11 @@ function Sounding({ audio, radio, saved, editable, onSave, page, onPage, onClose
               <Text numberOfLines={1} style={[ui.artist, { color: color.soft }]}>{track.artist}</Text>
             </Pressable> : <Text numberOfLines={1} style={[ui.artist, { color: color.soft }]}>{track.artist}</Text>}
           </View>
-          {track.live ? null : <IconButton icon="heart" iconSize={20} size={38} selected={saved} disabled={!editable} label={saved ? 'Quitar de favoritos' : 'Añadir a favoritos'} onPress={() => onSave(track)} />}
-          <IconButton icon="more-horizontal" iconSize={20} size={38} label="Opciones de canción" onPress={() => onOptions(track)} />
+          {track.live ? null : <IconButton icon="heart" iconSize={19} size={34} selected={saved} disabled={!editable} label={saved ? 'Quitar de favoritos' : 'Añadir a favoritos'} onPress={() => onSave(track)} />}
+          <IconButton icon="more-horizontal" iconSize={19} size={34} label="Opciones de canción" onPress={() => onOptions(track)} />
         </View>
       </Animated.View>
-      {withLyrics ? <View style={ui.pages}><SegmentedControl items={pages} value={shown} onChange={onPage} label="Qué se ve en el panel" /></View> : null}
+      {withLyrics ? <View style={ui.pages}><SegmentedControl wide items={pages} value={shown} onChange={onPage} label="Qué se ve en el panel" /></View> : null}
       <View style={[styles.grow, ui.body, { paddingBottom: shown === 'queue' ? 0 : foot }]}>
         {shown === 'lyrics' ? <LyricsView key={track.id} track={track} audio={audio} padding={side} small />
           : <QueueEditor inside padding={side} covered={0} foot={foot} audio={audio} radio={radio} onSave={editable ? onSaveQueue : undefined} onNotice={onNotice} />}
@@ -70,15 +74,15 @@ export function DeskPanel(props) {
 }
 
 const ui = StyleSheet.create({
-  panel: { borderStartWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
-  head: { flexDirection: 'row', alignItems: 'center', paddingStart: side, paddingEnd: side - 8, minHeight: 36 },
-  song: { paddingHorizontal: side, gap: spacing.md, marginTop: spacing.xs },
-  cover: { alignSelf: 'center', borderRadius: 16, borderCurve: 'continuous', overflow: 'hidden' },
+  panel: { overflow: 'hidden', borderRadius: 14, marginEnd: deskMargin, marginBottom: deskMargin },
+  head: { flexDirection: 'row', alignItems: 'center', paddingStart: side, paddingEnd: 8, minHeight: 42 },
+  song: { paddingStart: side, paddingEnd: 10, gap: spacing.md, marginTop: spacing.xs },
+  cover: { alignSelf: 'center', marginEnd: side - 10, borderRadius: 16, borderCurve: 'continuous', overflow: 'hidden' },
   words: { flexDirection: 'row', alignItems: 'center' },
-  title: { fontSize: 18, lineHeight: 23, fontWeight: '700', letterSpacing: -.2 },
+  title: { fontSize: 17, lineHeight: 22, fontWeight: '700', letterSpacing: -.2 },
   note: { fontSize: 13, fontWeight: '400' },
   artistLink: { alignSelf: 'flex-start', maxWidth: '100%' },
-  artist: { fontSize: 14, lineHeight: 19, fontWeight: '500' },
+  artist: { fontSize: 13, lineHeight: 18, fontWeight: '500' },
   pages: { paddingHorizontal: side, marginTop: spacing.md },
   body: { marginTop: spacing.sm, minHeight: 0 },
 });

@@ -26,6 +26,16 @@ function linkOf(entry) {
   return entry.audiusUrl ?? entry.creditUrl ?? entry.youtubeUrl;
 }
 
+/** The catalogue an artist is from. */
+const catalogOf = artist => artist.providerId ?? (/^UC[\w-]{10,}$/.test(artist.id) ? 'youtube' : 'audius');
+
+/** The songs of an artist that are listened to the most. */
+async function artistSongs(artist, queryClient) {
+  if (artist.tracks?.length) return artist.tracks;
+  const { pages } = await queryClient.fetchInfiniteQuery(catalogQuery({ providerId: catalogOf(artist), mode: 'creator', entityId: artist.id }));
+  return pages.flatMap(found => found.tracks ?? []);
+}
+
 /**
  * The menus of everything that has a cover: songs, playlists, albums, mixes and artists. One place decides what each one
  * offers, so that it is the same in Home, Search, Library and the pages. What a menu does is said by the page's notice, with
@@ -146,11 +156,10 @@ export function useEntryMenus({ library, actions, savedIndex, setPreference, onF
 
   const showArtistMenu = useCallback((artist, { page = false, songs, more = [] } = {}) => {
     const followed = followedArtists.some(item => item.id === artist.id);
-    const providerId = artist.providerId ?? (/^UC[\w-]{10,}$/.test(artist.id) ? 'youtube' : 'audius');
+    const providerId = catalogOf(artist);
     const catalog = artist.kind !== 'mb-artist';
     const link = linkOf(artist);
-    const find = async () => songs?.length ? songs : artist.tracks?.length ? artist.tracks
-      : (await queryClient.fetchInfiniteQuery(catalogQuery({ providerId, mode: 'creator', entityId: artist.id }))).pages.flatMap(found => found.tracks ?? []);
+    const find = async () => songs?.length ? songs : artistSongs(artist, queryClient);
     showMenu(`Opciones de ${artist.name}`, [
       catalog && !page && { icon: 'play', label: 'Reproducir', hint: 'Sus canciones más escuchadas', onPress: () => withSongs(find, found => play(found[0], found)) },
       catalog && !page && { icon: 'shuffle', label: 'Aleatorio', onPress: () => withSongs(find, shufflePlay) },
@@ -170,5 +179,11 @@ export function useEntryMenus({ library, actions, savedIndex, setPreference, onF
     else showSongMenu(entry, context);
   }, [showArtistMenu, showCollectionMenu, showSongMenu]);
 
-  return useMemo(() => ({ showSongMenu, showEntryMenu, folderSheet, saveMix }), [showSongMenu, showEntryMenu, folderSheet, saveMix]);
+  /** Plays anything that has songs, or does something else with them (`then`): what a computer does without opening its menu. */
+  const playEntry = useCallback((entry, then = found => play(found[0], found)) => {
+    const artist = isArtistEntry(entry) || (entry.name && !entry.title);
+    withSongs(artist ? () => artistSongs(entry, queryClient) : async () => collectionSongs(entry, { queryClient, tracksById }), then);
+  }, [play, queryClient, tracksById, withSongs]);
+
+  return useMemo(() => ({ showSongMenu, showEntryMenu, folderSheet, saveMix, playEntry }), [showSongMenu, showEntryMenu, folderSheet, saveMix, playEntry]);
 }

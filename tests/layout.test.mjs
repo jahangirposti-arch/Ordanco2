@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getDockMetrics, getLayoutMetrics, immersiveCoverHeight, immersiveStageHeight, paneHeader } from '../src/theme/layout.js';
+import { getDockMetrics, getLayoutMetrics, immersiveCoverHeight, immersiveStageHeight, paneHeader, sheetPicture, shelfEdge } from '../src/theme/layout.js';
 
 test('a narrow phone keeps the transport accessible and respects safe areas', () => {
   const phone = getLayoutMetrics({width: 320, height: 568}, {top: 24, bottom: 28});
@@ -10,6 +10,37 @@ test('a narrow phone keeps the transport accessible and respects safe areas', ()
   assert.ok(phone.detailArtSize <= phone.contentWidth);
   assert.ok(phone.playerArtSize + 2 * phone.gutter <= 320);
   assert.ok(getLayoutMetrics({ width: 320, height: 568, fontScale: 1.8 }).playerArtSize < phone.playerArtSize);
+});
+
+test('the picture of a playlist lies beside its title in a window of a computer, unless it is as tall as a phone', () => {
+  const window = (width, height, more) => getLayoutMetrics({ width, height, desk: true, ...more }, { top: 44 });
+  const wide = window(1536, 816, { panel: true });
+  assert.ok(wide.onTable && wide.lying);
+  assert.equal(wide.sheetWidth, 1536 - wide.sideNavWidth - wide.sheetEnd);
+  const narrow = window(720, 800);
+  assert.ok(!narrow.onTable && narrow.lying);
+  assert.ok(sheetPicture(narrow, 800) < 800 * .5);
+  assert.ok(!window(440, 860).lying);
+  // Neither a phone nor a tablet has it lying.
+  for (const size of [{ width: 390, height: 844 }, { width: 1024, height: 800 }]) assert.ok(!getLayoutMetrics(size).lying);
+});
+
+test('the light of a page and its shelves go to its edges, also where the page is wider than what it shows', () => {
+  const window = (width, more) => getLayoutMetrics({ width, height: 1000, desk: true, ...more }, { top: 44 });
+  const usual = window(1536);
+  assert.equal(usual.pageEdge, usual.gutter);
+  // Its content stops growing, and stays in the middle.
+  for (const wide of [window(1920, { folded: true }), window(2560), window(3840, { panel: true })]) {
+    assert.ok(wide.pageEdge > 48);
+    const around = wide.sheetWidth - 12 - (wide.frameWidth - wide.gutter * 2 + wide.pageEdge * 2);
+    assert.ok(Math.abs(around) <= 2, String(around));
+    assert.equal(shelfEdge(wide), wide.pageEdge);
+  }
+  // On a phone and a tablet a shelf goes out under the margin of the page.
+  for (const size of [{ width: 390, height: 844 }, { width: 1600, height: 1000 }]) assert.equal(shelfEdge(getLayoutMetrics(size)), getLayoutMetrics(size).gutter);
+  assert.equal(getLayoutMetrics({ width: 390, height: 844 }).pageEdge, 20);
+  const tablet = getLayoutMetrics({ width: 1600, height: 1000 });
+  assert.equal(tablet.pageEdge * 2 + tablet.contentWidth, 1600 - tablet.sideNavWidth);
 });
 
 test('short landscape and tablets allocate separate control and navigation space', () => {

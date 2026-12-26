@@ -2,13 +2,29 @@ const maxContentWidth = 1040;
 // A window goes as far as its screen: there the page takes nearly all of it.
 const maxDeskWidth = 1680;
 // The library along the start of the window, whole from this width on, and what sounds along its end, where there is room for it.
-const deskSide = { narrow: 208, wide: 248, from: 1080 };
+// `folded` it only shows its covers, and it never leaves the page with less than `page`.
+const deskSide = { narrow: 208, wide: 248, from: 1080, folded: 64, page: 460 };
+// The page and what sounds are pieces on a table, this far from its edges and from each other.
+export const deskMargin = 8;
+// From this width on, the songs of a page are a table, with their album and how long they are in columns.
+const table = 560;
+/** @param {{ desk?: boolean, contentWidth: number }} layout */
+export const isTable = ({ desk, contentWidth }) => Boolean(desk) && contentWidth >= table;
 const deskPanel = { from: 1160, width: 320, wideFrom: 1680, wide: 372 };
 // Its pages scroll with a bar of their own, which takes this off them (desktop/bridge/surface.js).
 const deskScrollbar = 12;
+// How tall the picture is there at the head of a page, which it shares with the title: of its window, of the width of the page, and at most.
+const deskPicture = { ofWindow: .46, ofPage: .5, least: 240, most: 440 };
 // The shelves there are of whole covers, of about this size, from one side of the page to the other. The gap is spacing.md.
 const deskTile = 184;
 export const shelfGap = 12;
+// A window this much wider than tall, or more, has their picture lying at the end of the page; a taller one has it on top, as a phone.
+const lyingFrom = .62;
+/** How far a sideways shelf of a page goes out of its content: up to where the page itself ends. @param {{ desk: boolean, pageEdge: number, gutter: number }} layout */
+export const shelfEdge = ({ desk, pageEdge, gutter }) => (desk ? pageEdge : gutter);
+
+/** How tall the picture of an album, a playlist or an artist is over their page, in a window of a computer of that height. @param {{ sheetWidth: number }} layout @param {number} height */
+export const sheetPicture = ({ sheetWidth }, height) => Math.round(Math.max(deskPicture.least, Math.min(deskPicture.most, height * deskPicture.ofWindow, sheetWidth * deskPicture.ofPage)));
 const maxPlayerWidth = 960;
 const maxPlayerPanelWidth = 440;
 const playerColumnGap = 24;
@@ -111,22 +127,32 @@ export function immersiveStageHeight(coverHeight, top, compact) {
 }
 
 /**
- * @param {{width: number, height: number, fontScale?: number, isIPhone?: boolean, desk?: boolean, panel?: boolean}} dimensions `desk` is the window of a computer, and `panel` whether it is to show what sounds along its end
+ * @param {{width: number, height: number, fontScale?: number, isIPhone?: boolean, desk?: boolean, panel?: boolean, side?: number, folded?: boolean}} dimensions `desk` is the window of a computer, `panel` whether it is to show what sounds along its end, and `side` how wide the listener has left the library there (0 if it is as it comes), or `folded`
  * @param {{top?: number, right?: number, bottom?: number, left?: number}} [insets]
  * @param {number} [playerExtra] what the player's controls take besides the usual: its volume, or larger buttons
  */
-export function getLayoutMetrics({ width, height, fontScale = 1, isIPhone = false, desk = false, panel = false }, { top = 0, right = 0, bottom = 0, left = 0 } = {}, playerExtra = 0) {
+export function getLayoutMetrics({ width, height, fontScale = 1, isIPhone = false, desk = false, panel = false, side = 0, folded = false }, { top = 0, right = 0, bottom = 0, left = 0 } = {}, playerExtra = 0) {
   const availableWidth = Math.max(0, width - left - right);
   const availableHeight = Math.max(0, height - top - bottom);
   const largeText = fontScale >= 1.4;
   // A landscape iPhone can be wider than a windowed iPad but still uses bottom tabs.
   const wide = !isIPhone && availableWidth >= 760;
   const shortLandscape = (isIPhone || availableHeight < 440) && availableWidth > availableHeight;
-  const sideNavWidth = !wide ? 0 : desk ? (availableWidth >= deskSide.from ? deskSide.wide : deskSide.narrow) : Math.round(Math.min(256, 176 * fontScale, availableWidth * .31));
+  const deskSideWidth = folded ? deskSide.folded : Math.min(side || (availableWidth >= deskSide.from ? deskSide.wide : deskSide.narrow), availableWidth - deskSide.page);
+  const sideNavWidth = !wide ? 0 : desk ? deskSideWidth : Math.round(Math.min(256, 176 * fontScale, availableWidth * .31));
   const fitsPanel = desk && wide && !largeText && availableWidth >= deskPanel.from;
   const panelWidth = !panel || !fitsPanel ? 0 : availableWidth >= deskPanel.wideFrom ? deskPanel.wide : deskPanel.width;
+  // What there is at the end of the page: the edge of the table and, with it, what sounds.
+  const sheetEnd = !desk || !wide ? 0 : panelWidth ? panelWidth + deskMargin * 2 : deskMargin;
   const gutter = availableWidth < 380 ? 16 : availableWidth < 640 ? 20 : desk ? 28 : 32;
-  const contentWidth = Math.max(0, Math.min(desk ? maxDeskWidth : maxContentWidth, availableWidth - sideNavWidth - panelWidth - gutter * 2 - (desk ? deskScrollbar : 0)));
+  const contentWidth = Math.max(0, Math.min(desk ? maxDeskWidth : maxContentWidth, availableWidth - sideNavWidth - sheetEnd - gutter * 2 - (desk ? deskScrollbar : 0)));
+
+  // The page is at most so wide, its margins included, in the middle of the place it has: from what it shows to the edge of that place there may be
+  // more than its margin.
+  const scrollbar = desk ? deskScrollbar : 0;
+  const sheetWidth = desk ? availableWidth - sideNavWidth - sheetEnd : availableWidth;
+  const frameWidth = contentWidth + gutter * 2 + scrollbar;
+  const pageEdge = gutter + Math.max(0, Math.ceil(((desk ? sheetWidth : availableWidth - sideNavWidth) - scrollbar - frameWidth) / 2));
 
   const detailArtSize = Math.floor(Math.min(largeText ? 126 : 156, contentWidth * (largeText ? .66 : .34)));
   const shelfWidth = Math.max(0, contentWidth - 12);
@@ -161,7 +187,9 @@ export function getLayoutMetrics({ width, height, fontScale = 1, isIPhone = fals
   const stagedPlayer = !splitPlayer && !largeText && !shortLandscape && availableHeight >= aroundCover(tightPlayer, playerExtra) + smallestCover;
 
   return {
-    desk, windowWidth: availableWidth, fitsPanel, panelWidth, shelfCount, deskPlayer, deskQueueWidth,
+    // How wide the page is, from the library to what sounds; how wide its content may be, with its margins; and how far that is from its edges.
+    sheetWidth, frameWidth, pageEdge,
+    desk, onTable: desk && wide, lying: desk && (wide || availableWidth > availableHeight * lyingFrom), windowWidth: availableWidth, fitsPanel, panelWidth, sheetEnd, shelfCount, deskPlayer, deskQueueWidth,
     deskVideoWidth: deskPlayer && deskVideoWidth >= deskVideo.narrowest ? deskVideoWidth : 0,
     deskPaneWidth: deskPlayer ? Math.min(deskPane, deskWidth - deskGap - deskSongWidth - (deskQueueWidth ? deskGap + deskQueueWidth : 0)) : 0,
     isIPhone, wide, shortLandscape, largeText, sideNavWidth, gutter, contentWidth, detailArtSize,

@@ -41,7 +41,8 @@ export function LivingCover({ track, tracks, size, playing, zoom = 1, music = tr
     const cover = new Living();
     living.current = cover;
     element.append(cover.canvas);
-    const stop = followPointer(element.parentElement, cover);
+    // At the head of a page it is behind all the rest of it, which is what has the pointer.
+    const stop = followPointer(element.parentElement, cover, element.closest('[data-picture-page]') ?? undefined);
     return () => {
       stop();
       living.current = null;

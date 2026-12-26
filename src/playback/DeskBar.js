@@ -9,6 +9,7 @@ import { useTrackEntrance } from '../components/motion.js';
 import Animated from 'react-native-reanimated';
 import { GlassSurface, useFolioTheme } from '../theme/appearance.js';
 import { alpha, elevation } from '../theme/tokens.js';
+import { AudioOutputControl } from './audioOutput.js';
 import { BarTimeline } from './BarTimeline.js';
 import { CoverRing, miniCover } from './CoverRing.js';
 import { LoadingRing } from './LoadingRing.js';
@@ -18,12 +19,16 @@ import { VolumeSlider } from './VolumeSlider.js';
 
 /** How large it is: what it holds, and no more. */
 export const deskBar = { width: 672, height: 60 };
+// Without the song, which the panel beside the page has already.
+const bareWidth = 520;
 // What shuffle and repeat take of it, and from what width on there is room for them.
 const ordersWidth = 72;
 const ordersFrom = 600;
 // How long the bar of the volume waits for the pointer that left it.
 const patience = 260;
 const repeatLabels = { off: 'Repetir', all: 'Repetir todo', one: 'Repetir una' };
+// The songs that are let go on it go to the queue (src/desk/songDrag.js).
+const queueDrop = { dataSet: { drop: 'queue' } };
 
 /** One of the small buttons of the bar. Its icon is in the accent while what it does is on. */
 function Tool({ icon, set, label, active, disabled, size = 20, onPress }) {
@@ -85,6 +90,7 @@ const volumeIcon = value => (value === 0 ? 'volume-mute' : value < .4 ? 'volume-
  * which opens Now Playing, with the title over its timeline; the controls; and the lyrics, the queue and the volume. `width`
  * is what there is for it, and it leaves out what does not fit.
  * `panel` is what the panel beside the page shows, which those tools open and close (DeskPanel); without one they open the player.
+ * While it is open it has the cover, the names, the heart, the lyrics and the queue, and the capsule is only what moves the music.
  * `frame` and `cover` are refs to all of it and to its cover: the player comes out of them, and goes back.
  */
 export function DeskBar({ audio, saved = false, editable = true, onSave, volume, panel, width, onOpenPlayer, onOpenQueue, onTurnQueue, onTurnLyrics, onOptions, frame, cover }) {
@@ -95,6 +101,7 @@ export function DeskBar({ audio, saved = false, editable = true, onSave, volume,
   const { open, over, hold } = useReveal();
   if (!track) return session.upNext.length ? <ActionButton icon="list" onPress={onOpenQueue}>Abrir cola</ActionButton> : null;
   const { disc, ring } = miniCover.full;
+  const whole = !panel;
   // The queue in the panel has them already, larger.
   const orders = width >= ordersFrom && panel !== 'queue' && !track.live;
   const { name } = splitTitle(track.title);
@@ -104,27 +111,27 @@ export function DeskBar({ audio, saved = false, editable = true, onSave, volume,
     skip(delta);
   };
   return (
-    <View ref={frame} collapsable={false} style={[ui.place, { maxWidth: deskBar.width - (orders ? 0 : ordersWidth) }, /** @type {any} */ ({ boxShadow: `0 0 0 1px ${color.lineStrong}, 0 12px 32px ${alpha(color.shadow, .36)}` })]}>
-      <GlassSurface role="floating" radius={deskBar.height / 2} style={ui.bar}>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Abrir reproductor: ${track.title}, ${track.artist ?? ''}`} onPress={onOpenPlayer}
+    <View ref={frame} collapsable={false} {...queueDrop} style={[ui.place, { maxWidth: (whole ? deskBar.width : bareWidth) - (orders ? 0 : ordersWidth) }, /** @type {any} */ ({ boxShadow: `0 0 0 1px ${color.lineStrong}, 0 12px 32px ${alpha(color.shadow, .36)}` })]}>
+      <GlassSurface role="floating" radius={deskBar.height / 2} style={[ui.bar, !whole && ui.bare]}>
+          {whole ? <Pressable accessibilityRole="button" accessibilityLabel={`Abrir reproductor: ${track.title}, ${track.artist ?? ''}`} onPress={onOpenPlayer}
             onLongPress={() => onOptions(track)} style={({ pressed }) => pressed && styles.pressed}>
             <CoverRing audio={audio} size={ring}>
               <View ref={cover} collapsable={false}><Artwork track={track} size={disc} radius={disc / 2} /></View>
             </CoverRing>
-          </Pressable>
+          </Pressable> : null}
           <View style={ui.song}>
             {/* The record already says what it does to who reads the screen by ear or goes with the keyboard. */}
-            <Pressable accessible={false} {...{ tabIndex: -1 }} onPress={onOpenPlayer} onLongPress={() => onOptions(track)} style={({ pressed }) => pressed && styles.pressed}>
+            {whole ? <Pressable accessible={false} {...{ tabIndex: -1 }} onPress={onOpenPlayer} onLongPress={() => onOptions(track)} style={({ pressed }) => pressed && styles.pressed}>
               <Animated.View key={track.id} entering={reduceMotion ? undefined : entering}>
                 <View style={ui.names}>
                   <Animated.Text numberOfLines={1} style={[styles.miniTitle, ui.title, glide]}>{name}</Animated.Text>
                   {track.artist ? <Animated.Text numberOfLines={1} style={[styles.miniArtist, ui.artist, glide]}>{track.artist}</Animated.Text> : null}
                 </View>
               </Animated.View>
-            </Pressable>
+            </Pressable> : null}
             {track.live ? <Text style={[ui.live, { color: color.danger }]}>En directo</Text> : <BarTimeline key={session.revision} audio={audio} />}
           </View>
-          {track.live ? null : <IconButton icon="heart" iconSize={19} size={36} selected={saved} tint={saved ? color.accent : undefined} disabled={!editable}
+          {track.live || !whole ? null : <IconButton icon="heart" iconSize={19} size={36} selected={saved} tint={saved ? color.accent : undefined} disabled={!editable}
             label={saved ? 'Quitar de favoritos' : 'Añadir a favoritos'} onPress={() => onSave(track)} />}
           <View style={ui.buttons}>
             {orders ? <Tool icon="shuffle" label="Aleatorio" active={session.shuffle} size={19} onPress={toggleShuffle} /> : null}
@@ -138,8 +145,8 @@ export function DeskBar({ audio, saved = false, editable = true, onSave, volume,
               active={session.repeat !== 'off'} size={session.repeat === 'one' ? 21 : 19} onPress={cycleRepeat} /> : null}
           </View>
         <View style={ui.buttons}>
-          {mayHaveLyrics(track) ? <Tool icon="chatbox-ellipses-outline" label="Letra" active={panel === 'lyrics'} onPress={onTurnLyrics} /> : null}
-          <Tool icon="list" label={session.upNext.length ? `Cola, ${session.upNext.length} canciones` : 'Cola'} size={22} active={panel === 'queue'} onPress={onTurnQueue} />
+          {whole && mayHaveLyrics(track) ? <Tool icon="chatbox-ellipses-outline" label="Letra" onPress={onTurnLyrics} /> : null}
+          {whole ? <Tool icon="list" label={session.upNext.length ? `Cola, ${session.upNext.length} canciones` : 'Cola'} size={22} onPress={onTurnQueue} /> : null}
           {audio.canSetVolume ? <View {...{ onWheel: turnVolume, ...over, dataSet: { told: '' } }}>
             <Tool icon={volumeIcon(volume.value)} label={volume.value ? 'Silenciar' : 'Quitar silencio'} onPress={silence} />
           </View> : null}
@@ -150,6 +157,7 @@ export function DeskBar({ audio, saved = false, editable = true, onSave, volume,
         <View style={[ui.slider, elevation(2, color), { backgroundColor: color.elevated, borderColor: color.lineStrong }]}>
           <View style={ui.rail}><VolumeSlider plain value={volume.value} onPreview={audio.previewVolume} onChange={volume.onChange} /></View>
           <Text style={[ui.level, { color: color.soft }]}>{Math.round(volume.value * 100)}</Text>
+          <AudioOutputControl iconSize={16} controlStyle={ui.output} />
         </View>
       </View> : null}
     </View>
@@ -159,6 +167,7 @@ export function DeskBar({ audio, saved = false, editable = true, onSave, volume,
 const ui = StyleSheet.create({
   place: { alignSelf: 'center', width: '100%', borderRadius: deskBar.height / 2 },
   bar: { flexDirection: 'row', alignItems: 'center', height: deskBar.height, paddingStart: 7, paddingEnd: 12, gap: 10 },
+  bare: { paddingStart: 20 },
   song: { flex: 1, minWidth: 0, gap: 1 },
   names: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   title: { flexShrink: 1, fontSize: 14, lineHeight: 19 },
@@ -167,7 +176,8 @@ const ui = StyleSheet.create({
   buttons: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   // It touches the capsule, for the pointer to go from one to the other.
   over: { position: 'absolute', end: 0, bottom: '100%', paddingBottom: 8 },
-  slider: { flexDirection: 'row', alignItems: 'center', gap: 10, width: 188, height: 44, paddingStart: 16, paddingEnd: 12, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth },
+  slider: { flexDirection: 'row', alignItems: 'center', gap: 10, width: 228, height: 44, paddingStart: 16, paddingEnd: 7, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth },
   rail: { flex: 1 },
+  output: { width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   level: { width: 26, fontSize: 12, lineHeight: 16, fontWeight: '600', textAlign: 'right', fontVariant: ['tabular-nums'] },
 });

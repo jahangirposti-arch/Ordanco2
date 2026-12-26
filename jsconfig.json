@@ -24,6 +24,7 @@
     "src/library/listeningStats.js",
     "src/library/recommendations.js",
     "src/playback/audioFormat.js",
+    "src/screens/recapFigures.js",
     "src/playback/playbackQueue.js",
     "src/playback/recordingIdentity.js",
     "src/playback/videoListening.js",

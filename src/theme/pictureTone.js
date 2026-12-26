@@ -26,6 +26,15 @@ export function useWarmTone() {
   return useCallback(({ urls }) => { if (urls.length) client.prefetchQuery(toneQuery(urls)); }, [client]);
 }
 
+/** The colour of a picture alone, as `[r, g, b]` from 0 to 1, or null while there is none. The one before stays until it is known. */
+export function usePictureTone({ enabled, urls, fallback }) {
+  const key = urls.join('|');
+  const tone = useQuery({ ...toneQuery(urls), enabled: enabled && Boolean(key), placeholderData: keepPreviousData });
+  const rgb = key ? tone.data?.rgb : undefined;
+  const settled = !key || !tone.isPending;
+  return useMemo(() => (!enabled ? null : rgb ?? (fallback && settled ? rgbOf(fallback) : null)), [enabled, fallback, rgb, settled]);
+}
+
 /**
  * The theme in the colours of a picture: the first of `urls` that loads, else `fallback` (#RRGGBB). Until it is known the
  * theme is the plain dark one, never a colour that is not the picture's. `ready` tells when the colour is known, and the theme's `pictureLight` how light the top of the picture is, from 0 to 1. `keep` holds the previous picture's colours meanwhile, so that a new song does not flash.
