@@ -9,7 +9,8 @@
   "scripts": {
     "build": "node build.mjs",
     "start": "electron .",
-    "install-app": "node install.mjs"
+    "install-app": "node install.mjs",
+    "setup": "node setup.mjs"
   },
   "devDependencies": {
     "electron": "45.8.2"

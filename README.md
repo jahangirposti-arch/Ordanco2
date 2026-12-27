@@ -24,6 +24,8 @@ Tiene todo lo de la app del móvil y la misma biblioteca, con un diseño y unas 
 1. `cd desktop` y `npm install`. Descarga Electron (unos 160 MB).
 2. `npm run install-app`. Prepara la app, la instala en `%LOCALAPPDATA%\Programs\Ondarco` sin pedir permisos de administrador y la abre. Repite este paso para actualizarla después de cambiar el código.
 
+Para otro ordenador, o para tener la app en un solo archivo, `npm run setup` prepara el instalador en `desktop/dist/Ondarco-Setup-<versión>.exe` (unos 190 MB). Funciona en Windows 10 y 11 de 64 bits sin Node ni este código, no pide permisos de administrador y, si Ondarco ya está, lo pone al día sin tocar la biblioteca. Se hace con el compilador de .NET que trae Windows, así que no descarga nada. Como no está firmado, Windows puede avisar la primera vez que se abre un instalador llegado de otro equipo: **Más información → Ejecutar de todas formas**. La biblioteca no va dentro: se pasa con **Ajustes → Almacenamiento → Exportar mis datos**. Es demasiado grande para GitHub, y git no lo tiene en cuenta. Con `--silent` instala sin ventana.
+
 La primera vez crea accesos directos en el escritorio y en el menú Inicio, hace que Windows la abra al iniciar sesión, oculta junto al reloj, y se queda con los enlaces `ondarco://`.
 
 - **Cerrar la ventana no para la música**: la app sigue junto al reloj. Desde su icono se abre, se maneja o se cierra del todo (**Salir**). En **Ajustes → Windows** se desactivan esto y el inicio con el equipo.

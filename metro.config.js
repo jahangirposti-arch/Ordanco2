@@ -51,8 +51,8 @@ config.resolver.resolveRequest = (context, name, platform) => {
   return own && context.originModulePath !== own[1] ? { type: 'sourceFile', filePath: own[1] } : found;
 };
 
-// Electron, and the app once built for it, have nothing for Metro.
-const apart = new RegExp('^' + path.join(__dirname, 'desktop').replace(/[\\^$.*+?()[\]{}|]/g, '\\$&') + '[\\\\/](?:node_modules|build)[\\\\/].*');
+// Electron, the app once built for it and its setup have nothing for Metro.
+const apart = new RegExp('^' + path.join(__dirname, 'desktop').replace(/[\\^$.*+?()[\]{}|]/g, '\\$&') + '[\\\\/](?:node_modules|build|dist)[\\\\/].*');
 config.resolver.blockList = [config.resolver.blockList ?? []].flat().concat(apart);
 
 module.exports = config;

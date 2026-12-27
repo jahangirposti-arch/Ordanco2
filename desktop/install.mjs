@@ -1,27 +1,22 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { copyFile, cp, mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { brand } from './brand.mjs';
+import { mkdir, open } from 'node:fs/promises';
+import { join } from 'node:path';
 import { build } from './build.mjs';
+import { putApp, putEngine, versionOfApp } from './program.mjs';
 
 /**
  * Installs Ondarco for whoever is at this computer, without asking for the administrator, in %LOCALAPPDATA%\Programs\Ondarco, or
  * brings the one that is there up to date; and opens it. The library is in %APPDATA%\Ondarco, and this does not touch it. The
- * first time, the app puts its shortcuts and asks Windows to open it with the session (main/settle.js).
+ * first time, the app puts its shortcuts and asks Windows to open it with the session (main/settle.js). The setup, for a computer
+ * without this code, does the same (setup.mjs, setup/Installation.cs).
  */
-const here = fileURLToPath(new URL('.', import.meta.url));
-const engine = join(dirname(createRequire(import.meta.url).resolve('electron')), 'dist');
 const target = join(process.env.LOCALAPPDATA ?? '', 'Programs', 'Ondarco');
 const program = join(target, 'Ondarco.exe');
 const uninstall = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Ondarco';
 const patience = 15000;
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-const textOf = path => readFile(path, 'utf8').catch(() => null);
 
 /** Asks the one that is open to close, with the song and the second it is at written down, and waits until it has. */
 async function closeOpenOne() {
@@ -39,40 +34,6 @@ async function closeOpenOne() {
   }
 }
 
-/** The engine is large and changes little: it is copied when it is another one, or when what the app puts in it is. */
-async function putEngine(version) {
-  const own = await textOf(join(engine, 'version'));
-  const icon = join(here, 'build', 'icon.ico');
-  const look = createHash('sha256').update(await readFile(icon)).update(await readFile(join(here, 'brand.mjs'))).digest('hex').slice(0, 12);
-  const mark = `${own} ${version} ${look}`;
-  if (existsSync(program) && await textOf(join(target, 'engine.txt')) === mark) return;
-  await cp(engine, target, { recursive: true, filter: source => !/[\\/](?:default_app\.asar|electron\.exe)$/.test(source) });
-  const fresh = join(target, 'Ondarco.new.exe');
-  await copyFile(join(engine, 'electron.exe'), fresh);
-  try {
-    brand(fresh, icon, version);
-  } catch (error) {
-    // It works the same with the name of Electron.
-    console.warn('El programa se queda con el nombre de Electron: ' + error.message);
-    await copyFile(join(engine, 'electron.exe'), fresh);
-  }
-  await rename(fresh, program);
-  await writeFile(join(target, 'engine.txt'), mark);
-  // Windows keeps the pictures it has seen of a program, and would go on with the one from before.
-  spawnSync('ie4uinit.exe', ['-show'], { windowsHide: true });
-}
-
-/** The app goes in whole before it takes the place of the one before. */
-async function putApp() {
-  const place = join(target, 'resources', 'app');
-  await rm(place + '.new', { recursive: true, force: true });
-  await mkdir(place + '.new', { recursive: true });
-  await Promise.all(['package.json', 'preload.cjs', 'main', 'build'].map(name => cp(join(here, name), join(place + '.new', name), { recursive: true })));
-  await rm(place, { recursive: true, force: true });
-  await rename(place + '.new', place);
-  await copyFile(join(here, 'uninstall.ps1'), join(target, 'uninstall.ps1'));
-}
-
 /** Windows lists it with the programs that are installed, and can take it off from there. */
 function register(version) {
   const remove = `powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "${join(target, 'uninstall.ps1')}"`;
@@ -85,13 +46,14 @@ function register(version) {
 }
 
 if (process.platform !== 'win32' || !process.env.LOCALAPPDATA) throw new Error('Esto instala Ondarco en Windows.');
-const { version } = JSON.parse(await readFile(join(here, '..', 'app.json'), 'utf8')).expo;
+const version = await versionOfApp();
 if (!process.argv.includes('--as-built')) await build();
 const first = !existsSync(program);
 await closeOpenOne();
 await mkdir(target, { recursive: true });
-await putEngine(version);
-await putApp();
+// Windows keeps the pictures it has seen of a program, and would go on with the one from before.
+if (await putEngine(target, version)) spawnSync('ie4uinit.exe', ['-show'], { windowsHide: true });
+await putApp(target);
 register(version);
 const hidden = process.argv.includes('--hidden') ? ['--hidden'] : [];
 spawn(program, [...(first ? ['--fresh'] : []), ...hidden], { cwd: target, detached: true, stdio: 'ignore' }).unref();
