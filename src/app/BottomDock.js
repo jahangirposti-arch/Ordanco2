@@ -16,8 +16,9 @@ import { TabBar } from './Navigation.js';
 
 const reflow = LinearTransition.duration(durations.emphasis).easing(curves.easeOut);
 
-// No overshoot: the dock follows a scroll, it is not thrown. It can turn round half way, at the speed it had.
-const folding = { duration: 420, dampingRatio: 1 };
+// The dock follows a scroll and can turn round half way, at the speed it had. What gives a little at the end is its pieces
+// (FoldingDock), never where they are going.
+const folding = { duration: 480, dampingRatio: 1 };
 
 /**
  * The tabs, the mini player and the field of Buscar, on every phone and in every page. Held upright it is one dock that

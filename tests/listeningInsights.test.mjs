@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { clearListeningData, initialLibrary, recordListening, recordSearch } from '../src/library/listeningLibrary.js';
 import { listeningPeriods, normalizeListeningDays, rankedArtists, rankedListening, recapTotals } from '../src/library/listeningStats.js';
+import { covering, uncovered } from '../src/app/covering.js';
 import { fitting, minutes, minutesWord, playsText, recapBars, recapDays, tallest } from '../src/screens/recapFigures.js';
 import { discoverySeeds, relatedToFavorites } from '../src/library/recommendations.js';
 
@@ -128,6 +129,24 @@ test('the words of the recap agree with their figures, and its titles fit where 
   // A word is not cut in two, however few there are.
   assert.ok(fitting('Supercalifragilistico', place) * 21 * .43 <= 602);
   assert.equal(fitting('Una canción con un título que no se acaba nunca, de los que hay en los discos en directo (versión extendida)', place), 40);
+});
+
+test('the player waits for what covers the app to have gone', () => {
+  const told = [];
+  uncovered(() => told.push('at once'));
+  let then = null;
+  const free = covering(next => { then = next; });
+  uncovered(() => told.push('after it'));
+  assert.deepEqual(told, ['at once']);
+  then();
+  assert.deepEqual(told, ['at once', 'after it']);
+  // One that says it late does not take away the word of the one that came next.
+  const later = covering(next => next());
+  free();
+  uncovered(() => told.push('through the next one'));
+  later();
+  uncovered(() => told.push('free'));
+  assert.deepEqual(told.slice(2), ['through the next one', 'free']);
 });
 
 test('saved albums, favorites and meaningful repeated listening seed discovery without searches or private listening', () => {

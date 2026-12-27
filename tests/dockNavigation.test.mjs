@@ -6,9 +6,11 @@ import { runInNewContext } from 'node:vm';
 import { tabs } from '../src/app/tabList.js';
 
 const { transformSync } = createRequire(import.meta.url)('@babel/core');
-const { code } = transformSync(readFileSync(new URL('../src/app/Navigation.js', import.meta.url), 'utf8'), {
+const compiled = name => transformSync(readFileSync(new URL(`../src/app/${name}.js`, import.meta.url), 'utf8'), {
   configFile: false, plugins: ['@babel/plugin-transform-react-jsx', '@babel/plugin-transform-modules-commonjs'],
-});
+}).code;
+const navigation = compiled('Navigation');
+const tabLens = compiled('TabLens');
 
 // A chainable stand-in for Gesture.Pan(): every configuration call returns the same gesture.
 const gesture = new Proxy({}, { get: (target, name) => (name === 'then' ? undefined : () => gesture) });
@@ -20,18 +22,24 @@ function mount({ os = 'ios', rtl = false, side = false, reduceMotion = false, ta
     react: { memo: component => component, useEffect() {}, useRef: current => ({ current }), useCallback: fn => fn, useMemo: make => make(),
       createElement: (type, props, ...children) => ({ type, props, children }) },
     'react-native': { Platform: { OS: os }, I18nManager: { isRTL: rtl }, Pressable: 'Pressable', Text: 'Text', View: 'View', StyleSheet: { create: s => s } },
-    'react-native-reanimated': { View: 'AnimatedView', useSharedValue: value => ({ get: () => value, set() {} }), useAnimatedStyle: read => read(),
+    'react-native-reanimated': { View: 'AnimatedView', useSharedValue: value => ({ get: () => value, set() {} }), useAnimatedStyle: read => read(), useDerivedValue: read => ({ get: read }),
       cancelAnimation() {}, withSpring: value => value, withTiming: value => value, withSequence: (...values) => values.at(-1) },
     'react-native-gesture-handler': { GestureDetector: 'GestureDetector', Gesture: { Pan: () => gesture } },
     'react-native-worklets': { scheduleOnRN() {} },
-    '../theme/tokens.js': { springs: {}, durations: {}, spacing: {}, alpha: value => value },
+    '../theme/tokens.js': { springs: {}, durations: {}, spacing: {}, corner: {} },
     '../theme/appearance.js': { useFolioTheme: () => ({ styles, color: {}, reduceMotion }) },
-    'expo-linear-gradient': { LinearGradient: 'Gradient' },
     './tabList.js': { tabs },
   };
-  const exports = {};
-  runInNewContext(code, { exports, require: id => modules[id] ?? {} });
-  const rendered = exports.Navigation({ tab, compact: true, side, onSelect: route => routes.push(route) });
+  const load = code => {
+    const exports = {};
+    runInNewContext(code, { exports, require: id => modules[id] ?? {} });
+    return exports;
+  };
+  const { useTabLens: lensAt } = modules['./TabLens.js'] = load(tabLens);
+  const exports = load(navigation);
+  const place = exports.pillTabs.findIndex(item => item.id === tab);
+  const lens = side ? undefined : lensAt(Math.max(0, place), place < 0);
+  const rendered = exports.Navigation({ tab, compact: true, side, lens, onSelect: route => routes.push(route) });
   // With the lens shown, the bar sits inside the drag gesture that slides the lens between tabs.
   const bar = rendered.type === 'GestureDetector' ? rendered.children[0] : rendered;
   return { indicator: bar.children[0], buttons: bar.children[1], routes, dragged: rendered.type === 'GestureDetector', exports };
@@ -43,7 +51,7 @@ test('the dock pill starts at the selected tab before any native layout event, i
     const track = indicator.type(indicator.props);
     const pill = track.children[0];
     assert.equal(pill.props.style[1].width, `${100 / 3}%`);
-    assert.equal(pill.props.style[1].opacity, 1);
+    assert.equal(pill.props.style[2].opacity, 1);
     assert.equal(pill.props.style[2].transform[0].translateX, rtl ? '-200%' : '200%');
     // At rest the lens is neither swollen nor stretched.
     assert.equal(pill.props.style[2].transform[1].scaleX, 1);
@@ -59,7 +67,7 @@ test('the lens can be dragged between tabs, except with reduced motion or in the
 
 test('Buscar is a circle beside the pill, which has no lens while it is open', () => {
   const { indicator, buttons, exports, routes } = mount({ tab: 'search' });
-  assert.equal(indicator.type(indicator.props).children[0].props.style[1].opacity, 0);
+  assert.equal(indicator.type(indicator.props).children[0].props.style[2].opacity, 0);
   assert.ok(buttons.every(button => !button.props.accessibilityState.selected));
   const circle = exports.SearchCircle({ selected: true, onSelect: id => routes.push(id) });
   const button = circle.type(circle.props);

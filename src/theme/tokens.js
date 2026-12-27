@@ -19,7 +19,7 @@ import { coverIndex } from './coverIndex.js';
  * Glass roles (all drawn by components/LiquidGlass.jsx). Regular iOS 26 glass uses the system material.
  * Dialogs can use glassDense. iOS before 26 gets glassSurface with a 1 pt glassStroke. Android blurs
  * under glassVeil / glassClearVeil with a glassEdge hairline. glassBed is what the dock has behind its native glass. listFill is the dense well of a row inside glass.
- * glassHighlight lights the selected tab on Android's own bar.
+ * glassHighlight lights what is chosen among a few on native glass.
  *
  * Colour roles keep their historical names (paper, ink, soft, line, wash, dark) so every component stays
  * valid. `track` is the groove of a switch that is off. Secondary text (`soft`, `faint`) keeps 4.5:1 on `paper` and `wash` in every palette (see tests/tokens).
@@ -34,7 +34,7 @@ export const palettes = {
     accent: brand.tealOnDark, onAccent: brand.teal, accentSoft: alpha(brand.tealOnDark, .15), danger: '#FF8A9A',
     glass: 'rgba(11, 37, 37, .985)', glassVeil: 'rgba(7, 30, 30, .66)', glassClearVeil: 'rgba(1, 12, 12, .24)',
     glassEdge: 'rgba(246, 242, 235, .12)', glassHighlight: 'rgba(246, 242, 235, .16)',
-    glassSurface: 'rgba(14, 43, 42, .94)', glassStroke: 'rgba(246, 242, 235, .14)', glassDense: 'rgba(7, 30, 30, .5)', glassBed: 'rgba(11, 37, 37, .6)', listFill: 'rgba(246, 242, 235, .07)',
+    glassSurface: 'rgba(14, 43, 42, .94)', glassStroke: 'rgba(246, 242, 235, .14)', glassDense: 'rgba(7, 30, 30, .5)', glassBed: 'rgba(11, 37, 37, .4)', listFill: 'rgba(246, 242, 235, .07)',
     scrim: 'rgba(1, 10, 10, .66)', glow: '#082222', shadow: '#000000',
   },
   light: {
@@ -44,7 +44,7 @@ export const palettes = {
     glass: 'rgba(247, 249, 246, .985)', glassVeil: 'rgba(247, 249, 246, .74)',
     glassClearVeil: 'rgba(247, 249, 246, .64)',
     glassEdge: 'rgba(10, 36, 35, .09)', glassHighlight: 'rgba(255, 255, 255, .9)',
-    glassSurface: 'rgba(247, 249, 246, .94)', glassStroke: 'rgba(13, 43, 42, .12)', glassDense: 'rgba(247, 249, 246, .72)', glassBed: 'rgba(255, 255, 255, .56)', listFill: 'rgba(13, 43, 42, .05)',
+    glassSurface: 'rgba(247, 249, 246, .94)', glassStroke: 'rgba(13, 43, 42, .12)', glassDense: 'rgba(247, 249, 246, .72)', glassBed: 'rgba(255, 255, 255, .34)', listFill: 'rgba(13, 43, 42, .05)',
     scrim: 'rgba(8, 24, 23, .34)', glow: '#E1E9E3', shadow: '#0D2B2A',
   },
   amoled: {
@@ -53,7 +53,7 @@ export const palettes = {
     accent: brand.tealOnDark, onAccent: brand.teal, accentSoft: alpha(brand.tealOnDark, .15), danger: '#FF7A8C',
     glass: 'rgba(10, 12, 12, .985)', glassVeil: 'rgba(10, 12, 12, .72)', glassClearVeil: 'rgba(0, 0, 0, .28)',
     glassEdge: 'rgba(243, 238, 230, .1)', glassHighlight: 'rgba(243, 238, 230, .15)',
-    glassSurface: 'rgba(17, 21, 21, .95)', glassStroke: 'rgba(243, 238, 230, .13)', glassDense: 'rgba(10, 12, 12, .55)', glassBed: 'rgba(15, 18, 18, .62)', listFill: 'rgba(243, 238, 230, .06)',
+    glassSurface: 'rgba(17, 21, 21, .95)', glassStroke: 'rgba(243, 238, 230, .13)', glassDense: 'rgba(10, 12, 12, .55)', glassBed: 'rgba(15, 18, 18, .42)', listFill: 'rgba(243, 238, 230, .06)',
     scrim: 'rgba(0, 0, 0, .72)', glow: '#000000', shadow: '#000000',
   },
 };

@@ -200,8 +200,7 @@ function createStyles(color) { return StyleSheet.create({
   tabCompact: { minHeight: 44 },
   activeTab: { backgroundColor: color.ink + '14' },
   tabSelectionTrack: { position: 'absolute', top: spacing.xs, bottom: spacing.xs, start: spacing.xs, end: spacing.xs },
-  tabSelectionPill: { flex: 1, alignSelf: 'flex-start', borderRadius: corner.xl, borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
+  tabSelectionPill: { flex: 1, alignSelf: 'flex-start' },
 
   // Now playing. The sums that make its cover and controls fit (layout.js) count on these spaces.
   playerMasthead: { maxWidth: 1024 },

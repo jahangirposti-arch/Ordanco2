@@ -76,6 +76,7 @@ import { DeskPanel, DeskSidebar, DeskStrip, DeskTable, DeskTools, closeStage, de
 import { Brand, Navigation, tabs } from './Navigation.js';
 import { NativeTabs } from './NativeTabs.js';
 import { SelectionBar } from './SelectionBar.js';
+import { uncovered } from './covering.js';
 import { alpha, corner, spacing } from '../theme/tokens.js';
 import { rememberYouTubeTracks, youtubeMusicProvider } from '../catalog/providers/youtubeMusic.js';
 import { importFailure, parsePlaylistLink, readPlaylist, spotifyLimit } from '../services/playlistImport.js';
@@ -330,12 +331,12 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   const effectiveQuality = savingData ? 'light' : cellular ? cellularQuality : audioQuality;
   useEffect(() => { setHapticsEnabled(haptics); }, [haptics]);
   useEffect(() => { setArtworkDataSaver(savingData); }, [savingData]);
-  const openVideo = useCallback(() => {
+  const openVideo = useCallback(() => uncovered(() => {
     setOrigin(null);
     setClosing(false);
     setPlayerPage('player');
     setShowPlayer(true);
-  }, []);
+  }), []);
   const knownTracks = useMemo(() => [...library.history.map(entry => entry.track), ...library.onlineTracks], [library.history, library.onlineTracks]);
   const player = usePlayback({ localTracks, knownTracks, libraryReady: editable, onEvent, openVideo, autoplay: library.preferences.autoplay,
     audioQuality: effectiveQuality, recommendNext, restoreSession,

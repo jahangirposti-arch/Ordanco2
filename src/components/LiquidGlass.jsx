@@ -2,6 +2,7 @@ import React, { createContext, use } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { BlurTargetView, BlurView } from 'expo-blur';
 import { GlassContainer, GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
+import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useFolioTheme } from '../theme/context.js';
 import { blur } from '../theme/tokens.js';
@@ -145,6 +146,39 @@ export function GlassFill({ radius = 22, interactive = false, role = 'regular', 
     : floating ? color.glass : color.glassSurface);
   const edge = tintColor ?? (solid ? (highContrast ? color.faint : color.lineStrong) : color.glassStroke);
   return <Layer pointerEvents="none" style={[shape, { backgroundColor: background, borderWidth: 1, borderColor: edge }, floating && glide]} />;
+}
+
+// Where the system has no glass, how light bends in a drop of it, by day and by night: clear in the middle, a bright line at the
+// rim, brighter where the light comes in and where it goes out, and the shadow of what is over the bar. `still` is what it has at
+// rest, never one flat colour.
+const crystal = {
+  light: { still: /** @type {const} */ (['rgba(10, 36, 35, .075)', 'rgba(10, 36, 35, .02)', 'rgba(10, 36, 35, .05)']), boxShadow: 'inset 0 0 0 .75px rgba(255, 255, 255, .85), inset 0 1.5px 1.5px rgba(255, 255, 255, 1), inset 0 -1.5px 1.5px rgba(255, 255, 255, .9), inset 0 0 9px rgba(10, 36, 35, .13), 0 3px 12px rgba(10, 36, 35, .2)' },
+  dark: { still: /** @type {const} */ (['rgba(255, 255, 255, .12)', 'rgba(255, 255, 255, .035)', 'rgba(255, 255, 255, .08)']), boxShadow: 'inset 0 0 0 .75px rgba(255, 255, 255, .2), inset 0 1.5px 1.5px rgba(255, 255, 255, .6), inset 0 -1.5px 1.5px rgba(255, 255, 255, .32), inset 0 0 9px rgba(255, 255, 255, .12), 0 3px 14px rgba(0, 0, 0, .42)' },
+};
+
+/**
+ * The lens over the open tab: a drop of clear glass on a bar that is glass already. On iOS 26 it is the system's own, the
+ * clear one, with nothing under it; it cannot be in the group of the bar, where it would melt into it. Elsewhere it is
+ * drawn: at rest a faint veil, and clear with a bright rim as it is raised (`lift`, a shared value from 0 to 1). `rounded` is a shared value with its radius, if it changes.
+ */
+export function CrystalLens({ radius, rounded, lift }) {
+  const { scheme, color } = useFolioTheme();
+  const tier = useGlassTier();
+  const corners = useAnimatedStyle(() => ({ borderRadius: rounded ? rounded.get() : radius }));
+  const raised = useAnimatedStyle(() => ({ opacity: lift.get() }));
+  const lowered = useAnimatedStyle(() => ({ opacity: 1 - lift.get() * .8 }));
+  const light = scheme === 'light';
+  const { still, boxShadow } = crystal[light ? 'light' : 'dark'];
+  const shape = [StyleSheet.absoluteFill, { borderCurve: /** @type {'continuous'} */ ('continuous') }];
+  const glass = { pointerEvents: /** @type {'none'} */ ('none'), glassEffectStyle: /** @type {'clear'} */ ('clear'), colorScheme: /** @type {'light' | 'dark'} */ (light ? 'light' : 'dark') };
+  if (tier === 'solid') return <Animated.View pointerEvents="none" style={[shape, { backgroundColor: color.listFill, borderWidth: 1, borderColor: color.faint }, corners]} />;
+  if (tier === 'liquid') return rounded ? <MovingGlass rounded={rounded} {...glass} style={shape} /> : <GlassView {...glass} style={[shape, { borderRadius: radius }]} />;
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Animated.View style={[shape, { overflow: 'hidden' }, corners, lowered]}><LinearGradient colors={still} locations={[0, .55, 1]} style={StyleSheet.absoluteFill} /></Animated.View>
+      <Animated.View style={[shape, /** @type {any} */ ({ boxShadow }), corners, raised]} />
+    </View>
+  );
 }
 
 /** The dense fill of a row or well inside a glass card: never glass on glass. */

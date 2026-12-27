@@ -6,10 +6,20 @@ function mix(from, to, at) {
   return from + (to - from) * at;
 }
 
-/** How far `at` is on its way from `from` to `to`, from 0 to 1. */
+/** How far `at` is on its way from `from` to `to`, from 0 to 1. It sets off and arrives softly: nothing stops against a wall. */
 function part(at, from, to) {
   'worklet';
-  return Math.min(1, Math.max(0, (at - from) / (to - from)));
+  const on = Math.min(1, Math.max(0, (at - from) / (to - from)));
+  return on * on * (3 - 2 * on);
+}
+
+/**
+ * How closed the pill of the tabs is, from 0 to 1: because the dock is folded, or because the field of Buscar is open.
+ * @param {number} folded @param {number} searching
+ */
+export function dockClosed(folded, searching) {
+  'worklet';
+  return 1 - (1 - part(folded, 0, .62)) * (1 - searching);
 }
 
 /**
@@ -24,8 +34,8 @@ export function dockShape(width, row, folded, searching) {
   'worklet';
   const small = dockSizes.folded;
   const wide = Math.max(row, width - row - dockSizes.gap);
-  const closed = part(folded, 0, .75);
-  const down = part(folded, .2, 1);
+  const closed = part(folded, 0, .62);
+  const down = part(folded, .32, 1);
   const beside = (small + dockSizes.gap) * closed;
   const height = mix(row, small, closed);
   const over = mix(dockSizes.player, small, down);

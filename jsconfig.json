@@ -25,6 +25,7 @@
     "src/library/recommendations.js",
     "src/playback/audioFormat.js",
     "src/screens/recapFigures.js",
+    "src/app/covering.js",
     "src/playback/playbackQueue.js",
     "src/playback/recordingIdentity.js",
     "src/playback/videoListening.js",

@@ -6,13 +6,16 @@ import { GlassSurface, useFolioTheme, useNativeGlass } from '../theme/appearance
 import { keyRadius, spacing } from '../theme/tokens.js';
 import { IconButton } from './Controls.js';
 
+/** How big the magnifier of the field is in the dock. */
+export const bareMagnifier = 22;
+
 /** How the window of a computer finds it, to write in it at once (useDesktop.js). */
 export const searchFieldId = 'search-field';
 
 /**
  * The field of Buscar: at the foot of the screen on a phone, where the thumb is (FoldingDock), and over the results where the
  * bar with the tabs has to stay (tablets, large text, a phone on its side). In the first case it is `bare`, inside the glass
- * of the dock. `onChange` gets what is written and `onSubmit` what the keyboard's button sends.
+ * of the dock, which has the magnifier: it leaves its place. `onChange` gets what is written and `onSubmit` what the keyboard's button sends.
  */
 export function SearchField({ query, kind, onChange, onSubmit, bare = false }) {
   const { color, styles, scheme } = useFolioTheme();
@@ -22,7 +25,7 @@ export function SearchField({ query, kind, onChange, onSubmit, bare = false }) {
   const { label, placeholder } = searchKind(kind);
   const content = (
     <>
-      <Ionicons accessible={false} name="search" size={bare ? 22 : 19} color={color.accent} />
+      {bare ? <View style={ui.magnifier} /> : <Ionicons accessible={false} name="search" size={19} color={color.accent} />}
       <TextInput ref={input} nativeID={searchFieldId} accessibilityLabel={`Buscar ${label.toLowerCase()}`} placeholder={placeholder}
         autoCapitalize="none" autoCorrect={false} returnKeyType="search" onSubmitEditing={() => onSubmit(query)}
         onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
@@ -44,5 +47,6 @@ const ui = StyleSheet.create({
   // A capsule, like the segmented bar under it; on a computer both are keys.
   field: { borderRadius: keyRadius(48), paddingStart: spacing.lg },
   bare: { flex: 1, borderWidth: 0, backgroundColor: 'transparent', paddingStart: 18, paddingEnd: spacing.xs },
+  magnifier: { width: bareMagnifier },
   clear: { backgroundColor: 'transparent' },
 });
