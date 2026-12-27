@@ -3,7 +3,7 @@ import { dehydrate, hydrate } from '@tanstack/react-query';
 import { lyricsQuery } from '../services/syncedLyrics.js';
 
 /**
- * Keeps on the device what YouTube Music already answered: Home, its pages, artist imports, recent searches and
+ * Keeps on the device what YouTube Music already answered: Home, its pages, the listener's artists, recent searches and
  * lyrics. Opening the app shows them at once and, while they are fresh, asks YouTube nothing; older ones are
  * shown while they refresh. Copies older than six hours are dropped.
  */
@@ -13,7 +13,7 @@ const maxAge = 6 * 3600_000;
 const maxSize = 1_500_000;
 const saveDelay = 3000;
 const kept = new Set(['ytm-home', 'ytm-releases', 'ytm-charts', 'ytm-moods', 'ytm-browse',
-  'youtube-home-artists', 'youtube-home-radio', 'youtube-home-because', 'music-catalog', lyricsQuery]);
+  'youtube-home-artists', 'youtube-home-radio', 'youtube-home-because', 'listened-artist', 'listened-album', 'music-catalog', lyricsQuery]);
 
 const fresh = (query, now) => now - query.state.dataUpdatedAt < maxAge;
 

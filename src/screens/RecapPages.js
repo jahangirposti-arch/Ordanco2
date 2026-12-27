@@ -183,7 +183,7 @@ function Faces({ artists, across, onArtist }) {
   return (
     <View style={ui.faces}>
       {artists.map((entry, position) => (
-        <Pressable key={entry.key} accessibilityRole="button" accessibilityLabel={`Número ${position + 2}: ${entry.name}, ${minutes(entry.seconds)} ${minutesWord(entry.seconds)}`} disabled={entry.readOnly} onPress={() => onArtist(entry)}
+        <Pressable key={entry.key} accessibilityRole="button" accessibilityLabel={`Número ${position + 2}: ${entry.name}, ${minutes(entry.seconds)} ${minutesWord(entry.seconds)}`} onPress={() => onArtist(entry)}
           style={({ pressed }) => [ui.face, { width }, pressed && styles.pressed]}>
           <View>
             <CreatorAvatar creator={entry} size={size} />
@@ -267,12 +267,12 @@ function ArtistsPage({ recap: { artist, otherArtists }, room: { roomy, across, d
       <Kicker>Tu artista número 1</Kicker>
       <Big size={fitting(artist.name, { width, most: Math.min(148, down * (roomy ? .2 : .12)), least: 40 })}>{artist.name}</Big>
       <Line large>{minutes(artist.seconds)} {minutesWord(artist.seconds)} juntos, en {playsText(artist.plays)}.</Line>
-      {artist.readOnly ? null : <View style={ui.actions}><ActionButton icon="user" strong onPress={() => onArtist(artist)}>Ver artista</ActionButton></View>}
+      <View style={ui.actions}><ActionButton icon={artist.unlisted ? 'search' : 'user'} strong onPress={() => onArtist(artist)}>{artist.unlisted ? 'Buscar su música' : 'Ver artista'}</ActionButton></View>
       {!otherArtists.length ? null : !roomy ? <Faces artists={otherArtists} across={across} onArtist={onArtist} /> : <View style={ui.pairs}>
         {otherArtists.map((entry, position) => (
           <View key={entry.key} style={ui.pair}>
             <Follower place={position + 2} picture={<CreatorAvatar creator={entry} size={48} />} title={entry.name} detail={`${minutes(entry.seconds)} min`}
-              label={`Número ${position + 2}: ${entry.name}`} onPress={entry.readOnly ? undefined : () => onArtist(entry)} />
+              label={`Número ${position + 2}: ${entry.name}`} onPress={() => onArtist(entry)} />
           </View>
         ))}
       </View>}

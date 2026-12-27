@@ -163,6 +163,7 @@ function metadata(track) {
     artist: label(track.providerId === 'youtube' ? cleanYouTubeCredit(track.artist) : track.artist),
     genre: label(track.genre),
     album: label(track.album),
+    albumId: label(track.albumId, 64) || undefined,
     contributors: textList(track.contributors, 12),
     duration: nonnegative(track.duration) || undefined,
     releaseDate: label(track.releaseDate, 48) || undefined,

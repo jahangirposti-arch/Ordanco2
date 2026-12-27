@@ -220,7 +220,8 @@ export function TextTabs({ items, value, onChange, label }) {
   );
 }
 
-export function ActionButton({ children, icon, onPress, strong = false, role = 'button', disabled = false, label, style }) {
+/** A button with words. `hug` keeps its glass as wide as they are on the iPhone, where what is inside of it asks for all the width there is. */
+export function ActionButton({ children, icon, onPress, strong = false, role = 'button', disabled = false, label, style, hug = false }) {
   const { color, styles } = useFolioTheme();
   const native = useNativeGlass();
   if (native) {
@@ -228,7 +229,7 @@ export function ActionButton({ children, icon, onPress, strong = false, role = '
     return (
       <GlassPressable accessibilityRole={role} accessibilityLabel={label ?? (typeof children === 'string' ? children : undefined)}
         accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} radius={keyRadius(touch.min)}
-        tintColor={strong ? color.ink : undefined} style={[styles.actionButton, style]} contentStyle={glass.action}>
+        tintColor={strong ? color.ink : undefined} style={[styles.actionButton, hug && glass.hugging, style]} contentStyle={[glass.action, hug && glass.hugged]}>
         {icon ? <Feather accessible={false} name={icon} size={17} color={strong ? color.paper : color.ink} /> : null}
         <Text style={[styles.buttonText, styles.flexText, strong && styles.primaryActionText]}>{children}</Text>
       </GlassPressable>
@@ -434,6 +435,8 @@ const glass = {
   word: { flexGrow: 0, minHeight: 30, paddingHorizontal: spacing.md },
   together: { alignSelf: /** @type {'flex-start'} */ ('flex-start'), maxWidth: /** @type {'100%'} */ ('100%') },
   action: { gap: spacing.sm },
+  hugging: { justifyContent: /** @type {'center'} */ ('center'), flexShrink: 1 },
+  hugged: { flexGrow: 0, flexShrink: 1 },
 };
 
 /**

@@ -14,6 +14,7 @@ import { BackButton, GlassButton, TextTabs } from '../components/Controls.js';
 import { ImmersivePage, PictureTheme, TopActions, shadow, useEdgeToEdge } from '../components/ImmersivePage.js';
 import { ArtistBio } from '../components/MusicDetails.js';
 import { PageAction, PageActions } from '../components/PageActions.js';
+import { artistCatalog } from '../library/listeningStats.js';
 import { useFolioTheme } from '../theme/context.js';
 import { sheetPicture } from '../theme/layout.js';
 import { useLayout } from '../theme/useLayout.js';
@@ -34,7 +35,7 @@ function count(value, singular, plural) {
 
 /** What is known of the artist: the entry that opened the page (perhaps only a name), completed by its own profile. */
 function useArtist(entry) {
-  const providerId = entry.providerId ?? 'audius';
+  const providerId = artistCatalog(entry);
   const details = useQuery(artistProfileQuery({ id: entry.id, providerId }));
   return useMemo(() => {
     // The profile wins: a song's credit can join several names, and a followed artist keeps the picture of that day.

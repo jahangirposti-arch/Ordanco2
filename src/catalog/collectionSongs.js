@@ -9,6 +9,14 @@ export function albumOf(track) {
     artworkUrl: track.artworkUrl, artworkUrls: track.artworkUrls, artworkLargeUrls: track.artworkLargeUrls };
 }
 
+/** The page of the album of any song, or null if no catalog has it: a file of the listener's only knows its name. */
+export function albumPage(track) {
+  if (track.providerId === 'youtube' && track.albumId) return albumOf(track);
+  if (!track.releaseGroupId) return null;
+  return { id: 'musicbrainz:release-group:' + track.releaseGroupId, mbid: track.releaseGroupId, kind: 'mb-album', title: track.album, artist: track.artist, artistId: track.artistId,
+    artworkUrl: track.artworkUrl, artworkUrls: track.artworkUrls };
+}
+
 /** The songs of one of the listener's playlists that are known, in the order it shows them. */
 export function playlistSongs(list, tracksById) {
   const known = uniqueRecordings(list.ids.map(id => tracksById.get(id)).filter(entry => entry?.title));

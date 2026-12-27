@@ -138,6 +138,21 @@ export function contrast(a, b) {
 }
 
 /**
+ * The colour of a picture for what is drawn straight on `paper`: its own hue, as light or as dark as it has to be to stand out there.
+ * A picture that has not been seen yet, or without colour, gives `plain`.
+ * @param {number[] | null} rgb @param {string} paper @param {string} plain
+ */
+export function toneOn(rgb, paper, plain) {
+  const { hue, saturation } = rgb ? hueAndSaturation(rgb) : { hue: 0, saturation: 0 };
+  if (saturation < .08) return plain;
+  const vivid = clamp(saturation * 1.4, .4, .68);
+  const step = luminance(paper) > .3 ? -.01 : .01;
+  let light = .58;
+  while (light > .1 && light < .94 && contrast(hsl(hue, vivid, light), paper) < 4.5) light += step;
+  return hsl(hue, vivid, light);
+}
+
+/**
  * A dark palette in the hue of a picture: its paper is the colour the picture dissolves into, and `action` the fill of
  * the main button, as bright as light text on it allows. A picture without colour gets greys, and a cream button.
  * @param {number[] | null} rgb @returns {typeof palettes.dark & { action: string, onAction: string }}

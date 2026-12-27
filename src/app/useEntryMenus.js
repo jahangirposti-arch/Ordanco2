@@ -7,6 +7,7 @@ import { showAlert } from '../components/AppAlert.js';
 import { showMenu } from '../components/GlassMenu.js';
 import { selection, success } from '../components/haptics.js';
 import { isArtistEntry } from '../components/MusicShelves.js';
+import { artistCatalog } from '../library/listeningStats.js';
 import { shareMessage } from '../library/playlistText.js';
 import { musicBrainzLinks } from '../services/musicBrainzService.js';
 
@@ -26,13 +27,10 @@ function linkOf(entry) {
   return entry.audiusUrl ?? entry.creditUrl ?? entry.youtubeUrl;
 }
 
-/** The catalogue an artist is from. */
-const catalogOf = artist => artist.providerId ?? (/^UC[\w-]{10,}$/.test(artist.id) ? 'youtube' : 'audius');
-
 /** The songs of an artist that are listened to the most. */
 async function artistSongs(artist, queryClient) {
   if (artist.tracks?.length) return artist.tracks;
-  const { pages } = await queryClient.fetchInfiniteQuery(catalogQuery({ providerId: catalogOf(artist), mode: 'creator', entityId: artist.id }));
+  const { pages } = await queryClient.fetchInfiniteQuery(catalogQuery({ providerId: artistCatalog(artist), mode: 'creator', entityId: artist.id }));
   return pages.flatMap(found => found.tracks ?? []);
 }
 
@@ -156,7 +154,7 @@ export function useEntryMenus({ library, actions, savedIndex, setPreference, onF
 
   const showArtistMenu = useCallback((artist, { page = false, songs, more = [] } = {}) => {
     const followed = followedArtists.some(item => item.id === artist.id);
-    const providerId = catalogOf(artist);
+    const providerId = artistCatalog(artist);
     const catalog = artist.kind !== 'mb-artist';
     const link = linkOf(artist);
     const find = async () => songs?.length ? songs : artistSongs(artist, queryClient);

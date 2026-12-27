@@ -4,7 +4,8 @@ import { firstCredit } from '../services/youtubeCredit.js';
 /** @typedef {import('./listeningLibrary.js').HistoryEntry} HistoryEntry */
 /** @typedef {{seconds: number, plays: number}} ListeningDay */
 /** @typedef {Record<string, ListeningDay>} ListeningDays */
-/** @typedef {Map<string, {key:string, name:string, detail:string, seconds:number, plays:number}>} ListeningRanks */
+/** @typedef {{key:string, name:string, detail:string, seconds:number, plays:number}} ListeningRank */
+/** @typedef {Map<string, ListeningRank>} ListeningRanks */
 /** @typedef {{id?: string, kind?: string, mbid?: string, name: string, seconds: number, plays: number}} ListenedArtist */
 
 /** @param {Date} date */
@@ -97,6 +98,11 @@ const unnamed = new Set(['artista desconocido', 'unknown artist', 'tu musica', '
 const catalogs = ['youtube', 'musicbrainz', 'audius', ''];
 /** The catalog of an artist's id. @param {string | undefined} id */
 const catalogOf = id => !id ? '' : id.startsWith('musicbrainz:') ? 'musicbrainz' : /^UC[\w-]{10,}$/.test(id) ? 'youtube' : 'audius';
+/**
+ * The catalog that has the page of an artist. One of the history has nothing but its id, which says it.
+ * @param {{id?: string, providerId?: string}} artist
+ */
+export const artistCatalog = artist => artist.providerId ?? (catalogOf(artist.id) || 'audius');
 /** @param {FolioTrack} track */
 const artistId = track => musicBrainzId.test(track.artistId ?? '') ? 'musicbrainz:artist:' + track.artistId : track.creatorId;
 /** @param {FolioTrack} track */
@@ -156,7 +162,11 @@ export function rankedArtists(history) {
   return [...new Set(listenedArtists(history).values())].sort((a, b) => b.seconds - a.seconds || b.plays - a.plays);
 }
 
-/** The albums and genres of a history, most heard first. @param {HistoryEntry[]} history */
+/**
+ * The albums and genres of a history, most heard first. Each album comes with one of its songs (`track`), for its cover and its page: one that
+ * says which album of a catalog it is, if there is any.
+ * @param {HistoryEntry[]} history
+ */
 export function rankedListening(history) {
   const music = history.filter(({ track, seconds, plays }) => !track.id.startsWith('radio:') && (seconds || plays));
   const artists = listenedArtists(music);
@@ -178,6 +188,8 @@ export function rankedListening(history) {
   for (const { track } of music) if (track.album && track.releaseGroupId) releases.set(albumKey(track), track.releaseGroupId);
   /** @type {ListeningRanks} */
   const albums = new Map();
+  /** @type {Map<string, FolioTrack>} */
+  const songs = new Map();
   /** @type {ListeningRanks} */
   const genres = new Map();
   /** @param {ListeningRanks} map @param {string} key @param {string} name @param {string} detail @param {ListeningDay} entry */
@@ -189,10 +201,14 @@ export function rankedListening(history) {
   const rank = map => [...map.values()].sort((a, b) => b.seconds - a.seconds || b.plays - a.plays || a.name.localeCompare(b.name));
   for (const entry of music) {
     const { track } = entry;
-    if (track.album) add(albums, track.releaseGroupId || releases.get(albumKey(track)) || albumKey(track), track.album, albumArtist(track), entry);
+    if (track.album) {
+      const key = track.releaseGroupId || releases.get(albumKey(track)) || albumKey(track);
+      add(albums, key, track.album, albumArtist(track), entry);
+      if (!songs.has(key) || (!songs.get(key)?.albumId && track.albumId)) songs.set(key, track);
+    }
     for (const genre of new Set(track.genres?.length ? track.genres : [track.genre])) {
       if (genre && genre !== 'Archivo local') add(genres, keyOf(genre), genre, '', entry);
     }
   }
-  return { albums: rank(albums), genres: rank(genres) };
+  return { albums: rank(albums).map(album => ({ ...album, track: /** @type {FolioTrack} */ (songs.get(album.key)) })), genres: rank(genres) };
 }

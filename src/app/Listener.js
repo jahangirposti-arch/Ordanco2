@@ -1020,6 +1020,14 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
     else showPlayerPage(page);
   };
   const uncover = () => { if (showPlayer) setClosing(true); };
+  /** Buscar with these words already written. */
+  const searchFor = text => {
+    rememberQuery(text);
+    setQuery(text);
+    setKind(previous => (tab === 'search' && previous !== 'radio' ? previous : 'songs'));
+    uncover();
+    selectDockTab('search');
+  };
   // What the page shows the results of. On a computer it stays written in the field that is over the page.
   const asked = tab === 'search' ? query.trim() : '';
   const ask = () => toggleStage('commands', { text: asked });
@@ -1125,7 +1133,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   const playerDoes = useHandlers({ onSaveQueue: saveQueue, onOptions: playerOptions, onBack: backFromPlayer });
   const does = useHandlers({
     play, shufflePlay, enqueueAll, shareText, openCreator, openCollection, openMix, openGenre, openPlaylist, openFolder, openHistory,
-    openLibrarySection, browseOnline, browseRadio, showDialog, showTrackOptions, showEntryMenu, playEntry, goBack, selectTab, selectDockTab, selectDeskTab, addFiles, changeTheme, setPreference,
+    openLibrarySection, browseOnline, browseRadio, searchFor, showDialog, showTrackOptions, showEntryMenu, playEntry, goBack, selectTab, selectDockTab, selectDeskTab, addFiles, changeTheme, setPreference,
     deleteImported, deleteAllImports, removeFromHistory, toggleHidden, openSettings,
     openMusicBrainz, playMusicBrainz, openShelves, playRadio, playWave, openPlayer: presentPlayer, smartShuffle, saveMix, folderSheet, importPlaylist: importLinkedPlaylist, scanPlaylist, importSongFile, startPicking, prepare,
     resume: resumePlayback,
@@ -1262,13 +1270,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
     },
     setCover: (listId, uri, extension) => actions.applyCover(listId, uri, extension).then(done => { if (done) setFeedback('Portada guardada.'); }).catch(() => setFeedback('No se pudo usar esa imagen.')),
     importList: importLinkedPlaylist,
-    searchFor: text => {
-      rememberQuery(text);
-      setQuery(text);
-      setKind(previous => (tab === 'search' && previous !== 'radio' ? previous : 'songs'));
-      uncover();
-      selectDockTab('search');
-    },
+    searchFor,
     forgetSearch: term => setLibrary(previous => forgetSearch(previous, term)),
     open: (what, entry) => {
       if (what === 'playlist') openPlaylist(entry.id);

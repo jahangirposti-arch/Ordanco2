@@ -16,7 +16,7 @@ const hooks = registerHooks({
     return next(specifier, context);
   },
 });
-const { averageColor, contrast, mainColor, tonedPalette } = await import('../src/theme/coverTone.js');
+const { averageColor, contrast, mainColor, tonedPalette, toneOn } = await import('../src/theme/coverTone.js');
 const { deskTone } = await import('../src/theme/deskTone.js');
 const { palettes } = await import('../src/theme/tokens.js');
 hooks.deregister();
@@ -32,6 +32,18 @@ test('the table of a computer is tinted by the cover and what is written on it i
       assert.ok(contrast(palette.soft, tone) >= 4.5, `${name} soft on ${tone}`);
     }
     assert.ok(new Set(tones).size > 3, `${name} takes the colour of the cover`);
+  }
+});
+
+test('what is drawn on the page in the colour of a cover stands out on it, by day and by night', () => {
+  for (const { paper, accent } of Object.values(palettes)) {
+    for (const rgb of [[1, 0, 0], [0, 0, 1], [1, .9, 0], [.1, .5, .3], [.9, .6, .7], [.06, .02, .1]]) {
+      const tone = toneOn(rgb, paper, accent);
+      assert.match(tone, /^#[0-9a-f]{6}$/);
+      assert.ok(contrast(tone, paper) >= 4.4, `${rgb} on ${paper}: ${tone}`);
+    }
+    assert.equal(toneOn(null, paper, accent), accent);
+    assert.equal(toneOn([.5, .5, .5], paper, accent), accent);
   }
 });
 

@@ -24,9 +24,9 @@ function leftOut(file) {
 // One line that the compiler does not understand (a parameter whose value is `object.field`, a condition inside a `try`) leaves
 // its whole component without memory, in silence, and the app draws everything again with each song.
 test('the compiler takes every component that is always on the screen', () => {
-  const files = ['app/BottomDock.js', 'app/FoldingDock.js', 'app/Listener.js', 'app/Navigation.js', 'app/TabLens.js', 'components/Controls.js', 'components/CoverShelf.js', 'components/MusicRows.js', 'components/MusicShelves.js',
+  const files = ['app/BottomDock.js', 'app/FoldingDock.js', 'app/Listener.js', 'app/Navigation.js', 'app/TabLens.js', 'components/ArtistTiles.js', 'components/ArtistWall.js', 'components/ArtistWall.web.js', 'components/Controls.js', 'components/CoverShelf.js', 'components/ListeningHalo.js', 'components/MusicRows.js', 'components/MusicShelves.js',
     'components/WaveHero.js', 'desk/CommandPalette.js', 'desk/DeskPanel.js', 'desk/DeskSidebar.js', 'desk/DeskStrip.js', 'desk/DeskTools.js', 'desk/DiscLink.js', 'desk/SongColumns.js', 'library/CoverArt.js', 'library/CoverDesigner.js', 'playback/DeskBar.js', 'playback/DriveMode.web.js', 'playback/LyricsView.js', 'playback/PlaybackDock.js', 'playback/PlaybackTimeline.js', 'playback/PlayerModal.js', 'playback/PlayerScreen.js', 'playback/QueueEditor.js',
-    'screens/DiscoverScreen.js', 'screens/LibraryScreen.js', 'screens/ListeningRecap.js', 'screens/ListeningRecap.web.js', 'screens/RecapPages.js', 'screens/SearchScreen.js'];
+    'screens/DiscoverScreen.js', 'screens/LibraryScreen.js', 'screens/ListeningRecap.js', 'screens/ListeningRecap.web.js', 'screens/ProfileScreen.js', 'screens/RecapPages.js', 'screens/SearchScreen.js'];
   const results = files.map(leftOut);
   assert.deepEqual(results.flatMap(result => result.left), []);
   assert.ok(results.every(result => result.compiled > 0));
