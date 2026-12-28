@@ -327,7 +327,7 @@ function WindowsPage() {
           detail={options && !options.installed ? 'Cuando esté instalada' : undefined} onToggle={on => change('startsWithWindows', on)} />
       </ListGroup>
       <View style={ui.gap} />
-      <ListGroup footer="Al cerrar la ventana, la música no se para y Ondarco se queda junto al reloj. Para salir del todo, haz clic derecho en su icono.">
+      <ListGroup footer="Al cerrar la ventana, la música no se para y Ondarco se queda junto al reloj, como al minimizarla. Para salir del todo, haz clic derecho en su icono.">
         <SettingRow key="keep" icon="minimize-2" label="Seguir al cerrar la ventana" toggle={options?.keepRunning ?? true} disabled={!options}
           onToggle={on => change('keepRunning', on)} />
       </ListGroup>

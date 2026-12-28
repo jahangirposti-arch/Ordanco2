@@ -16,7 +16,7 @@ const initial = Object.freeze({
   // The record that floats over the other programs (disc.js): how large, whether over everything, and where it was left; and whether
   // it comes out when the window is minimized.
   disc: { size: 'medium', onTop: true }, discOnMinimize: false,
-  // Whether the listener knows where the app goes when its window is closed.
+  // Whether the listener knows where the app goes when its window is minimized or closed.
   toldOfTray: false,
 });
 

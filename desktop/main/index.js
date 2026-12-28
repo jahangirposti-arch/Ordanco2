@@ -94,6 +94,14 @@ async function quit() {
   app.quit();
 }
 
+/** Out of the screen and out of the taskbar: the music goes on, and the icon by the clock brings the window back. The first time, it says so. */
+function putAway() {
+  window?.hide();
+  if (preferences.get('toldOfTray')) return;
+  preferences.set({ toldOfTray: true });
+  taskbar.tell('Ondarco sigue abierto', 'La música no se para. Está junto al reloj: desde su icono puedes volver a abrir la ventana o salir.');
+}
+
 function keepPlace() {
   if (!window || window.isDestroyed() || window.isMinimized()) return;
   preferences.set({ bounds: window.getNormalBounds(), maximized: window.isMaximized() });
@@ -147,12 +155,8 @@ function openWindow(visible) {
     if (leaving) return;
     event.preventDefault();
     keepPlace();
-    if (!preferences.get('keepRunning')) { quit(); return; }
-    window?.hide();
-    if (!preferences.get('toldOfTray')) {
-      preferences.set({ toldOfTray: true });
-      taskbar.tell('Ondarco sigue abierto', 'La música no se para al cerrar la ventana. Está junto al reloj: desde su icono puedes volver a abrirla o salir.');
-    }
+    if (preferences.get('keepRunning')) putAway();
+    else quit();
   });
   window.on('resized', keepPlace);
   window.on('moved', keepPlace);
@@ -163,7 +167,11 @@ function openWindow(visible) {
     taskbar.refresh();
     disc.close();
   });
-  window.on('minimize', () => { if (preferences.get('discOnMinimize') && taskbar.sounding()) disc.open(); });
+  // Minimized it does not stay in the taskbar: it goes by the clock, or leaves the record in its place, which puts it away once it is there.
+  window.on('minimize', () => {
+    if (preferences.get('discOnMinimize') && taskbar.sounding()) disc.open();
+    else putAway();
+  });
   window.on('closed', () => { window = null; });
   window.loadURL(origin + '/');
 }

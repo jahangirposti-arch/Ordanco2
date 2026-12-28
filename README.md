@@ -28,7 +28,7 @@ Para otro ordenador, o para tener la app en un solo archivo, `npm run setup` pre
 
 La primera vez crea accesos directos en el escritorio y en el menú Inicio, hace que Windows la abra al iniciar sesión, oculta junto al reloj, y se queda con los enlaces `ondarco://`.
 
-- **Cerrar la ventana no para la música**: la app sigue junto al reloj. Desde su icono se abre, se maneja o se cierra del todo (**Salir**). En **Ajustes → Windows** se desactivan esto y el inicio con el equipo.
+- **Minimizar o cerrar la ventana no para la música**: la app deja la barra de tareas y sigue junto al reloj. Desde su icono se abre, se maneja o se cierra del todo (**Salir**). En **Ajustes → Windows** se elige si al cerrar la ventana sigue ahí o se cierra, y si se abre con el equipo.
 - **Ventana**: a la izquierda, las páginas de la app y tu biblioteca entera, con sus carpetas y un borde que se estira o se pliega con `Ctrl + B`. A la derecha, **Ahora suena** con la cola o la letra, y al pie un reproductor compacto que solo enseña lo que ese panel no tiene ya. Atrás y adelante están arriba, como en un navegador, para todas las páginas. En una ventana estrecha se ve como en un móvil.
 - **Playlists, álbumes y artistas** se ven como en el móvil: su imagen llena la cabecera y se funde con una página de su mismo color.
 - **Buscar o dar una orden** (`Ctrl + K` o el campo de arriba, el único de la ventana): encuentra canciones, playlists y ajustes, e `Intro` abre todos los resultados del catálogo. Los ánimos, los géneros y la radio están en **Explorar**. También hace lo que le escribas: «volumen 40», «parar la música en 30 minutos», «nueva playlist».
