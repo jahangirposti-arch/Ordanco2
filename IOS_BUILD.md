@@ -17,6 +17,7 @@ The iOS features come from the app's existing native stack, which works the same
 
 - **Background audio and the locked screen**: `UIBackgroundModes: audio` from the `expo-audio` plugin (`enableBackgroundPlayback`). The audio session is `playsInSilentMode`, `shouldPlayInBackground`, `interruptionMode: doNotMix` ([src/playback/usePlayback.js](src/playback/usePlayback.js)).
 - **Lock screen and Control Center**: native `MPNowPlayingInfoCenter` / `MPRemoteCommandCenter` through `expo-audio` (`setActiveForLockScreen`, `updateLockScreenMetadata`) shows the artwork, title, artist, position, play/pause and ±10 s. Next and previous come from the expo-audio patch, which forwards them to the app's own queue (this includes AirPods and car controls).
+- **Dynamic Island**: on an iPhone that has one, the music is in it only while Ondarco is off screen. `NowPlayingBoard`, in the expo-audio patch, keeps the song's data while the app is active and gives it to iOS when it stops being so. iOS does this by itself for apps from the App Store, but with an app signed at home it can fail. The remote commands stay registered, so headphone buttons are meant to work all along.
 - **Interruptions** (calls, Siri, other apps): handled by AVAudioSession inside expo-audio. Bluetooth, AirPods and AirPlay go through the system route. The in-app output picker is a native `AVRoutePickerView` ([modules/folio-audio-route/ios](modules/folio-audio-route/ios)). The same module tells the app what the music sounds through, for the button's icon, and lets its volume bar move the iPhone's volume and follow its buttons.
 - **UI**: safe areas, Dynamic Island and the home indicator (`react-native-safe-area-context`), Liquid Glass on iOS 26+, light/dark mode, haptics (`expo-haptics`), keyboard avoidance, 120 Hz ProMotion (`CADisableMinimumFrameDurationOnPhone`), and the native splash screen and icons (light, dark and tinted) from `assets/branding`.
 - **Storage**: SQLite (favorites, playlists, history, statistics) and AsyncStorage live in the app container and survive re-signing.
@@ -125,6 +126,7 @@ Ondarco uses **none** of the restricted capabilities: its entitlements file is e
 ## Known iOS limitations
 
 - **YouTube video fallback**: when YouTube doesn't deliver audio for a track, the app opens YouTube's video player (WebView) instead. That mode needs the app in the foreground. iOS pauses it when you lock the screen or switch apps. Everything that plays through native audio (YouTube audio, Audius, radio, local files) keeps playing in the background.
+- **Titles on other devices**: while Ondarco is on the screen of an iPhone with a Dynamic Island, an Apple Watch or a car's Bluetooth radio may not show the title. CarPlay always gets it.
 - The YouTube audio extraction is for personal use only, as the README says. Don't redistribute the IPA.
 - HTTP-only (non-HTTPS) radio streams are filtered out by the app and would be blocked by App Transport Security anyway.
 - Minimum iOS 16.4 (Expo SDK 58). Liquid Glass needs iOS 26, and earlier versions use the built-in imitation.

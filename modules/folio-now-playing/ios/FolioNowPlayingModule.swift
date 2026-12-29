@@ -1,4 +1,5 @@
 import AVFoundation
+import ExpoAudio
 import ExpoModulesCore
 import MediaPlayer
 import UIKit
@@ -11,7 +12,8 @@ import UIKit
  * Low Power Mode, Low Data Mode, with Reduce Motion or under thermal pressure); the loop is then encoded once, in the
  * background at utility priority with the hardware encoder, and kept in Caches for the next time.
  *
- * expo-audio merges its own updates into the existing Now Playing dictionary, so these keys survive its updates.
+ * expo-audio merges its own updates into the existing Now Playing dictionary, so these keys survive its updates. Both
+ * write to NowPlayingBoard (patches/expo-audio), which keeps the dictionary from iOS while the app is on screen.
  */
 public final class FolioNowPlayingModule: Module {
   private var generation = 0
@@ -83,20 +85,20 @@ enum ArtworkLoop {
 
   /// Call on the main thread.
   static func publish(artworkId: String, image: CGImage) {
-    let center = MPNowPlayingInfoCenter.default()
-    var info = center.nowPlayingInfo ?? [:]
+    let board = NowPlayingBoard.shared
+    var info = board.nowPlayingInfo ?? [:]
     info[MPNowPlayingInfoProperty1x1AnimatedArtwork] = artwork(id: artworkId, image: image, aspect: 1)
     info[MPNowPlayingInfoProperty3x4AnimatedArtwork] = artwork(id: artworkId, image: image, aspect: 3.0 / 4.0)
-    center.nowPlayingInfo = info
+    board.nowPlayingInfo = info
   }
 
   /// Call on the main thread.
   static func clear() {
-    let center = MPNowPlayingInfoCenter.default()
-    guard var info = center.nowPlayingInfo else { return }
+    let board = NowPlayingBoard.shared
+    guard var info = board.nowPlayingInfo else { return }
     info.removeValue(forKey: MPNowPlayingInfoProperty1x1AnimatedArtwork)
     info.removeValue(forKey: MPNowPlayingInfoProperty3x4AnimatedArtwork)
-    center.nowPlayingInfo = info
+    board.nowPlayingInfo = info
   }
 
   static func artwork(id: String, image: CGImage, aspect: CGFloat) -> MPMediaItemAnimatedArtwork {

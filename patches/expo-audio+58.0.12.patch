@@ -81,3 +81,126 @@ index 0f68a52..b86a888 100644
    var currentRate: Float = 1.0 {
      didSet {
        currentRate = max(0, currentRate)
+diff --git a/node_modules/expo-audio/ios/MediaController.swift b/node_modules/expo-audio/ios/MediaController.swift
+index 9b66e45..ed4795d 100644
+--- a/node_modules/expo-audio/ios/MediaController.swift
++++ b/node_modules/expo-audio/ios/MediaController.swift
+@@ -40,7 +40,8 @@ class MediaController {
+ 
+   private var activePlayable: (any LockScreenPlayable)?
+   private var remoteCommandCenter = MPRemoteCommandCenter.shared()
+-  private var nowPlayingInfoCenter = MPNowPlayingInfoCenter.default()
++  // Ondarco patch: the board keeps the info from iOS while the app is on screen.
++  private let nowPlayingInfoCenter = NowPlayingBoard.shared
+   private var remoteCommandTargets: [(command: MPRemoteCommand, target: Any)] = []
+ 
+   private var currentArtworkUrl: URL?
+@@ -49,6 +50,15 @@ class MediaController {
+   private var currentArtworkItemIdentifier: ObjectIdentifier?
+   private var isLiveStream = false
+ 
++  private init() {
++    nowPlayingInfoCenter.refresh = { [weak self] in
++      guard let self, let playable = self.activePlayable else {
++        return
++      }
++      self.updateNowPlayingInfoOnMain(for: playable)
++    }
++  }
++
+   func setActivePlayable(_ playable: (any LockScreenPlayable)?, options: LockScreenOptions? = nil) {
+     performOnMain {
+       self.setActivePlayableOnMain(playable, options: options)
+diff --git a/node_modules/expo-audio/ios/NowPlayingBoard.swift b/node_modules/expo-audio/ios/NowPlayingBoard.swift
+new file mode 100644
+index 0000000..bf35bc4
+--- /dev/null
++++ b/node_modules/expo-audio/ios/NowPlayingBoard.swift
+@@ -0,0 +1,87 @@
++// Ondarco patch: this whole file.
++import AVFoundation
++import ExpoModulesCore
++import MediaPlayer
++import UIKit
++
++/**
++ What plays, on its way to the lock screen, Control Center and the Dynamic Island. Main thread only.
++
++ The Dynamic Island is for the music of an app that is not on screen. iOS sees to that by itself, but only while it takes
++ the app that plays and the app on screen for the same one, and with an app signed at home (Sideloadly, AltStore) that can
++ fail: the music then stays in the island over the open app. So on an iPhone with an island the info waits here while the
++ app is on screen, and iOS gets it the moment the app leaves. The remote commands stay registered all along.
++
++ In CarPlay iOS always has it: the car has a screen of its own that shows it.
++ */
++public final class NowPlayingBoard {
++  public static let shared = NowPlayingBoard()
++
++  /// What plays, whether iOS has it now or not. Read and write this one, never the one of MPNowPlayingInfoCenter.
++  public var nowPlayingInfo: [String: Any]? {
++    didSet { handOver() }
++  }
++
++  /// Brings `nowPlayingInfo` up to date: iOS counts the position from the moment it gets it.
++  var refresh: (() -> Void)?
++
++  /// Nil until the app has come to the screen or left it for the first time.
++  private var isAppActive: Bool?
++  private var hasSeenIsland = false
++  private var isInCar = NowPlayingBoard.playsInCar()
++  private var observers: [NSObjectProtocol] = []
++
++  private init() {
++    let center = NotificationCenter.default
++    observers = [
++      center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil) { [weak self] _ in
++        self?.isAppActive = true
++        self?.handOver()
++      },
++      // Going home, locking the iPhone and opening Control Center all start here, while the app can still be seen.
++      center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: nil) { [weak self] _ in
++        self?.isAppActive = false
++        self?.refresh?()
++        self?.handOver()
++      },
++      center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: nil) { [weak self] _ in
++        let isInCar = NowPlayingBoard.playsInCar()
++        DispatchQueue.main.async {
++          self?.isInCar = isInCar
++          self?.handOver()
++        }
++      }
++    ]
++  }
++
++  private func handOver() {
++    let center = MPNowPlayingInfoCenter.default()
++    let shown: [String: Any]? = isHeldBack ? nil : nowPlayingInfo
++    if shown != nil || center.nowPlayingInfo != nil {
++      center.nowPlayingInfo = shown
++    }
++  }
++
++  private var isHeldBack: Bool {
++    let isActive = isAppActive ?? (UIApplication.shared.applicationState == .active)
++    return isActive && !isInCar && hasIsland
++  }
++
++  /// The island takes 59 pt or more of the top of the screen, 177 pixels; the tallest notch, 144. In pixels, because
++  /// Display Zoom changes the points.
++  private var hasIsland: Bool {
++    if hasSeenIsland {
++      return true
++    }
++    guard UIDevice.current.userInterfaceIdiom == .phone, let window = SceneGeometry.keyWindow() else {
++      return false
++    }
++    let insets = window.safeAreaInsets
++    hasSeenIsland = max(insets.top, insets.left, insets.right) * window.screen.nativeScale >= 160
++    return hasSeenIsland
++  }
++
++  private static func playsInCar() -> Bool {
++    AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .carAudio }
++  }
++}

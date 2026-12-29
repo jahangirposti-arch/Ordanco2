@@ -160,6 +160,7 @@ During the live run MusicBrainz answered "currently busy" twice and later worked
 5. A call, unplugged headphones and a change to Bluetooth while it plays.
 6. Pair with the PC and sync, then change the theme to Plata.
 7. VoiceOver or TalkBack over Home and the player; the largest text size.
+8. iPhone with a Dynamic Island, a song playing: no island with Ondarco open; go home and it is there, at the right position; tap it and Ondarco opens; back in the app it goes. Then, with the app open: pause and skip from the headphones, open Control Center (the song must be there), and lock the phone.
 
 **Known limit on Android:** with the screen off and nothing sounding (a next song that takes long to load), the player sends no reports, so time-outs wait until the app is opened. Curing it needs a change in native code that could not be compiled here.
 
@@ -190,3 +191,13 @@ Measured on Windows with 2,004 songs, 60 playlists and 716 songs queued, the sam
 - Without a connection, the page of a genre stayed loading and did not say why.
 
 **To try on a phone**: drag songs in a long queue and in a long playlist, scroll both quickly, and choose Plata as the dark theme of Automático and change the phone from light to dark.
+
+## L. The Dynamic Island with the app open
+
+**Reported**: on the iPhone, the music stayed in the Dynamic Island with Ondarco open. It had not always been so.
+
+**Cause, not confirmed**: nothing that publishes the song on iOS changed since the first commit (expo-audio and its patch, the now-playing module; the call from `usePlayback.js` only gained the address of the cover). iOS decides when to show the island, and leaves out the app on screen if it recognises it as the one that plays. What is left is outside the code: the signature of the installed copy or the version of iOS. Another music app that is signed at home, YTMACE, had the same fault and cured it in the same way.
+
+**Change**: `NowPlayingBoard` (in `patches/expo-audio+58.0.12.patch`) stands between the app and `MPNowPlayingInfoCenter`. On an iPhone with an island it holds the song's data while the app is active and hands it over, with the position up to date, when it stops being so. `modules/folio-now-playing` writes through it too. iPads, iPhones without an island, CarPlay, Android and Windows are as before.
+
+**Not verified**: there is no Mac here, so the Swift has not been compiled or run. The build on GitHub compiles it; point 8 of section J is what to try.

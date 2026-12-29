@@ -7,6 +7,7 @@ Pod::Spec.new do |s|
   s.author = 'Ondarco'
   s.source = { :git => '' }
   s.platform = :ios, '16.4'
+  s.dependency 'ExpoAudio'
   s.dependency 'ExpoModulesCore'
   s.frameworks = 'MediaPlayer', 'AVFoundation', 'CoreImage'
   s.swift_version = '5.9'
