@@ -26,7 +26,7 @@ function rememberTracks(library, tracks) {
   return fresh.size ? { ...library, onlineTracks: [...library.onlineTracks, ...fresh.values()] } : library;
 }
 
-export function useLibraryActions({ setLibrary, tracksById, editable, ready }) {
+export function useLibraryActions({ setLibrary, tracksById, imports, editable, ready }) {
   const [importing, setImporting] = useState(false);
   const importInProgress = useRef(false);
   const trackFor = useCallback((library, id) => tracksById.get(id) ?? library.onlineTracks.find(track => track.id === id) ?? { id }, [tracksById]);
@@ -49,29 +49,38 @@ export function useLibraryActions({ setLibrary, tracksById, editable, ready }) {
     if (editable) setLibrary(library => toggleSavedAlbum(library, album));
   }, [editable, setLibrary]);
 
-  /** Music of the device into the library: the files `given`, or those that are picked now; into the playlist `listId` too. Gives how many. */
+  /**
+   * Music of the device into the library: the files `given`, or those that are picked now; into the playlist `listId` too. Gives how
+   * many have come in, and how many were there already.
+   */
   const addFiles = useCallback((given, listId) => {
-    if (!ready || importInProgress.current) return Promise.resolve(0);
+    if (!ready || importInProgress.current) return Promise.resolve({ count: 0, repeated: 0 });
     importInProgress.current = true;
     setImporting(true);
-    return importMusic(given).then(({ added, failed }) => {
-      if (added.length) setLibrary(library => ({ ...library, imports: [...library.imports, ...added],
-        lists: listId ? library.lists.map(list => (list.id === listId ? { ...list, ids: [...list.ids, ...added.map(entry => entry.id)] } : list)) : library.lists }));
+    return importMusic(given, imports).then(({ added, repeated, failed }) => {
+      const ids = [...new Set([...added, ...repeated].map(entry => entry.id))];
+      if (added.length || (listId && ids.length)) setLibrary(library => ({ ...library, imports: added.length ? [...library.imports, ...added] : library.imports,
+        lists: listId ? library.lists.map(list => (list.id === listId ? { ...list, ids: [...list.ids, ...ids.filter(id => !list.ids.includes(id))] } : list)) : library.lists }));
       if (failed) {
         showAlert('Importación incompleta', failed === 1
           ? 'No se pudo importar un archivo. Comprueba el formato y el espacio disponible.'
           : 'No se pudieron importar ' + failed + ' archivos. Comprueba el formato y el espacio disponible.');
       }
-      return added.length;
+      return { count: added.length, repeated: repeated.length };
     }).catch(() => {
       showAlert('No se pudieron abrir los archivos', 'Vuelve a seleccionar tus archivos.');
-      return 0;
+      return { count: 0, repeated: 0 };
     }).finally(() => {
       importInProgress.current = false;
       setImporting(false);
     });
-  }, [ready, setLibrary]);
-  const addMusic = useCallback(() => { addFiles(); }, [addFiles]);
+  }, [imports, ready, setLibrary]);
+  const addMusic = useCallback(() => {
+    addFiles().then(({ repeated }) => {
+      if (repeated) showAlert('Ya estaba en tu biblioteca', repeated === 1 ? 'Ese archivo ya lo tenías: no se ha guardado otra vez.'
+        : repeated + ' de esos archivos ya los tenías: no se han guardado otra vez.');
+    });
+  }, [addFiles]);
 
   /** A new playlist, with a song or none. `source` is where an imported one came from. */
   const createPlaylist = useCallback((name, track, source) => {

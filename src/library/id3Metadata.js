@@ -1,7 +1,13 @@
 const maxTagSize = 6 * 1024 * 1024;
 const maxCoverSize = 3 * 1024 * 1024;
-const fields = { TT2: 'title', TIT2: 'title', TP1: 'artist', TPE1: 'artist', TAL: 'album', TALB: 'album' };
+/** @typedef {{ version: number, flags: number, size: number }} Id3Header */
+/** @typedef {{ data: Uint8Array, format: 'jpg' | 'png', type: number }} Id3Picture */
+/** @typedef {{ title?: string, artist?: string, album?: string, cover?: Id3Picture }} Id3Metadata */
 
+/** @type {Record<string, 'title' | 'artist' | 'album' | 'albumArtist'>} */
+const fields = { TT2: 'title', TIT2: 'title', TP1: 'artist', TPE1: 'artist', TP2: 'albumArtist', TPE2: 'albumArtist', TAL: 'album', TALB: 'album' };
+
+/** @param {Uint8Array} bytes @param {number} start @param {number} length */
 function number(bytes, start, length, bits = 8) {
   let result = 0;
   for (let i = start; i < start + length; i++) {
@@ -11,6 +17,7 @@ function number(bytes, start, length, bits = 8) {
   return result;
 }
 
+/** @param {Uint8Array} bytes the first ten of the file @returns {Id3Header | null} */
 export function readId3Header(bytes) {
   if (bytes.length !== 10 || bytes[0] !== 73 || bytes[1] !== 68 || bytes[2] !== 51) return null;
   const version = bytes[3];
@@ -20,6 +27,7 @@ export function readId3Header(bytes) {
   return { version, flags, size };
 }
 
+/** @param {Uint8Array} bytes */
 function undoUnsync(bytes) {
   const result = new Uint8Array(bytes.length);
   let count = 0;
@@ -30,6 +38,7 @@ function undoUnsync(bytes) {
   return result.subarray(0, count);
 }
 
+/** @param {Uint8Array} value @param {number} encoding */
 function decodeText(value, encoding) {
   if (encoding === 0) return String.fromCharCode(...value).split('\0')[0].trim();
   if (encoding === 3) return new TextDecoder().decode(value).split('\0')[0].trim();
@@ -45,6 +54,14 @@ function decodeText(value, encoding) {
   return decoded.trim();
 }
 
+/** What kind of picture some bytes are, or null when it is not one the app shows. @param {Uint8Array} data @returns {'jpg' | 'png' | null} */
+export function pictureFormat(data) {
+  if (data.length < 8) return null;
+  if (data[0] === 255 && data[1] === 216 && data[2] === 255) return 'jpg';
+  return number(data, 0, 4) === 0x89504e47 && number(data, 4, 4) === 0x0d0a1a0a ? 'png' : null;
+}
+
+/** @param {Uint8Array} bytes @param {number} version @returns {Id3Picture | null} */
 function picture(bytes, version) {
   const typeAt = version === 2 ? 4 : bytes.indexOf(0, 1) + 1;
   if (typeAt < 2) return null;
@@ -55,14 +72,13 @@ function picture(bytes, version) {
   for (let i = typeAt + 1; i + width < bytes.length; i += width) {
     if (bytes[i] !== 0 || (width === 2 && bytes[i + 1] !== 0)) continue;
     const data = bytes.subarray(i + width);
-    if (data.length < 8 || data.length > maxCoverSize) return null;
-    if (data[0] === 255 && data[1] === 216 && data[2] === 255) return { data, format: 'jpg', type };
-    if (number(data, 0, 4) === 0x89504e47 && number(data, 4, 4) === 0x0d0a1a0a) return { data, format: 'png', type };
-    return null;
+    const format = data.length <= maxCoverSize ? pictureFormat(data) : null;
+    return format ? { data, format, type } : null;
   }
   return null;
 }
 
+/** @param {Uint8Array} raw what comes after the header @param {Id3Header} header @returns {Id3Metadata} */
 export function readId3Metadata(raw, { version, flags, size }) {
   if (raw.length !== size) return {};
   const bytes = version < 4 && (flags & 0x80) ? undoUnsync(raw) : raw;
@@ -70,7 +86,9 @@ export function readId3Metadata(raw, { version, flags, size }) {
   const frameHeaderSize = version === 2 ? 6 : 10;
   const extendedSize = version > 2 && (flags & 0x40) ? number(bytes, 0, 4, version === 4 ? 7 : 8) : 0;
   const start = flags & 0x40 ? extendedSize + (version === 3 ? 4 : 0) : 0;
+  /** @type {Partial<Record<'title' | 'artist' | 'album' | 'albumArtist', string>>} */
   const metadata = {};
+  /** @type {Id3Picture | undefined} */
   let cover;
   for (let offset = start; offset + frameHeaderSize <= bytes.length;) {
     const key = String.fromCharCode(...bytes.subarray(offset, offset + idSize));
@@ -92,5 +110,7 @@ export function readId3Metadata(raw, { version, flags, size }) {
       cover = picture(frame, version) ?? cover;
     }
   }
-  return { ...metadata, cover };
+  // A song that does not say whose it is may say whose its album is.
+  const { albumArtist, ...own } = metadata;
+  return { ...own, ...(!own.artist && albumArtist ? { artist: albumArtist } : {}), cover };
 }

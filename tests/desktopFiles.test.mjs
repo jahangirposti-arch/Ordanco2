@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import test from 'node:test';
-import { iconParts, versionBlock } from '../desktop/brand.mjs';
+import { closeFuses, iconParts, versionBlock } from '../desktop/brand.mjs';
 import { createDatabases } from '../desktop/main/database.js';
 import { createFiles, fileResponse } from '../desktop/main/files.js';
 import { assetPath, fileParts, origin, typeOf } from '../desktop/main/paths.js';
+import { createPatience } from '../desktop/main/patience.js';
 import { createPreferences } from '../desktop/main/preferences.js';
 
 const documents = origin + '/files/documents/';
@@ -108,6 +109,37 @@ test('the library is in a database that takes what the app gives it, and stays',
   assert.deepEqual(second.storage.keys(), ['theme']);
   assert.equal(second.calls.all('ondarco.db', 'SELECT * FROM songs').length, 2);
   second.closeAll();
+});
+
+test('what the window writes in SQL does not leave its database', async t => {
+  const folder = await inFolder(t);
+  const databases = createDatabases(folder);
+  databases.calls.exec('ondarco.db', 'CREATE TABLE songs (title TEXT)');
+  const outside = join(folder, 'outside.db');
+  for (const sql of [`ATTACH '${outside}' AS other`, `VACUUM INTO '${outside}'`, "ATTACH 'a' || 'b' AS other"]) {
+    assert.throws(() => databases.calls.exec('ondarco.db', sql), /authoriz/, sql);
+    assert.throws(() => databases.calls.run('ondarco.db', sql), /authoriz/, sql);
+  }
+  assert.equal(await stat(outside).catch(() => null), null);
+  // What the library does ask for (sqliteLibrary.js) goes on.
+  for (const sql of ['VACUUM', 'PRAGMA wal_checkpoint(TRUNCATE)', 'CREATE TEMP TABLE kept (id TEXT)', 'PRAGMA user_version=1']) databases.calls.exec('ondarco.db', sql);
+  databases.closeAll();
+});
+
+test('the program cannot be used as Node nor opened to a debugger', () => {
+  const states = text => Buffer.concat([Buffer.from('before dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX'), Buffer.from([1, text.length]), Buffer.from(text + ' after')]);
+  assert.deepEqual(closeFuses(states('101100011')), states('000000011'));
+  assert.deepEqual(closeFuses(states('r0110')), states('r0000'), 'what Electron took away stays away');
+  assert.throws(() => closeFuses(Buffer.from('another program')));
+  assert.throws(() => closeFuses(states('10')));
+});
+
+test('a page that breaks each time is given longer, until it holds', () => {
+  let now = 0;
+  const wait = createPatience([1, 5, 20], 100, () => now);
+  assert.deepEqual([wait(), wait(), wait(), wait()], [1, 5, 20, 20]);
+  now = 101;
+  assert.equal(wait(), 1);
 });
 
 test('what the window remembers survives a file that was cut short', async t => {

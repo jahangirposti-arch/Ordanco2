@@ -28,13 +28,34 @@ async function patiently(ask, signal) {
   }
 }
 
-/** An address of the network that can be asked for: https, and nothing of this computer or its network. */
+const homeAddress = /^(?:0|10|127)\.|^169\.254\.|^172\.(?:1[6-9]|2\d|3[01])\.|^192\.168\.|^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./;
+const homeName = /(?:^|\.)(?:local|internal|localhost|home|lan)$/;
+
+/** Whether a host, as `URL` writes it, is this computer or something of its own network: a router, a printer. @param {string} hostname */
+export function isHome(hostname) {
+  const host = hostname.toLowerCase().replace(/^\[|\]$|\.$/g, '');
+  // An address of the old kind inside one of the new.
+  const [, high, low] = /^::(?:ffff:)?([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(host) ?? [];
+  if (high) return homeAddress.test([parseInt(high, 16) >> 8, parseInt(high, 16) & 255, parseInt(low, 16) >> 8, parseInt(low, 16) & 255].join('.'));
+  if (host.includes(':')) return /^::1?$|^f[cd]|^fe[89ab]/.test(host);
+  return !host.includes('.') || homeAddress.test(host) || homeName.test(host);
+}
+
+/** An address of the network that can be asked for: https, by its name, and nothing of this computer or its network. */
 export function publicUrl(value) {
   let url;
   try { url = new URL(value); } catch { return null; }
   const { protocol, hostname, username, password } = url;
-  if (protocol !== 'https:' || username || password || !hostname.includes('.') || /^[\d.]+$|^\[|\.(?:local|internal|localhost)$/.test(hostname)) return null;
+  if (protocol !== 'https:' || username || password || isHome(hostname) || /^[\d.]+$|^\[/.test(hostname)) return null;
   return url.href;
+}
+
+/**
+ * A server may answer that something is somewhere else, and that place is not looked at by `publicUrl`: it could be the router of
+ * the listener. Said to Electron for every request of the app, it holds for those too. @param {string} address
+ */
+export function leavesHome(address) {
+  try { return !isHome(new URL(address).hostname); } catch { return false; }
 }
 
 /** @param {(input: string, init?: object) => Promise<Response>} fetchImpl */
@@ -89,6 +110,8 @@ export async function streamed(request, fetchImpl) {
 
   const last = Math.min(part.size - 1, range?.end ?? part.size - 1);
   let reader = response.body.getReader();
+  // Whether what is being read has given anything: a server that answers with nothing, once and again, is one that fails.
+  let gave = false;
   let failures = 0;
   const body = new ReadableStream({
     async pull(controller) {
@@ -96,14 +119,24 @@ export async function streamed(request, fetchImpl) {
         try {
           if (!reader) {
             response = await ask(position, true, last);
-            if (response.status >= 500 || response.status === 429) throw new Error('HTTP ' + response.status);
+            if (response.status >= 500 || response.status === 429) {
+              response.body?.cancel().catch(() => {});
+              throw new Error('HTTP ' + response.status);
+            }
             // A link that is refused half way is over (it expired, or belongs to another connection), and one that starts again
             // from the first byte cannot go on from this one.
-            if (response.status !== 206) { controller.error(new Error('HTTP ' + response.status)); return; }
+            const start = contentRange(response.headers.get('content-range'))?.start ?? position;
+            if (response.status !== 206 || start !== position) {
+              response.body?.cancel().catch(() => {});
+              controller.error(new Error('HTTP ' + response.status));
+              return;
+            }
             reader = response.body.getReader();
+            gave = false;
           }
           const { done, value } = await reader.read();
           if (value?.length) {
+            gave = true;
             failures = 0;
             const bytes = value.length > last - position + 1 ? value.subarray(0, last - position + 1) : value;
             position += bytes.length;
@@ -111,6 +144,7 @@ export async function streamed(request, fetchImpl) {
             if (position > last) { reader.cancel().catch(() => {}); controller.close(); }
             return;
           }
+          if (done && !gave) throw new Error('Sin datos');
           if (done) reader = null;
         } catch (error) {
           if (abort.signal.aborted) return;

@@ -15,15 +15,12 @@ import { useFolioTheme } from '../theme/appearance.js';
 import { alpha, corner, fonts, lengthColumn, songRow, spacing, springs, touch } from '../theme/tokens.js';
 import { formatTime } from '../catalog/catalog.js';
 import { splitTitle } from '../catalog/cleanTitle.js';
+import { countryNames } from '../catalog/countryNames.js';
 import { useOnline } from '../app/useOnline.js';
 import { songRow as rowOf } from '../desk/index.js';
 import { remoteCatalogId, remoteCatalogName } from '../catalog/remoteCatalog.js';
 import { playsOffline } from '../library/offline.js';
 import { swipeActionFor } from '../library/swipeActions.js';
-
-// The directory names countries in English and in full ("The United States Of America").
-const countryNames = { US: 'EE. UU.', GB: 'Reino Unido', ES: 'España', MX: 'México', FR: 'Francia', DE: 'Alemania', IT: 'Italia', BR: 'Brasil',
-  NL: 'Países Bajos', CH: 'Suiza', BE: 'Bélgica', RU: 'Rusia', PE: 'Perú', DO: 'Rep. Dominicana' };
 
 // How far a row is dragged for its action, and how far it goes.
 const swipeReach = 76;

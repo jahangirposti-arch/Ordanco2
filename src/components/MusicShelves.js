@@ -175,6 +175,8 @@ export function MoodChips({ chips, value, onChange }) {
 
 // The narrowest a card of "Hecho para ti" is on a computer.
 const deskCard = 300;
+// In one narrower than this the covers give way, or "Descubrimiento" would be cut in the middle of the word.
+const roomyCard = 350;
 
 /** "Hecho para ti": Daylist, Descubrimiento semanal and Radar de novedades, each a collage of its covers. */
 export function MadeForYou({ playlists, layout, nav }) {
@@ -187,6 +189,7 @@ export function MadeForYou({ playlists, layout, nav }) {
   if (playlists.length === 1 || layout.desk) {
     const across = Math.min(playlists.length, Math.max(1, Math.floor((layout.contentWidth + spacing.md) / (deskCard + spacing.md))));
     const width = Math.floor((layout.contentWidth - spacing.md * (across - 1)) / across);
+    const collage = !layout.desk ? 96 : width < roomyCard ? 80 : 112;
     return (
       <>
         {header}
@@ -194,7 +197,7 @@ export function MadeForYou({ playlists, layout, nav }) {
           {playlists.map(item => (
             <PressableScale key={item.id} accessibilityRole="button" accessibilityLabel={`Abrir ${item.title}`} onPress={() => nav.openMix(item)} {...longPress(() => nav.showEntryMenu(item))}
               style={[ui.wideMix, layout.desk && { width, padding: spacing.sm, paddingEnd: spacing.lg, borderRadius: corner.lg, backgroundColor: color.listFill }]}>
-              <ArtworkCollage tracks={item.tracks} size={layout.desk ? 112 : 96} />
+              <ArtworkCollage tracks={item.tracks} size={collage} />
               <View style={styles.grow}>
                 <Text style={[styles.trackTitle, ui.wideMixTitle]} numberOfLines={layout.largeText ? undefined : 2}>{item.title}</Text>
                 <Text style={styles.muted} numberOfLines={layout.largeText ? undefined : 2}>{`${item.kind}, ${item.tracks.length} canciones`}</Text>

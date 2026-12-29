@@ -294,7 +294,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   const tracks = useMemo(() => [...localTracks, ...library.onlineTracks.filter(entry => entry.title)], [localTracks, library.onlineTracks]);
   const tracksById = useMemo(() => new Map(tracks.map(entry => [entry.id, entry])), [tracks]);
   const editable = ready;
-  const actions = useLibraryActions({ setLibrary, tracksById, editable, ready });
+  const actions = useLibraryActions({ setLibrary, tracksById, imports: library.imports, editable, ready });
 
   // Audius trends feed the local mixes (Hecho para ti) alongside your history.
   const trend = useCatalogResults({ mode: 'genre', query: '' });
@@ -321,23 +321,22 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
       listening.flush();
     };
   }, [listening]);
-  const onEvent = useCallback(event => listening.add(event), [listening]);
+  const { privateUntil } = library.preferences;
+  const isPrivate = useCallback((at = Date.now()) => (privateUntil ?? 0) > at, [privateUntil]);
+  const onEvent = useCallback(event => listening.add({ ...event, private: isPrivate(event.at) }), [listening, isPrivate]);
   const recommendNext = useCallback(({ session }) =>
     uniqueRecordings([...mixes.similar, ...mixes.daily, ...mixes.weekly], session.heard)[0] ?? null, [mixes]);
   // Audio quality follows the network: Wi-Fi uses the main setting, mobile data its own, and Ahorro de datos asks for the light one.
   // A long song played again picks up where it was left, with a way to start it over (resumePoint.js).
   const startOver = useRef(null);
   const historyById = useMemo(() => new Map(library.history.map(entry => [entry.track.id, entry])), [library.history]);
-  const resumeAt = useCallback(entry => {
-    const seconds = resumePoint(historyById.get(entry.id), entry);
-    if (seconds) {
-      setFeedback({ text: `Sigue donde lo dejaste: ${longTime(seconds)}.`, action: 'Desde el principio', onAction: () => {
-        startOver.current?.();
-        setFeedback('');
-      } });
-    }
-    return seconds;
-  }, [historyById]);
+  const resumeAt = useCallback(entry => resumePoint(historyById.get(entry.id), entry), [historyById]);
+  const onResume = useCallback(seconds => {
+    setFeedback({ text: `Sigue donde lo dejaste: ${longTime(seconds)}.`, action: 'Desde el principio', onAction: () => {
+      startOver.current?.();
+      setFeedback('');
+    } });
+  }, []);
   const network = useNetworkState();
   const cellular = network.type === NetworkStateType.CELLULAR;
   const { audioQuality, cellularQuality, dataSaver, haptics, hideUnplayable, restoreSession } = library.preferences;
@@ -366,7 +365,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
     audioQuality: effectiveQuality, recommendNext, restoreSession,
     normalizeVolume: library.preferences.normalizeVolume !== false, crossfade: library.preferences.crossfade ?? 0,
     // Where the bar moves the phone's volume, the app adds no level of its own: one chosen before would have no way back.
-    volume: movesSystemVolume ? 1 : library.preferences.volume ?? 1, resumeAt, coverAddress, onReserve });
+    volume: movesSystemVolume ? 1 : library.preferences.volume ?? 1, resumeAt, onResume, isPrivate, coverAddress, onReserve });
   const audio = useShownPlayer(player);
   const { track, session, play: playTrack, playShuffled, dispatchQueue, togglePlayback, clearSession } = audio;
   const playbackNotice = usePlaybackNotice(audio);
@@ -1313,8 +1312,12 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
     addMusicFiles: (assets, listId) => {
       const list = library.lists.find(item => item.id === listId);
       setFeedback(assets.length === 1 ? 'Añadiendo el archivo…' : `Añadiendo ${assets.length} archivos…`);
-      actions.addFiles(assets, list?.id).then(count => {
-        setFeedback(!count ? '' : list ? `${count === 1 ? '1 canción' : `${count} canciones`} en «${list.title}».` : { text: count === 1 ? 'Archivo añadido a tu biblioteca.' : `${count} archivos añadidos a tu biblioteca.`,
+      actions.addFiles(assets, list?.id).then(({ count, repeated }) => {
+        const placed = count + repeated;
+        if (!placed) setFeedback('');
+        else if (list) setFeedback(`${placed === 1 ? '1 canción' : `${placed} canciones`} en «${list.title}».`);
+        else if (!count) setFeedback(repeated === 1 ? 'Ese archivo ya lo tenías.' : 'Esos archivos ya los tenías.');
+        else setFeedback({ text: count === 1 ? 'Archivo añadido a tu biblioteca.' : `${count} archivos añadidos a tu biblioteca.`,
           action: 'Ver', onAction: () => { setFeedback(''); uncover(); openLibrarySection('Archivos'); } });
       });
     },
@@ -1391,9 +1394,11 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   function renderTab(id, active, inset = bottomInset) {
     const stack = stacks[id];
     const top = stack.at(-1);
+    // The page to be read and used, as soon as the one over it sets off.
+    const reached = stack.findLast(entry => entry.page !== leavingPage);
     return <>
       <ChromeContext.Provider value={active && !top ? chromeContext : null}>
-        <View style={styles.grow} accessibilityElementsHidden={!!top} importantForAccessibility={top ? 'no-hide-descendants' : 'auto'}>
+        <View style={styles.grow} accessibilityElementsHidden={!!reached} importantForAccessibility={reached ? 'no-hide-descendants' : 'auto'}>
           <ErrorBoundary><Behind hidden={!active || !!top || covered}>{renderRoot(id, inset)}</Behind></ErrorBoundary>
         </View>
       </ChromeContext.Provider>
@@ -1401,7 +1406,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
         const onTop = entry === top;
         return (
           <ChromeContext.Provider key={entry.page} value={active && onTop ? chromeContext : null}>
-            <View pointerEvents="box-none" style={ui.route} accessibilityElementsHidden={!onTop} importantForAccessibility={onTop ? 'auto' : 'no-hide-descendants'}>
+            <View pointerEvents="box-none" style={ui.route} accessibilityElementsHidden={entry !== reached} importantForAccessibility={entry === reached ? 'auto' : 'no-hide-descendants'}>
               <RouteScreen onTop={onTop} onBack={() => removePage(entry.page)} onLeaving={() => setLeavingPage(entry.page)} handle={active && onTop ? topPage : undefined}
                 lift={edgeToEdge && coverRoutes.has(entry.type) ? entry.lift : undefined}><PageColours page={entry.page} onTheme={setPageTheme}><ErrorBoundary onBack={nav.goBack}><Behind hidden={!active || !onTop || covered}>{renderRoute(entry, inset)}</Behind></ErrorBoundary></PageColours></RouteScreen>
             </View>

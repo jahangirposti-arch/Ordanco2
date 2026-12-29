@@ -38,6 +38,22 @@ export function versionBlock(version, texts) {
   ] });
 }
 
+// What Electron looks for in its own program to know what it may do, and the place of each thing after it: '0' is no and '1' is yes.
+const fuseMark = Buffer.from('dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX');
+// To be used as Node to run anything with the name of the app, to take options from the environment, and to be opened to a debugger.
+const closedFuses = [0, 2, 3];
+
+/** Takes away from a copy of Electron what is only for making programs. @param {Buffer} program it is changed in place */
+export function closeFuses(program) {
+  const at = program.indexOf(fuseMark);
+  if (at < 0 || program.indexOf(fuseMark, at + 1) >= 0) throw new Error('No se encontraron los permisos de Electron.');
+  const [version, count] = [program[at + fuseMark.length], program[at + fuseMark.length + 1]];
+  if (version !== 1 || count <= Math.max(...closedFuses)) throw new Error('Los permisos de Electron son otros.');
+  // One that is neither yes nor no was taken away from Electron.
+  for (const fuse of closedFuses) if (program[at + fuseMark.length + 2 + fuse] === 0x31) program[at + fuseMark.length + 2 + fuse] = 0x30;
+  return program;
+}
+
 // The pictures of the app get numbers of their own, and those that were in the program go.
 const firstPicture = 500;
 

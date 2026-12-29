@@ -68,7 +68,7 @@ import { keepCover } from './videoThumbnails.js';
 /** @typedef {{seconds: number, plays: number, completed: number, skipped: number}} ListeningTotals */
 /** @typedef {'start' | 'listen' | 'complete' | 'skip'} EventType */
 /** @typedef {ListeningTotals & {track: FolioTrack, lastPlayedAt: number, lastActivityAt: number, position: number, lastEventType?: EventType, lastEventId: string}} HistoryEntry */
-/** @typedef {{type: string, track: FolioTrack, at?: number, position?: number, seconds?: number, listenedSeconds?: number, id?: string, eventId?: string}} ListeningEvent */
+/** @typedef {{type: string, track: FolioTrack, at?: number, position?: number, seconds?: number, listenedSeconds?: number, id?: string, eventId?: string, private?: boolean}} ListeningEvent */
 /**
  * @typedef {{theme: string, autoplay: boolean, radio: boolean, historyEnabled: boolean, audioQuality: 'best' | 'light',
  *   cellularQuality: 'best' | 'light', dataSaver: boolean, haptics: boolean, ambientPlayer: boolean, hideUnplayable: boolean, restoreSession: boolean,
@@ -80,7 +80,7 @@ import { keepCover } from './videoThumbnails.js';
  */
 /** @typedef {{name: string, photo?: string}} Profile */
 /** @typedef {{id: string, title: string, ids: string[], description?: string, cover?: string, scene?: string, letters?: string, sort?: string, source?: string}} Playlist */
-/** @typedef {{id: string, filename: string, title?: string, artist?: string, album?: string, metadataRead?: boolean, coverFormat?: string}} ImportedTrack */
+/** @typedef {{id: string, filename: string, title?: string, artist?: string, album?: string, duration?: number, metadataRead?: boolean, coverFormat?: string}} ImportedTrack */
 /** @typedef {import('./playlistFolders.js').PlaylistFolder} PlaylistFolder */
 /** @typedef {{saved: string[], lists: Playlist[], folders: PlaylistFolder[], imports: ImportedTrack[], onlineTracks: FolioTrack[], savedAlbums: SavedAlbum[], followedArtists: ArtistProfile[], searchHistory: string[], history: HistoryEntry[], hidden: string[], totals: ListeningTotals, listeningDays: Record<string,{seconds:number,plays:number}>, preferences: Preferences, profile: Profile}} Library */
 /** @typedef {{getItem: (key: string) => string | null | Promise<string | null>, setItem: (key: string, value: string) => void | Promise<void>}} LibraryStorage */
@@ -97,7 +97,7 @@ export const isLibraryRecording = id => typeof id === 'string' && (Boolean(remot
 export const librarySectionIds = ['Playlists', 'Canciones', 'Álbumes', 'Artistas', 'Archivos'];
 const sectionSet = new Set(librarySectionIds);
 const searchLimit = 16;
-const themes = new Set(['system', 'light', 'dark', 'amoled']);
+const themes = new Set(['system', 'light', 'dark', 'amoled', 'silver']);
 /** @type {WeakMap<LibraryStorage, Promise<void>>} */
 const writesByStorage = new WeakMap();
 /** @type {Readonly<Record<string, EventType>>} */
@@ -152,6 +152,23 @@ const savableAlbum = id => isAudiusId(id) || mbAlbum.test(String(id)) || isYouTu
 const followableArtist = id => isAudiusId(id) || mbArtist.test(String(id)) || isYouTubeArtistId(id);
 /** @param {{id: string}} entry */
 const providerReference = entry => ({ id: entry.id });
+// What the pages write of an album or an artist, and the addresses of their pictures.
+const textDetails = ['title', 'name', 'artist', 'artistId', 'handle', 'kind', 'mbid', 'artworkUrl', 'thumbnailUrl'];
+const listDetails = ['artworkUrls', 'artworkLargeUrls', 'thumbnailUrls', 'genres'];
+
+/**
+ * An album or an artist of a backup, or of another device, without the details that are not what they should be: one that is
+ * drawn as it came, and is not a text, stops the whole app each time it opens.
+ * @template {{id: string}} T @param {T} entry @returns {T}
+ */
+function soundDetails(entry) {
+  const given = /** @type {Record<string, unknown>} */ (entry);
+  const wrong = new Set([
+    ...textDetails.filter(key => given[key] != null && typeof given[key] !== 'string'),
+    ...listDetails.filter(key => given[key] != null && !(Array.isArray(given[key]) && given[key].every(item => typeof item === 'string'))),
+  ]);
+  return wrong.size ? /** @type {T} */ (Object.fromEntries(Object.entries(given).filter(([key]) => !wrong.has(key)))) : entry;
+}
 /** @param {{id: string}} entry */
 const savedAlbumReference = entry => ({ id: entry.id, kind: 'album' });
 
@@ -400,9 +417,9 @@ export function normalizeLibrary(raw, keepMetadata = false) {
     onlineTracks: array(stored.onlineTracks).filter(entry => isLibraryRecording(entry?.id))
       .map(entry => keepMetadata ? trackSnapshot(entry) ?? providerReference(entry) : providerReference(entry)),
     savedAlbums: array(stored.savedAlbums).filter(entry => savableAlbum(entry?.id))
-      .map(entry => keepMetadata ? entry : savedAlbumReference(entry)),
+      .map(entry => keepMetadata ? soundDetails(entry) : savedAlbumReference(entry)),
     followedArtists: array(stored.followedArtists).filter(entry => followableArtist(entry?.id))
-      .map(entry => keepMetadata ? entry : providerReference(entry)),
+      .map(entry => keepMetadata ? soundDetails(entry) : providerReference(entry)),
     searchHistory: textList(stored.searchHistory, searchLimit).map(query => label(query, 160)).filter(Boolean),
     hidden: textList(stored.hidden, 500),
     history, totals, listeningDays: normalizeListeningDays(stored.listeningDays), preferences: initialLibrary.preferences, profile: initialLibrary.profile,
@@ -546,8 +563,9 @@ export function searchSuggestions(library, query, limit = 6) {
 
 /** @param {Library} library @param {ListeningEvent | null | undefined} event */
 export function recordListening(library, event) {
-  if (!library.preferences.historyEnabled || !event
-    || isPrivateSession(library, typeof event.at === 'number' && Number.isFinite(event.at) ? event.at : Date.now())) return library;
+  if (!library.preferences.historyEnabled || !event) return library;
+  // Whether it was private is known when it is heard: by the time it is written down, the session may have begun or ended.
+  if (event.private ?? isPrivateSession(library, typeof event.at === 'number' && Number.isFinite(event.at) ? event.at : Date.now())) return library;
   const type = eventType(event.type);
   const track = trackSnapshot(event.track);
   if (!type || !track?.title) return library;

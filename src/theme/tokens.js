@@ -56,6 +56,16 @@ export const palettes = {
     glassSurface: 'rgba(17, 21, 21, .95)', glassStroke: 'rgba(243, 238, 230, .13)', glassDense: 'rgba(10, 12, 12, .55)', glassBed: 'rgba(15, 18, 18, .42)', listFill: 'rgba(243, 238, 230, .06)',
     scrim: 'rgba(0, 0, 0, .72)', glow: '#000000', shadow: '#000000',
   },
+  // Black and polished silver: no colour but those of the covers. What is chosen is a cooler, bluer silver than the type.
+  silver: {
+    paper: '#000000', wash: '#0D0E10', dark: '#17191C', elevated: '#22252A',
+    ink: '#F4F5F7', soft: '#B8BDC5', faint: '#8F959E', line: '#1A1C20', lineStrong: '#4B5058', track: '#6B717B',
+    accent: '#AFC1D6', onAccent: '#0C1118', accentSoft: 'rgba(175, 193, 214, .16)', danger: '#FF7F90',
+    glass: 'rgba(12, 13, 15, .985)', glassVeil: 'rgba(14, 15, 18, .7)', glassClearVeil: 'rgba(0, 0, 0, .28)',
+    glassEdge: 'rgba(226, 232, 240, .16)', glassHighlight: 'rgba(226, 232, 240, .18)',
+    glassSurface: 'rgba(20, 22, 25, .95)', glassStroke: 'rgba(226, 232, 240, .18)', glassDense: 'rgba(12, 13, 15, .55)', glassBed: 'rgba(18, 20, 23, .42)', listFill: 'rgba(226, 232, 240, .07)',
+    scrim: 'rgba(0, 0, 0, .72)', glow: '#000000', shadow: '#000000',
+  },
 };
 
 /** The same palette with every text and line one step stronger, for whoever asks for more contrast. */

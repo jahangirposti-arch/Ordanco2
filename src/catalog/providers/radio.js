@@ -1,3 +1,4 @@
+import { countryNames } from '../countryNames.js';
 import { remoteCatalogId, remotePlaceholder } from '../remoteCatalog.js';
 
 /**
@@ -71,7 +72,9 @@ export function normalizeStation(raw) {
   const tags = text(raw.tags, 400).split(',').map(tag => tag.trim()).filter(tag => tag && tag.length <= 32).slice(0, 6);
   const codec = text(raw.codec, 16).toUpperCase();
   const bitrate = Number.isFinite(Number(raw.bitrate)) && Number(raw.bitrate) > 0 ? Math.round(Number(raw.bitrate)) : 0;
-  const country = text(raw.country, 60);
+  const countryCode = text(raw.countrycode, 2).toUpperCase() || undefined;
+  // As it is said in the app: the player shows it where a song has its artist.
+  const country = countryNames[countryCode] ?? text(raw.country, 60);
   const format = [codec && codec !== 'UNKNOWN' ? codec : '', bitrate ? `${bitrate} kbps` : ''].filter(Boolean).join(' · ');
   return {
     id: `radio:${uuid}`,
@@ -83,7 +86,7 @@ export function normalizeStation(raw) {
     genre: tags[0] ? capitalize(tags[0]) : undefined,
     tags,
     country,
-    countryCode: text(raw.countrycode, 2).toUpperCase() || undefined,
+    countryCode,
     language: text(raw.language, 80) || undefined,
     homepage,
     creditUrl: homepage,

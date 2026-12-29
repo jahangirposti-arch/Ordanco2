@@ -17,6 +17,16 @@ test('reads the original front artwork and text from the bundled ID3v2.2 recordi
   assert.deepEqual(readId3Metadata(file.subarray(10, 100), header), {});
 });
 
+test('the artist of the album stands for that of a song which does not say it', () => {
+  const makeFrame = (key, value) => Buffer.concat([Buffer.from(key), Buffer.from([0, 0, 0, value.length + 1, 0, 0, 3]), Buffer.from(value)]);
+  const read = (...frames) => {
+    const body = Buffer.concat(frames);
+    return readId3Metadata(body, readId3Header(Buffer.from([73, 68, 51, 4, 0, 0, 0, 0, 0, body.length])));
+  };
+  assert.deepEqual(read(makeFrame('TPE2', 'Varios')), { artist: 'Varios', cover: undefined });
+  assert.deepEqual(read(makeFrame('TPE2', 'Varios'), makeFrame('TPE1', 'Ana')), { artist: 'Ana', cover: undefined });
+});
+
 test('reads a UTF-8 title and picks the true front cover when multiple pictures are embedded', () => {
   const jpeg = Buffer.from([255, 216, 255, 224, 1, 2, 255, 217]);
   const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);

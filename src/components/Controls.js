@@ -400,6 +400,8 @@ export function SettingRow({ icon, label, detail, value, onPress, toggle, onTogg
   const { color, styles, scheme } = useFolioTheme();
   const isToggle = typeof toggle === 'boolean';
   const isChoice = typeof selected === 'boolean';
+  // On a phone it is inside its groove; in a window it is taller, and a dark one would be lost over a dark row.
+  const thumbInWindow = scheme === 'light' ? color.onAccent : color.ink;
   const content = (
     <>
       {icon ? <Feather accessible={false} name={icon} size={20} color={destructive ? color.danger : accent ? color.accent : color.ink} /> : null}
@@ -412,7 +414,7 @@ export function SettingRow({ icon, label, detail, value, onPress, toggle, onTogg
         <Switch accessibilityLabel={label} accessibilityHint={detail} value={toggle} disabled={disabled}
           onValueChange={next => { selection(); onToggle(next); }}
           trackColor={{ false: color.track, true: color.accent }} thumbColor={toggle ? color.onAccent : scheme === 'light' ? color.elevated : color.ink}
-          {...(Platform.OS === 'web' ? { activeThumbColor: color.onAccent } : null)} />
+          {...(Platform.OS === 'web' ? { activeThumbColor: thumbInWindow } : null)} />
       ) : isChoice ? (selected ? <Feather accessible={false} name="check" size={19} color={color.accent} /> : null)
         : onPress ? <Feather accessible={false} name={role === 'link' ? 'external-link' : 'chevron-right'} size={17} color={color.faint} /> : null}
     </>

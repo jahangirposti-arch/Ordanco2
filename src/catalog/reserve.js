@@ -1,3 +1,5 @@
+import { after } from '../services/steadyTimer.js';
+
 /**
  * Asks for something and, when that fails or keeps one waiting, asks the reserve too: the first that has something gives it. With
  * nothing from either, the error is the one of what was asked first.
@@ -24,11 +26,10 @@ export async function withReserve(ask, reserve, { health, signal, patience = Inf
     failure = error ?? new Error('Sin respuesta');
     return null;
   });
-  /** @type {any} */
-  let timer;
-  const late = Number.isFinite(patience) ? new Promise(resolve => { timer = setTimeout(resolve, patience, null); }) : first;
+  let stopWaiting = () => {};
+  const late = Number.isFinite(patience) ? new Promise(resolve => { stopWaiting = after(patience, () => resolve(null)); }) : first;
   const answer = await Promise.race([first, late]);
-  clearTimeout(timer);
+  stopWaiting();
   if (answer) return answer.value;
   if (signal?.aborted) throw failure ?? Object.assign(new Error('Consulta cancelada'), { name: 'AbortError' });
 

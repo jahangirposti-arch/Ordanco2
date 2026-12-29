@@ -14,6 +14,10 @@ const playbackCode = transformSync(readFileSync(new URL('../src/playback/usePlay
   configFile: false,
   plugins: ['@babel/plugin-transform-modules-commonjs'],
 }).code;
+const timerCode = transformSync(readFileSync(new URL('../src/services/steadyTimer.js', import.meta.url), 'utf8'), {
+  configFile: false,
+  plugins: ['@babel/plugin-transform-modules-commonjs'],
+}).code;
 
 const local = { id: 'local', title: 'Local', artist: 'Folio', duration: 300, source: 71 };
 const remote = {
@@ -28,6 +32,13 @@ const initialStatus = {
 // Drive the hook's effects with deterministic storage, lifecycle and native-player events.
 function createHarness({ saved = null, getTracks = async () => [], resolve, sourceError, onEvent, openVideo,
   entities = [], getRecording = async () => null, now = Date.now, platform = 'android', youtubeAudio, crossfade = 0, volume, forgotten = [], reserve } = {}) {
+  // Android stops every timer of JavaScript while the app is not on the screen: `awake` false does the same.
+  let awake = true;
+  const timers = {
+    setTimeout: (run, ms, ...values) => setTimeout(() => { if (awake) run(...values); }, ms),
+    setInterval: (run, ms, ...values) => setInterval(() => { if (awake) run(...values); }, ms),
+    clearTimeout, clearInterval,
+  };
   const listeners = new Set();
   const replacements = [];
   const slots = [];
@@ -177,13 +188,16 @@ function createHarness({ saved = null, getTracks = async () => [], resolve, sour
       resolvePlayback: resolve ?? (async track => track.source ?? track.id),
     },
   };
+  const steadyTimer = {};
+  runInNewContext(timerCode, { exports: steadyTimer, Date: { now }, ...timers }, { filename: 'steadyTimer.js' });
+  dependencies['../services/steadyTimer.js'] = steadyTimer;
   const exports = {};
   runInNewContext(playbackCode, {
-    exports, require: name => dependencies[name], Date: { now }, AbortController, setTimeout, clearTimeout, setInterval, clearInterval,
+    exports, require: name => dependencies[name], Date: { now }, AbortController, ...timers,
   }, { filename: 'usePlayback.js' });
   const props = { localTracks: [local], libraryReady: true, onEvent, openVideo, crossfade, volume };
-  async function settle() {
-    for (let attempt = 0; attempt < 20; attempt++) {
+  async function settle(rounds = 20) {
+    for (let attempt = 0; attempt < rounds; attempt++) {
       if (dirty) {
         dirty = false;
         index = 0;
@@ -194,7 +208,7 @@ function createHarness({ saved = null, getTracks = async () => [], resolve, sour
       }
       await new Promise(resolve => setImmediate(resolve));
     }
-    assert.equal(dirty, false, 'Effects quiesce after playback updates');
+    if (rounds >= 20) assert.equal(dirty, false, 'Effects quiesce after playback updates');
   }
   return {
     get playback() { return rendered; },
@@ -203,6 +217,8 @@ function createHarness({ saved = null, getTracks = async () => [], resolve, sour
     /** The app draws the hook again with other options. */
     setProps(next) { Object.assign(props, next); dirty = true; },
     replacements, standbyReplacements, lockScreen, settle,
+    /** The screen goes off, or on again. */
+    setAwake(next) { awake = next; },
     decks: decks.map(deck => ({ get player() { return deck.player; }, get volume() { return deck.volume; }, status: deck.update,
       // Changes with no report of it, as a native player that stopped reporting.
       quietly: patch => { deck.status = { ...deck.status, ...patch }; },
@@ -743,6 +759,196 @@ test('a crossfade overlaps the ending song, still playing on its player, with th
   assert.equal(app.decks[1].volume, 1);
   assert.equal(app.playback.status.playing, true);
   assert.ok(events.includes('start:' + second.id));
+});
+
+const pair = [
+  { id: 'audius:First', providerId: 'audius', title: 'First', artist: 'Folio', duration: 180 },
+  { id: 'audius:Second', providerId: 'audius', title: 'Second', artist: 'Folio', duration: 180 },
+];
+const waitFor = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+/** The app with the first song of `pair` sounding, a clock that the test moves, and the second song loaded when `at` is near the end. */
+async function playPair(t, options = {}, at = 150) {
+  const time = { now: 1_000_000 };
+  const app = createHarness({ now: () => time.now, resolve: async track => ({ uri: 'https://audio.example/' + track.id }), ...options });
+  t.after(app.cleanup);
+  if (options.resumeAt) app.setProps({ resumeAt: options.resumeAt });
+  await app.settle();
+  app.playback.play(pair[0], options.songs ?? pair);
+  await app.settle();
+  app.status({ currentTime: at });
+  await app.settle();
+  return { app, time };
+}
+
+test('with the screen off a crossfade goes on with what the players report', async t => {
+  const { app, time } = await playPair(t, { crossfade: 6 });
+  app.setAwake(false);
+  app.fireState('background');
+  app.status({ currentTime: 175 });
+  await app.settle();
+  assert.equal(app.playback.track.id, pair[1].id);
+  for (let step = 1; step <= 5; step++) {
+    time.now += 500;
+    app.decks[1].status({ currentTime: step / 2 });
+    await app.settle();
+  }
+  assert.ok(app.decks[1].volume > .4 && app.decks[1].volume < .6, 'half the way: ' + app.decks[1].volume);
+  assert.ok(app.decks[0].volume > .4 && app.decks[0].volume < .6, 'half the way: ' + app.decks[0].volume);
+  time.now += 2600;
+  app.decks[1].status({ currentTime: 5.1 });
+  await app.settle();
+  assert.equal(app.decks[1].volume, 1, 'the next song is heard');
+  assert.equal(app.decks[0].player.playing, false);
+  assert.equal(app.replacements.at(-1), null, 'the ending song is over');
+});
+
+test('with the screen off the sleep timer lowers the music and stops it', async t => {
+  const { app, time } = await playPair(t, {}, 10);
+  app.playback.setSleepTimer(1);
+  await app.settle();
+  app.setAwake(false);
+  app.fireState('background');
+  time.now += 56_000;
+  app.status({ currentTime: 66 });
+  await app.settle();
+  time.now += 500;
+  app.status({ currentTime: 66.5 });
+  await app.settle();
+  assert.ok(app.decks[0].volume < .5, 'the last seconds go down: ' + app.decks[0].volume);
+  time.now += 4000;
+  app.status({ currentTime: 70.5 });
+  await app.settle();
+  assert.equal(app.decks[0].player.playing, false);
+  assert.equal(app.playback.sleep, null);
+  assert.equal(app.decks[0].volume, 1, 'and the music that is asked for later is whole');
+});
+
+test('with the screen off the second of the song is still written down', async t => {
+  const { app, time } = await playPair(t, {}, 10);
+  await waitFor(250);
+  app.setAwake(false);
+  for (let second = 11; second <= 21; second++) {
+    time.now += 1000;
+    app.status({ currentTime: second });
+    await app.settle();
+  }
+  assert.ok(JSON.parse(app.saved).seconds >= 18, app.saved);
+});
+
+test('a long song that goes on where it was left waits for its turn instead of sounding under the one before', async t => {
+  const { app } = await playPair(t, { crossfade: 6, resumeAt: track => (track.id === pair[1].id ? 100 : 0) });
+  app.status({ currentTime: 175 });
+  await app.settle();
+  assert.equal(app.playback.track.id, pair[0].id);
+  assert.equal(app.decks[1].player.playing, false);
+  app.status({ didJustFinish: true, playing: false, currentTime: 180 });
+  await app.settle();
+  assert.equal(app.playback.track.id, pair[1].id);
+  assert.equal(app.playback.status.playing, true);
+  assert.equal(app.playback.status.currentTime, 100);
+  assert.equal(app.decks.filter(deck => deck.player.playing).length, 1, 'only one of the players sounds');
+});
+
+test('nothing is left sounding when a crossfade is stopped as it starts', async t => {
+  const third = { ...pair[1], id: 'audius:Third', title: 'Third' };
+  for (const [stop, sounding] of [
+    [app => app.playback.togglePlayback(), 0],
+    [app => app.playback.beginPreview(), 0],
+    [app => app.playback.skip(1), 1],
+    [app => app.playback.play(third, [third]), 1],
+  ]) {
+    const { app } = await playPair(t, { crossfade: 6, songs: [...pair, third] });
+    app.status({ currentTime: 175 });
+    // The next song sounds already, and the app has not taken it over yet.
+    await app.settle(1);
+    assert.equal(app.decks[1].player.playing, true);
+    stop(app);
+    await app.settle();
+    assert.equal(app.decks.filter(deck => deck.player.playing).length, sounding, String(stop));
+  }
+});
+
+test('the sleep timer lowers a crossfade as a whole, and the next song too', async t => {
+  const { app, time } = await playPair(t, { crossfade: 6 });
+  app.playback.setSleepTimer(1);
+  await app.settle();
+  time.now += 56_000;
+  app.setAwake(false);
+  app.status({ currentTime: 175 });
+  await app.settle();
+  time.now += 500;
+  app.decks[1].status({ currentTime: .5 });
+  await app.settle();
+  const [ending, rising] = app.decks.map(deck => deck.volume);
+  assert.ok(ending < .5 && rising < .1, `${ending} and ${rising}`);
+  time.now += 1500;
+  app.decks[1].status({ currentTime: 2 });
+  await app.settle();
+  assert.ok(app.decks.every(deck => deck.volume < .26), 'neither goes back up');
+  time.now += 2500;
+  app.decks[1].status({ currentTime: 4.5 });
+  await app.settle();
+  assert.equal(app.decks.filter(deck => deck.player.playing).length, 0);
+});
+
+test('where a long song was left is said once, when it goes on from there', async t => {
+  const said = [];
+  const app = createHarness({ crossfade: 6, resolve: async track => ({ uri: 'https://audio.example/' + track.id }) });
+  t.after(app.cleanup);
+  app.setProps({ resumeAt: track => (track.id === pair[1].id ? 100 : 0), onResume: seconds => said.push(seconds) });
+  await app.settle();
+  app.playback.play(pair[0], pair);
+  await app.settle();
+  for (const currentTime of [150, 170, 175, 177]) {
+    app.status({ currentTime });
+    await app.settle();
+  }
+  assert.deepEqual(said, [], 'looking at what comes next says nothing');
+  app.playback.skip(1);
+  await app.settle();
+  assert.deepEqual(said, [100]);
+});
+
+test('what is heard in a private session is not in what the app finds when it opens again', async t => {
+  const third = { ...pair[1], id: 'audius:Third', title: 'Third' };
+  let privately = false;
+  const catalog = [...pair, third];
+  const options = { resolve: async track => ({ uri: 'https://audio.example/' + track.id }), getTracks: async ids => catalog.filter(track => ids.includes(track.id)) };
+  const app = createHarness(options);
+  t.after(app.cleanup);
+  app.setProps({ isPrivate: () => privately });
+  await app.settle();
+  app.playback.play(pair[0], [pair[0]]);
+  await app.settle();
+  app.fireState('background');
+  await app.settle();
+  const before = app.saved;
+  assert.equal(JSON.parse(before).current, pair[0].id);
+
+  privately = true;
+  app.playback.play(pair[1], [pair[1], third]);
+  await app.settle();
+  app.status({ currentTime: 60 });
+  app.fireState('background');
+  await app.settle();
+  assert.equal(app.saved, before, 'the player is found as it was before the session');
+  assert.equal(app.playback.track.id, pair[1].id);
+
+  privately = false;
+  app.playback.skip(1);
+  await app.settle();
+  app.fireState('background');
+  await app.settle();
+  const after = JSON.parse(app.saved);
+  assert.equal(after.current, third.id);
+  assert.ok(![...after.history, ...after.heard].includes(pair[1].id), app.saved);
+  assert.ok(app.playback.session.history.some(track => track.id === pair[1].id), 'the button for the one before still finds it');
+
+  privately = true;
+  app.playback.clearSession();
+  await app.settle();
+  assert.equal(app.saved, null, 'an empty player is kept as it is');
 });
 
 test('a kept YouTube link that no longer opens is forgotten and a fresh one plays, without the video player', async t => {

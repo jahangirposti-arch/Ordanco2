@@ -1,0 +1,164 @@
+# Ondarco · engineering audit
+
+29 December 2026 · branch `auditoria-integral`, from `main` at `5208b86`. Changes are not committed.
+
+**In short.** The app was in good condition: lint, types and all 541 tests passed before any change. The audit still found real faults, mostly in playback with the Android screen off, the keyboard on Windows, the private session and local files. They are fixed and have tests. Windows was run and tested for real. **iOS, iPadOS and Android were not**: this computer has no Android SDK and no Mac, so there only the shared logic and the JavaScript bundles are proven.
+
+## How things were checked
+
+| Mark | Meaning |
+| --- | --- |
+| **Verified** | Used in the real app during this audit |
+| **Tests** | Covered by automated tests, not used by hand on that platform |
+| **Not verified** | The code is there; nobody ran it in this audit |
+| **N/A** | Does not exist on that platform, on purpose |
+
+## A. Project overview
+
+One Expo app (SDK 58.1.5, React Native 0.88.2, React 19.3.0, Reanimated 4.7.1, expo-audio 58.0.12 with a patch) in JavaScript with JSDoc types. Phones and tablets run it natively. Windows runs the same code inside Electron 45.8.2 (`desktop/`), where `desktop/bridge` stands in for the native modules. The `web` platform in the configuration exists only for that window: there is no website and no macOS version, and none was added.
+
+- **Audio**: two players that swap roles, needed for preloading and crossfade. It was already so.
+- **Data**: SQLite for the library, AsyncStorage for the playback session. No accounts, no server of its own.
+- **Sources**: YouTube Music, Audius, Radio Browser, Deezer, MusicBrainz, LRCLIB, local files.
+
+## B. Feature inventory
+
+Windows is what was run. For phones, "Tests" means that the logic they share is tested.
+
+| Feature | Where | Windows | iOS · iPadOS · Android |
+| --- | --- | --- | --- |
+| Home, moods, "Tu onda", "Hecho para ti" | `src/screens/DiscoverScreen.js`, `src/library/wave.js` | Verified | Tests |
+| Search in the catalogues | `src/screens/SearchScreen.js`, `src/services/youtubeMusic.js` | Verified | Tests |
+| Streaming of songs | `src/services/youtubeAudio.js` | Verified | Tests |
+| Live radio | `src/catalog/providers/radio.js` | Verified | Tests |
+| Local files (FLAC, M4A, MP3, WAV) | `src/library/musicFiles.js`, `audioTags.js` | Verified | Tests |
+| Local files (AAC) | same | Tests | Tests |
+| Queue, shuffle, repeat | `src/playback/playbackQueue.js` | Queue verified, the rest Tests | Tests |
+| Crossfade and preloading | `src/playback/usePlayback.js` | Verified, also with the window hidden | Tests |
+| Sleep timer | same | Tests | Tests |
+| Lyrics (synced and plain) | `src/services/syncedLyrics.js` | Source answers; no song with lyrics was opened | Tests |
+| Private session | `src/library/listeningLibrary.js` | Verified against the stored data | Tests |
+| History, statistics, profile | `src/screens/ProfileScreen.js` | Profile verified, the rest Tests | Tests |
+| Playlists, folders, drawn covers, import | `src/library/`, `src/services/playlistImport.js` | Tests | Tests |
+| Backup and restore | `src/library/libraryBackup.js` | Tests | Tests |
+| Sync between PC and phone | `src/sync`, `desktop/main/sync.js` | Tests | Tests |
+| Themes, reduced motion | `src/theme/tokens.js` | Verified | Tests for contrast |
+| Keyboard shortcuts, media session | `src/app/shortcuts.js`, `useDesktop.js` | Verified | N/A |
+| Music goes on with the window closed | `desktop/main/index.js` | Verified | N/A |
+| Floating record, room mode, installer | `desktop/` | Not verified (some Tests) | N/A |
+| Lock screen controls, background audio | `patches/expo-audio+58.0.12.patch` | N/A | Not verified |
+| Liquid Glass, dock, gestures | `src/components/LiquidGlass.jsx`, `src/app/FoldingDock.js` | Narrow window looked at | Not verified (some Tests) |
+| Car and nightstand modes | `src/playback/DriveMode.js`, `NightstandMode.js` | Not verified | Not verified |
+
+**Not implemented, and documented as such**: equaliser, home-screen Live Activity, browsing from Android Auto, song names on live radio. The README explains why for each.
+
+## C. What was wrong and is fixed
+
+| Severity | Fault | Fix |
+| --- | --- | --- |
+| High | **Android, screen off:** the system stops the app's timers, so fades, the sleep timer and load time-outs stalled half way | `src/services/steadyTimer.js`: overdue timers run with each report of the player |
+| High | **Pause or skip during a crossfade** could leave the wrong player sounding or the wrong volume | `usePlayback.js`; confirmed with the real players |
+| High | **Private session leaked** into the saved queue, the history and the names it keeps | Nothing heard in private is written |
+| High | **Windows:** a database command could write a file anywhere the user can | `desktop/main/database.js` denies it |
+| High | **Windows:** a public address could redirect the app to a device in the home network | Blocked before the request leaves |
+| Medium | **Windows:** the installed engine could be launched to run someone else's code | Switches closed in `desktop/brand.mjs` |
+| Medium | **Windows keyboard:** Tab went through dozens of invisible controls of the hidden pages | `desktop/bridge/domProps.js`; going back also returns to the card you came from |
+| Medium | **Windows keyboard:** no slider could be used without a mouse | Arrows move them; the timeline moves 10 s |
+| Medium | **Local files:** FLAC, M4A and WAV showed no title, artist, album or cover; the same file could be added twice | `src/library/audioTags.js`, duplicate check in `musicFiles.js` |
+| Medium | A damaged backup or sync could bring in malformed details | Cleaned on the way in |
+| Medium | Streams on Windows gave up or repeated data after an empty answer | `desktop/main/requests.js` |
+| Low | A page that breaks on Windows was reloaded without pause | Waits longer each time |
+| Low | Known weakness in `node-forge` | 1.4.5 → 1.6.0 |
+| Low | On dark themes in Windows, the knob of a switch that is on could not be seen | Takes the colour of the type |
+| Low | "Descubrimiento" cut mid-word, country names in English in the player, included songs without duration | Fixed |
+
+**Added:** a fifth theme, **Plata** (black and silver). The brief asked for black and silver, and also not to compromise Ondarco's identity, which is teal and cream. So teal stays the default and silver is a choice.
+
+## D. Security: what remains
+
+| Risk | Level | Why it was left |
+| --- | --- | --- |
+| Song audio from YouTube is obtained by imitating YouTube's own apps, which its terms do not allow | **High, legal** | Already there and central to the app. Removing it needs the owner's decision; it was neither removed nor extended. The app cannot go to a store like this |
+| The key that pairs PC and phone is stored unencrypted on both | Medium | Moving it to the system's safe can lose the pairing; needs a migration tested on phones |
+| Android allows unencrypted traffic to any address (needed by the sync at home) | Medium | Limiting it to the home network needs a native build to test |
+| The sync accepts up to 48 MB per connection before checking the key | Low | Only reachable from the home network, with sync on |
+| The Windows installer is not signed | Low | Needs a paid certificate |
+| Three moderate `npm audit` notices, in a build tool of Expo | Low | The only fix offered is a breaking downgrade. The Windows app has none |
+| Caches of links and covers can keep traces of a private session | Low | They hold no history; now said in the README |
+
+No credentials were found in the code. The Windows page runs isolated, with a strict content policy and one narrow bridge to the system.
+
+## E. Code quality
+
+Consistent and well commented; services and logic are kept apart from the screens. The state of the player lives in one place.
+
+- `Listener.js` (~1,500 lines) and `usePlayback.js` (~1,450) are large. They were not split: it would have been a wide, risky change without a phone to test on.
+- One circle of imports among six library files (recommendations, statistics and playlist pictures). Harmless today.
+- `src/catalog/useMusicBrainzDiscovery.js` is not used by anything. Left in place, as nothing may be deleted without permission.
+- The README described an old coral design; it now matches the app.
+
+## F. Performance
+
+Measured on Windows, on this computer, with a small library. There is no earlier measurement to compare with, so no improvement is claimed.
+
+| Measure | Result |
+| --- | --- |
+| First paint after a reload | 0.35 s |
+| Scrolling Home, 200 frames | 6.9 ms typical, 17.6 ms worst, none slow |
+| Song from search to sound | 2.9 s (one try) |
+| Live radio to sound | 6.0 s (one try) |
+| Memory of the page · of the whole app | 62 MB · 668 MB in 5 processes |
+| Mobile bundles | 6.6 MB each |
+
+Start-up, scrolling, battery and memory on phones: **not measured**.
+
+## G. Interface and accessibility
+
+Checked in the real window at 1600, 900 and 420 points wide; light, dark, AMOLED and silver; player, queue, lyrics panel, library, search, radio, profile and settings. Text contrast is tested in all four palettes at 4.5:1 or more. Every control has a role, and reduced motion leaves nothing moving. **Not checked:** VoiceOver, TalkBack, Narrator, and very large text on a phone.
+
+## H. Tests
+
+| Check | Before | After |
+| --- | --- | --- |
+| Tests | 541 pass | **579 pass** |
+| Lint | 0 errors, 1 warning | 0 and 0 |
+| Types (selected files) | pass | pass |
+| Expo versions | up to date | up to date |
+| Windows build | — | completes |
+| Android and iOS JavaScript bundles | — | complete |
+| Installable Android or iOS app | — | **not built** |
+
+The tests load 155 of 394 source files, about 37% of the lines; 93% of the lines in those files run. Services and logic are well covered. Screens are not (2 of 21 files).
+
+During the live run MusicBrainz answered "currently busy" twice and later worked; the search still gave results from the other sources.
+
+## I. Platform readiness
+
+| Area | Score | Why |
+| --- | --- | --- |
+| Windows | 86 | Run and tested for real. Not signed; installer not run in this audit |
+| Android | 60 | Logic tested, bundle completes. The screen-off fix, which matters most here, has not been on a phone |
+| iOS | 56 | Same, and nothing native could be built |
+| iPadOS | 52 | Same as iOS; its layout was not seen |
+| Security | 76 | Windows is solid now. The pairing key and Android's open traffic remain |
+| Performance | 78 | Good on Windows; phones not measured |
+| Code quality | 83 | Consistent; two very large files |
+| Architecture | 82 | Sound; one circle of imports |
+| Playback reliability | 82 | Fixes confirmed on Windows; depends on YouTube not changing |
+| Interface | 86 | Coherent and careful; judged on Windows |
+| Maintainability | 78 | Good comments; types and tests stop at the screens |
+| Test coverage | 64 | Strong logic, hardly any screens |
+
+**Ready for personal use on Windows.** iOS, iPadOS and Android should not be called ready until this list is done on a real device.
+
+## J. What to try on a phone
+
+1. Android, screen off: crossfade between songs, then a 5-minute sleep timer. Both must finish without touching the phone.
+2. Pause and skip from the lock screen in the middle of a fade.
+3. Import a FLAC and an M4A; check title, cover and duration. Import one again.
+4. Turn the private session on, play two songs, close the app, reopen: neither should appear.
+5. A call, unplugged headphones and a change to Bluetooth while it plays.
+6. Pair with the PC and sync, then change the theme to Plata.
+7. VoiceOver or TalkBack over Home and the player; the largest text size.
+
+**Known limit on Android:** with the screen off and nothing sounding (a next song that takes long to load), the player sends no reports, so time-outs wait until the app is opened. Curing it needs a change in native code that could not be compiled here.

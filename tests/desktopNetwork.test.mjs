@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { contentRange, parseRange, pieceEnd, rangeOf } from '../desktop/main/ranges.js';
-import { proxied, publicUrl, streamed } from '../desktop/main/requests.js';
+import { leavesHome, proxied, publicUrl, streamed } from '../desktop/main/requests.js';
 
 const page = 'app://ondarco';
 const song = 'https://r1---sn-a.googlevideo.com/videoplayback?id=1';
@@ -9,7 +9,18 @@ const song = 'https://r1---sn-a.googlevideo.com/videoplayback?id=1';
 test('the window can only ask for addresses of the web', () => {
   assert.equal(publicUrl('https://api.deezer.com/chart?limit=5'), 'https://api.deezer.com/chart?limit=5');
   for (const wrong of ['http://api.deezer.com/', 'file:///C:/a', 'https://localhost/', 'https://127.0.0.1/', 'https://192.168.1.1/', 'https://[::1]/', 'https://nas.local/',
+    'https://localhost./', 'https://nas.local./', 'https://router.lan/', 'https://[::ffff:192.168.1.1]/', 'https://8.8.8.8/',
     'https://me:secret@api.deezer.com/', 'nothing', null]) assert.equal(publicUrl(wrong), null, String(wrong));
+});
+
+test('an answer that sends elsewhere does not reach what the listener has at home', () => {
+  for (const home of ['http://192.168.1.1/admin', 'http://127.0.0.1:47613/', 'http://2130706433/', 'http://0x7f.1/', 'http://10.0.0.2/', 'http://172.20.0.1/', 'http://169.254.169.254/latest',
+    'http://100.100.1.1/', 'http://[::1]/', 'http://[fe80::1]/', 'http://[fd12::1]/', 'http://[::ffff:10.0.0.1]/', 'http://nas/', 'http://LOCALHOST/', 'http://printer.local/', 'not an address']) {
+    assert.equal(leavesHome(home), false, home);
+  }
+  // Many a station of the radio is at a number, and without https.
+  for (const away of ['http://185.33.21.112:8000/stream', 'https://api.deezer.com/', 'http://172.15.0.1/', 'http://100.128.0.1/', 'http://[2a00:1450:4003::200e]/', 'http://fm.folio.listener/x',
+    'https://localhost.example.org/']) assert.equal(leavesHome(away), true, away);
 });
 
 test('a request goes out with what the app says of itself and without what belongs to a browser', async () => {
@@ -90,6 +101,33 @@ test('a cut of the network is waited for, and the song goes on from the same byt
   const { bytes, asked, fetchImpl } = server(900_000, { 1: new TypeError('network'), 2: cut, 4: () => new Response(null, { status: 503 }) });
   assert.deepEqual(await bodyOf(await listen(null, fetchImpl)), bytes);
   assert.ok(asked[2].startsWith('bytes=1000-'));
+});
+
+test('a server that answers with nothing is waited for, and not asked without rest', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let asked = 0;
+  const size = 900_000;
+  const nothing = async (_, { headers }) => {
+    asked++;
+    const { start } = parseRange(headers.Range);
+    return new Response(new Uint8Array(asked === 1 ? 1000 : 0), { status: 206, headers: { 'content-range': `bytes ${start}-${size - 1}/${size}` } });
+  };
+  const reading = bodyOf(await listen(null, nothing));
+  let over = false;
+  const ended = assert.rejects(reading, /Sin datos/).then(() => { over = true; });
+  for (let at = 0; at < 200; at++) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(asked, 2, 'it waits before asking again');
+  for (let at = 0; at < 40 && !over; at++) {
+    t.mock.timers.tick(15_000);
+    for (let turn = 0; turn < 20; turn++) await new Promise(resolve => setImmediate(resolve));
+  }
+  await ended;
+  assert.ok(asked < 10, String(asked));
+});
+
+test('a piece that starts at another byte is not taken for the one that was asked for', async () => {
+  const { fetchImpl } = server(4_000_000, { 2: (_, bytes) => new Response(bytes.slice(0, 1000), { status: 206, headers: { 'content-range': 'bytes 0-999/4000000' } }) });
+  await assert.rejects(bodyOf(await listen(null, fetchImpl)));
 });
 
 test('a link that is over says so, and a broadcast has no length', async () => {

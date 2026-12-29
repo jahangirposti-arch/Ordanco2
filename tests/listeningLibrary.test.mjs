@@ -125,6 +125,8 @@ test('saves albums, follows artists, deduplicates searches, and exports no playb
   assert.deepEqual(searchSuggestions(library, '  Night '), ['night group']);
   library = recordListening(library, { type: 'start', track: local, at: timestamp });
   library = updateProfile(library, { name: ' My profile ' });
+  assert.equal(updatePreferences(library, { theme: 'silver' }).preferences.theme, 'silver');
+  assert.equal(updatePreferences(library, { theme: 'coral' }).preferences.theme, 'system');
   library = updatePreferences(library, { theme: 'amoled', historyEnabled: false });
   assert.equal(recordListening(library, { type: 'listen', track: local, seconds: 10 }), library);
   assert.equal(recordSearch(library, 'Private query'), library);
@@ -290,6 +292,28 @@ test('a private session records nothing until it ends, and hidden songs and phot
   // What older versions kept was never heard: nobody gets a lighter sound without having asked for it.
   assert.equal(updatePreferences(initialLibrary, { audioQuality: 'standard', cellularQuality: 'lossless' }), initialLibrary);
   assert.equal(updatePreferences(initialLibrary, { cellularQuality: 'light' }).preferences.cellularQuality, 'light');
+});
+
+test('what was heard counts as it was heard, though it is written down after the private session begins or ends', () => {
+  const start = Date.UTC(2026, 10, 20, 9);
+  // The last seconds of the session wait for their turn, and it is over when it comes.
+  const ended = setPrivateSession(setPrivateSession(initialLibrary, 6, start), 0, start + 60_000);
+  assert.equal(recordListening(ended, { type: 'progress', track, seconds: 8, at: start + 50_000, id: 'a', private: true }), ended);
+  // Those of before it are of the listener's history.
+  const begun = setPrivateSession(initialLibrary, 6, start);
+  assert.equal(recordListening(begun, { type: 'progress', track, seconds: 8, at: start - 5000, id: 'b', private: false }).totals.seconds, 8);
+});
+
+test('a backup with details that are not what they should be is put back without them', () => {
+  const backup = createLibraryBackup(initialLibrary);
+  const sound = { id: 'MPREb_soundalbum', kind: 'album', title: 'Night Record', artist: 'Night Group', artworkUrls: ['https://a.example/1.jpg'], year: 2020 };
+  Object.assign(backup.library, {
+    savedAlbums: [sound, { id: 'MPREb_brokenalbum', kind: 'album', title: { toString: 'x' }, artist: ['Night Group'], artworkUrl: 7, artworkUrls: 'https://a.example', year: 2021 }, null, 4],
+    followedArtists: [{ id: 'UC1234567890ab', name: { text: 'Night' }, handle: 'night' }],
+  });
+  const restored = restoreLibraryBackup(initialLibrary, JSON.stringify(backup));
+  assert.deepEqual(restored.savedAlbums, [sound, { id: 'MPREb_brokenalbum', kind: 'album', year: 2021 }]);
+  assert.deepEqual(restored.followedArtists, [{ id: 'UC1234567890ab', handle: 'night' }]);
 });
 
 test('radio stations add listening time but never count as songs or artists', () => {

@@ -16,7 +16,7 @@ const hooks = registerHooks({
     return next(specifier, context);
   },
 });
-const { averageColor, between, contrast, letterColors, mainColor, pictureColors, rgbOf, tonedPalette, toneOn } = await import('../src/theme/coverTone.js');
+const { averageColor, between, contrast, letterColors, mainColor, rgbOf, tonedPalette, toneOn } = await import('../src/theme/coverTone.js');
 const { deskTone } = await import('../src/theme/deskTone.js');
 const { palettes } = await import('../src/theme/tokens.js');
 hooks.deregister();

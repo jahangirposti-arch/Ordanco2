@@ -1,3 +1,4 @@
+import { after } from '../../services/steadyTimer.js';
 import { hasAlternateVersionLabel } from '../recordingVersions.js';
 
 const api = 'https://api.audius.co/v1';
@@ -252,7 +253,7 @@ async function fetchData(path, params, signal, cache = true) {
   if (pending && !pending.controller.signal.aborted) return consumeRequest(pending, signal);
 
   const entry = { controller: new AbortController(), consumers: 0 };
-  const timeout = setTimeout(() => entry.controller.abort(), requestTimeout);
+  const stopWaiting = after(requestTimeout, () => entry.controller.abort());
   entry.promise = fetch(url, { signal: entry.controller.signal, cache: 'no-store' }).then(async response => {
     if (response.status === 429) {
       const header = response.headers.get('Retry-After');
@@ -269,7 +270,7 @@ async function fetchData(path, params, signal, cache = true) {
     }
     return data;
   }).finally(() => {
-    clearTimeout(timeout);
+    stopWaiting();
     if (pendingRequests.get(key) === entry) pendingRequests.delete(key);
   });
   pendingRequests.set(key, entry);

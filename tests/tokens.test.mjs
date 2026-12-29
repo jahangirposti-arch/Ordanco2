@@ -59,6 +59,19 @@ test('active controls use the logo teal in light mode and its lighter tint on da
   }
 });
 
+test('the silver theme has no colour of its own, and what is chosen in it is told from the type', () => {
+  const { silver } = palettes;
+  const channels = hex => [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16));
+  for (const [name, value] of Object.entries(silver)) {
+    if (name === 'danger' || name === 'accent' || !/^#[0-9A-F]{6}$/i.test(value)) continue;
+    assert.ok(Math.max(...channels(value)) - Math.min(...channels(value)) <= 18, name + ' is a grey: ' + value);
+  }
+  const [red, , blue] = channels(silver.accent);
+  assert.ok(blue - red >= 32 && contrast(silver.ink, silver.accent) >= 1.6, 'the accent beside the type');
+  // As dark as a screen that turns its pixels off can be.
+  assert.equal(silver.paper, '#000000');
+});
+
 test('every fallback colour keeps white text and the accent disc legible', () => {
   for (const hue of fallbackHues) {
     assert.ok(contrast('#FFFFFF', hue) >= 7, `white on ${hue}: ${contrast('#FFFFFF', hue).toFixed(2)}`);

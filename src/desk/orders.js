@@ -25,7 +25,7 @@ const sections = [
   ['Playlists', 'list', 'Tus playlists', 'listas'], ['Canciones', 'heart', 'Tus favoritos', 'canciones guardadas'], ['Álbumes', 'disc', 'Tus álbumes', 'discos'],
   ['Artistas', 'users', 'Tus artistas', 'seguidos'], ['Archivos', 'hard-drive', 'Tus archivos', 'mp3 ordenador locales'],
 ];
-const themes = [['light', 'sun', 'Tema claro', 'día blanco'], ['dark', 'moon', 'Tema oscuro', 'noche negro'], ['amoled', 'moon', 'Tema negro', 'amoled'], ['system', 'monitor', 'Tema del sistema', 'automático windows']];
+const themes = [['light', 'sun', 'Tema claro', 'día blanco'], ['dark', 'moon', 'Tema oscuro', 'noche negro'], ['amoled', 'moon', 'Tema negro', 'amoled'], ['silver', 'moon', 'Tema plata', 'plateado negro gris'], ['system', 'monitor', 'Tema del sistema', 'automático windows']];
 const tabKeys = { discover: 'principal portada', library: 'colección', profile: 'estadísticas escuchas resumen', search: 'géneros ánimos catálogo' };
 
 /**

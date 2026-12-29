@@ -1,3 +1,5 @@
+import { after } from '../services/steadyTimer.js';
+
 /**
  * Run `run` with a signal that aborts after `milliseconds`, or as soon as the caller's `signal` does.
  * @template T
@@ -11,11 +13,11 @@ export async function withRequestTimeout(signal, milliseconds, run) {
   const abort = () => controller.abort();
   if (signal?.aborted) abort();
   signal?.addEventListener('abort', abort, { once: true });
-  const timeout = setTimeout(abort, milliseconds);
+  const stopWaiting = after(milliseconds, abort);
   try {
     return await run(controller.signal);
   } finally {
-    clearTimeout(timeout);
+    stopWaiting();
     signal?.removeEventListener('abort', abort);
   }
 }

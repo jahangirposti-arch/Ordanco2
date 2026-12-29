@@ -1,11 +1,17 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { constants, DatabaseSync } from 'node:sqlite';
 
 const safeName = /^[\w-]+(?:\.[\w-]+)*$/;
 const keptStatements = 120;
 
 const value = given => (given === undefined ? null : typeof given === 'boolean' ? Number(given) : given);
+
+/**
+ * What the window writes in SQL stays in its database: with ATTACH, or VACUUM INTO, it could read or write any file of the listener.
+ * VACUUM uses a database without a name for itself. @param {number} action @param {string | null} place
+ */
+const stayInside = (action, place) => (action === constants.SQLITE_ATTACH && place !== '' ? constants.SQLITE_DENY : constants.SQLITE_OK);
 
 /** The databases of the app: the library, with the same file as on a phone, and what AsyncStorage keeps there. */
 export function createDatabases(folder) {
@@ -21,6 +27,7 @@ export function createDatabases(folder) {
       return known;
     }
     const connection = { db: new DatabaseSync(join(folder, name)), statements: new Map() };
+    connection.db.setAuthorizer(stayInside);
     connections.set(name, connection);
     return connection;
   }

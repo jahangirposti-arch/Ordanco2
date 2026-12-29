@@ -82,7 +82,7 @@ function DraggableRow({ id, index, count, rowHeight, slots, activeId, start, dra
       <Animated.View style={[ui.row, fading]}>
         <View style={ui.content}>{children}</View>
         <GestureDetector gesture={handle}>
-          <View accessible accessibilityRole="adjustable" accessibilityLabel={`Reordenar ${label}`}
+          <View accessible accessibilityRole="adjustable" aria-orientation="vertical" accessibilityLabel={`Reordenar ${label}`}
             accessibilityHint="Arrastra para cambiar la posición"
             accessibilityActions={[{ name: 'increment', label: 'Bajar' }, { name: 'decrement', label: 'Subir' }]}
             onAccessibilityAction={event => {

@@ -7,8 +7,9 @@ import { createDisc, discPages, discPolicy } from './disc.js';
 import { answerEmbed, embedOrigin, embedPage, embedScheme } from './embed.js';
 import { createFiles, fileResponse } from './files.js';
 import { assetPath, origin, scheme } from './paths.js';
+import { createPatience } from './patience.js';
 import { createPreferences } from './preferences.js';
-import { proxied, streamed } from './requests.js';
+import { leavesHome, proxied, streamed } from './requests.js';
 import { settle, startsWithWindows, setStartsWithWindows } from './settle.js';
 import { createSync } from './sync.js';
 import { createTaskbar } from './taskbar.js';
@@ -62,6 +63,7 @@ let taskbar;
 let sync;
 /** @type {ReturnType<typeof createDisc>} */
 let disc;
+const reopening = createPatience([600, 3000, 15_000, 60_000], 5 * 60_000);
 // Whether it was Modo sala that took the whole screen, and not the listener.
 let widened = false;
 
@@ -145,8 +147,8 @@ function openWindow(visible) {
     ].map(item => /** @type {Electron.MenuItemConstructorOptions} */ (item))).popup();
   });
   webContents.on('did-start-loading', () => sync.reset());
-  // A page that breaks is opened again: the song and the second it was at are kept.
-  webContents.on('render-process-gone', (_, { reason }) => { if (!leaving && reason !== 'clean-exit') setTimeout(() => window?.reload(), 600); });
+  // A page that breaks is opened again: the song and the second it was at are kept. One that breaks each time is given longer.
+  webContents.on('render-process-gone', (_, { reason }) => { if (!leaving && reason !== 'clean-exit') setTimeout(() => window?.reload(), reopening()); });
   window.on('app-command', (_, command) => {
     if (command === 'browser-backward') send('command', 'back');
     else if (command === 'browser-forward') send('command', 'onward');
@@ -315,6 +317,7 @@ else {
     taskbar = createTaskbar({ iconPath, window: () => window, show, quit, send: command => send('command', command), openDisc: disc.open });
     protocol.handle(scheme, answer);
     protocol.handle(embedScheme, answerEmbed);
+    session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] }, ({ url }, decide) => decide({ cancel: !leavesHome(url) }));
     // All the app asks of the computer: the whole screen, that it does not turn off while the lyrics are read, the camera, to read a code,
     // and where the music comes out. Only its own page can ask for the last two, and nobody for the microphone.
     const allowed = permission => permission === 'fullscreen' || permission === 'screen-wake-lock';

@@ -12,19 +12,19 @@ const completeCollectionCover = require('../../assets/artwork/complete-collectio
 
 export const includedTracks = [
   {
-    id: 'cc-dream-culture', title: 'Dream Culture', artist: 'Kevin MacLeod', genre: 'Downtempo',
+    id: 'cc-dream-culture', title: 'Dream Culture', artist: 'Kevin MacLeod', genre: 'Downtempo', duration: 214,
     color: '#803EA4', ink: '#2B174F', source: require('../../assets/audio/dream-culture.mp3'),
     artworkAsset: completeCollectionCover, album: 'Complete Collection (Creative Commons)',
     isrc: 'USUAN1300046', creditUrl: 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1300046',
   },
   {
-    id: 'cc-floating-cities', title: 'Floating Cities', artist: 'Kevin MacLeod', genre: 'Ambient',
+    id: 'cc-floating-cities', title: 'Floating Cities', artist: 'Kevin MacLeod', genre: 'Ambient', duration: 184,
     color: '#347CBE', ink: '#132C5B', source: require('../../assets/audio/floating-cities.mp3'),
     artworkAsset: completeCollectionCover, album: 'Complete Collection (Creative Commons)',
     isrc: 'USUAN1600018', creditUrl: 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600018',
   },
   {
-    id: 'cc-as-i-figure', title: 'As I Figure', artist: 'Kevin MacLeod', genre: 'Jazz',
+    id: 'cc-as-i-figure', title: 'As I Figure', artist: 'Kevin MacLeod', genre: 'Jazz', duration: 217,
     color: '#B85732', ink: '#3B182B', source: require('../../assets/audio/as-i-figure.mp3'),
     artworkAsset: require('../../assets/artwork/as-i-figure-embedded.jpg'), album: 'Latin Sounds',
     isrc: 'USUAN1100323', creditUrl: 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100323',

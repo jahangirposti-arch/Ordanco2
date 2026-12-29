@@ -14,6 +14,7 @@ const settle = { duration: 160, dampingRatio: 1, overshootClamping: true };
 const thin = 4;
 const thick = 8;
 const bubbleWidth = 44;
+const jump = 10;
 
 /**
  * The timeline in the bar of a computer: thin, in one line with its two times. Under the pointer it grows and says the moment
@@ -74,6 +75,13 @@ export function BarTimeline({ audio }) {
     const x = duration > 0 ? width.get() * Math.max(0, pointed.get()) / duration : 0;
     return { opacity: awake.get(), transform: [{ translateX: Math.max(0, Math.min(width.get() - bubbleWidth, x - bubbleWidth / 2)) }] };
   });
+  const step = by => {
+    // From where it was just asked to go, if it has not got there yet: two in a row are twenty seconds.
+    const from = pending.get() >= 0 ? pending.get() : currentTime;
+    const seconds = Math.min(duration, Math.max(0, from + by));
+    holdPosition(pending, seconds);
+    seekTo(seconds, revision);
+  };
   const clock = [ui.clock, { color: color.soft }];
   return (
     <View style={ui.row}>
@@ -81,7 +89,13 @@ export function BarTimeline({ audio }) {
       <GestureDetector gesture={gesture}>
         <View collapsable={false} accessible style={ui.touch} onLayout={event => width.set(Math.max(1, event.nativeEvent.layout.width))}
           accessibilityRole={canSeek ? 'adjustable' : 'progressbar'} accessibilityLabel="Posición de reproducción"
-          accessibilityValue={duration > 0 ? { min: 0, max: Math.round(duration), now: Math.round(Math.min(currentTime, duration)), text: formatTime(currentTime) + ' de ' + formatTime(duration) } : undefined}>
+          accessibilityValue={duration > 0 ? { min: 0, max: Math.round(duration), now: Math.round(Math.min(currentTime, duration)), text: formatTime(currentTime) + ' de ' + formatTime(duration) } : undefined}
+          accessibilityActions={canSeek ? [{ name: 'increment', label: 'Avanzar 10 segundos' }, { name: 'decrement', label: 'Retroceder 10 segundos' }] : undefined}
+          onAccessibilityAction={event => {
+            if (!canSeek) return;
+            if (event.nativeEvent.actionName === 'increment') step(jump);
+            else if (event.nativeEvent.actionName === 'decrement') step(-jump);
+          }}>
           <Animated.View pointerEvents="none" style={[ui.rail, { backgroundColor: alpha(color.ink, .24) }, rail]}>
             {sung.map(({ start, end }) => <View key={start} style={[ui.part, { backgroundColor: color.accent, left: `${100 * start / duration}%`,
               width: `${100 * (Math.min(end, duration) - start) / duration}%` }]} />)}

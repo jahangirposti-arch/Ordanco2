@@ -5,7 +5,7 @@ import { copyFile, cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/pr
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { brand } from './brand.mjs';
+import { brand, closeFuses } from './brand.mjs';
 
 /** The program for Windows as a folder: Electron, with the name and the icon of the app, and the app inside. It goes to this computer (install.mjs) or into the setup (setup.mjs). */
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -25,13 +25,14 @@ export async function putEngine(target, version) {
   if (existsSync(program) && await textOf(join(target, 'engine.txt')) === mark) return false;
   await cp(engine, target, { recursive: true, filter: source => !/[\\/](?:default_app\.asar|electron\.exe)$/.test(source) });
   const fresh = join(target, 'Ondarco.new.exe');
-  await copyFile(join(engine, 'electron.exe'), fresh);
+  const closed = closeFuses(await readFile(join(engine, 'electron.exe')));
+  await writeFile(fresh, closed);
   try {
     brand(fresh, icon, version);
   } catch (error) {
     // It works the same with the name of Electron.
     console.warn('El programa se queda con el nombre de Electron: ' + error.message);
-    await copyFile(join(engine, 'electron.exe'), fresh);
+    await writeFile(fresh, closed);
   }
   await rename(fresh, program);
   await writeFile(join(target, 'engine.txt'), mark);

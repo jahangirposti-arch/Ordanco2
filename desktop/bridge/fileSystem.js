@@ -16,11 +16,12 @@ export class File {
   constructor(...parts) { this.uri = joined(parts); }
 
   open() {
-    let offset = 0;
+    const { uri } = this;
     return {
-      readBytes: async length => {
-        const bytes = await files.readBytes(this.uri, offset, length);
-        offset += bytes.length;
+      offset: 0,
+      async readBytes(length) {
+        const bytes = await files.readBytes(uri, this.offset, length);
+        this.offset += bytes.length;
         return bytes;
       },
       close() {},

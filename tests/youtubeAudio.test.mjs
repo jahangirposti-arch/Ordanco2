@@ -385,3 +385,15 @@ test('the request gate runs a lone request at once, at most two together, and sp
   await assert.rejects(waiting, error => error.name === 'AbortError');
   await Promise.all(blockers);
 });
+
+test('a song goes through the gate as soon as there is a place, whatever else waits', async () => {
+  const order = [];
+  const task = name => () => new Promise(resolve => { order.push(name); setTimeout(resolve, 30); });
+  const all = ['shelf 1', 'shelf 2', 'shelf 3', 'shelf 4'].map(name => throughGate(task(name)));
+  const song = throughGate(task('song'), { urgent: true });
+  await Promise.race(all);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual(order, ['shelf 1', 'shelf 2', 'song'], 'without the pause that the shelves wait for');
+  await Promise.all([...all, song]);
+  assert.deepEqual(order.slice(3), ['shelf 3', 'shelf 4']);
+});

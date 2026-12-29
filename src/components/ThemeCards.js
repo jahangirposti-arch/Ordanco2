@@ -15,6 +15,7 @@ const themes = [
   { id: 'light', label: 'Claro', face: palettes.light },
   { id: 'dark', label: 'Oscuro', face: palettes.dark },
   { id: 'amoled', label: 'AMOLED', face: palettes.amoled },
+  { id: 'silver', label: 'Plata', face: palettes.silver },
 ];
 
 /** A page of the app in small, in the colours of a theme. */
@@ -24,7 +25,8 @@ function Face({ palette }) {
       <Image accessible={false} source={cover} contentFit="cover" cachePolicy="memory" style={ui.cover} />
       <View style={ui.lines}>
         <View style={[ui.line, { backgroundColor: palette.ink }]} />
-        <View style={[ui.line, { backgroundColor: palette.soft }]} />
+        {/* What tells the two black ones apart: the colour of what is chosen. */}
+        <View style={[ui.line, ui.played, { backgroundColor: palette.track }]}><View style={[ui.line, ui.accent, { backgroundColor: palette.accent }]} /></View>
       </View>
     </View>
   );
@@ -48,7 +50,7 @@ export function ThemeCards({ value, onChange, disabled = false }) {
               <Face palette={face} />
               {half ? <View style={ui.half}><View style={ui.whole}><Face palette={half} /></View></View> : null}
             </View>
-            <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.muted, ui.label, selected && { color: color.accent, fontWeight: '700' }]}>{label}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.7} maxFontSizeMultiplier={1.3} style={[styles.muted, ui.label, selected && { color: color.accent, fontWeight: '700' }]}>{label}</Text>
           </PressableScale>
         );
       })}
@@ -57,13 +59,15 @@ export function ThemeCards({ value, onChange, disabled = false }) {
 }
 
 const ui = StyleSheet.create({
-  row: { flexDirection: 'row', gap: spacing.sm, maxWidth: 480 },
+  row: { flexDirection: 'row', gap: spacing.sm, maxWidth: 600 },
   choice: { flex: 1, minWidth: 0, gap: spacing.xs },
   card: { aspectRatio: .82, borderWidth: 2, borderRadius: corner.lg, borderCurve: 'continuous', overflow: 'hidden' },
   face: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md },
   cover: { width: '44%', aspectRatio: 1, borderRadius: corner.round },
   lines: { width: '52%', gap: spacing.sm },
   line: { height: 4, borderRadius: 2 },
+  played: { overflow: 'hidden' },
+  accent: { width: '58%' },
   // The right half of a whole face, so that the two meet in the middle.
   half: { position: 'absolute', top: 0, bottom: 0, right: 0, width: '50%', overflow: 'hidden' },
   whole: { position: 'absolute', top: 0, bottom: 0, right: 0, width: '200%' },

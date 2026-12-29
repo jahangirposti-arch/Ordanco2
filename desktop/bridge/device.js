@@ -4,6 +4,7 @@ import { rgbaToThumbHash } from '../../node_modules/expo-image/build/utils/thumb
 import PressResponder from 'react-native-web/dist/modules/usePressEvents/PressResponder';
 import { notePress } from '../../src/components/menuPlace.js';
 import { goBack } from './backHandler.js';
+import { keepFocusPlace } from './focusPlace.js';
 import { startHints } from './hints.js';
 import { startHoverCovers } from './hoverCovers.js';
 import { startShelves } from './shelves.js';
@@ -114,3 +115,4 @@ startSurface(windows.titleBar);
 startShelves();
 startHints();
 startHoverCovers();
+keepFocusPlace();

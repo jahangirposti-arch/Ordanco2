@@ -9,6 +9,7 @@ import { canAdvanceQueue, canContinueQueue, initialPlaybackQueue, normalizePlayb
 import { getMusicEntities, rememberMusicEntities } from '../library/deviceLibrary.js';
 import { keepCover } from '../library/videoThumbnails.js';
 import { orReserve } from '../services/reserveAudio.js';
+import { after, beat, every } from '../services/steadyTimer.js';
 import { isMatchedSong, isYouTubeRecording, playsFromYouTube } from '../services/youtubeData.js';
 import { forgetAudioLink, prepareYouTubeAudio, resolveYouTubeAudio } from '../services/youtubePlayback.js';
 import { clearAnimatedArtwork, showAnimatedArtwork } from './animatedArtwork.js';
@@ -27,7 +28,8 @@ const emptyPhase = { revision: 0, name: 'idle', message: '', seconds: 0, format:
 const webPlayPermission = /user (agent|didn't interact)|user gesture|not allowed|notallowederror/i;
 const customMediaControls = Platform.OS !== 'android' || !isRunningInExpoGo();
 const sleepFade = 8000;
-// Volume ramps (normalisation, crossfade) move in 50 ms steps.
+const sleepFadeStep = 250;
+// Volume ramps (normalisation, crossfade) move in 50 ms steps; with the screen off, with each report of the players.
 const rampStep = 50;
 // The next song is resolved and loaded, paused, into the second player this long before the current one ends
 // (or before its crossfade starts), so it starts at once and the crossfade overlaps two loaded songs.
@@ -99,6 +101,8 @@ function useDeckStatus(target, index, clock, fineWithin) {
   const [status, setStatus] = useState(() => target.currentStatus);
   const shown = useRef(null);
   const receive = useCallback(next => {
+    // With the screen off this is all that runs: what was left for later has its turn.
+    beat();
     clock.publish(index, next);
     const now = Date.now();
     if (!statusWorthRendering(shown.current.status, next, now - shown.current.at, fineWithin())) return;
@@ -146,17 +150,20 @@ export function normalizedGain(loudnessDb, enabled = true) {
  * `player` always acts on the deck playing the current song, `index` names it and `at` reaches either deck.
  *
  * Every volume goes through here: a deck's own (`setGain`: the song's gain, or where its fade is) under the level the
- * listener chose for the app (`setLevel`), so moving the level in the middle of a crossfade keeps the crossfade.
+ * listener chose for the app (`setLevel`) and what the sleep timer leaves of it (`setDim`), so moving the level or falling
+ * asleep in the middle of a crossfade keeps the crossfade.
  */
 function createDecks(players) {
   let list = players;
   let index = 0;
   let level = 1;
+  let dim = 1;
   const gains = [1, 1];
   const current = () => list[index];
   const write = position => {
-    try { list[position].volume = gains[position] * level; } catch { /* released */ }
+    try { list[position].volume = gains[position] * level * dim; } catch { /* released */ }
   };
+  const writeBoth = () => { write(0); write(1); };
   return {
     get index() { return index; },
     setGain(position, value) {
@@ -166,8 +173,12 @@ function createDecks(players) {
     setLevel(next) {
       if (next === level) return;
       level = next;
-      write(0);
-      write(1);
+      writeBoth();
+    },
+    setDim(next) {
+      if (next === dim) return;
+      dim = next;
+      writeBoth();
     },
     select(next) { index = next; },
     at: position => list[position],
@@ -212,6 +223,11 @@ export async function resolveSource(track, signal, { localTracks, audioQuality }
   return { ...splitSource(source), isLocal, playbackTrack };
 }
 
+/** Whether a song that starts now goes on from where it was left, which no player has ready. */
+function startsLater(track, { resumeAt }) {
+  return validSeconds(resumeAt?.(track)) > 0;
+}
+
 /** The recording that follows when the current one ends by itself, or null when playback stops or repeats it. */
 function upcomingTrack(state) {
   const next = playbackQueueReducer(state, { type: 'next', automatic: true, revision: state.revision });
@@ -236,8 +252,10 @@ function validSeconds(value) {
   return Number.isFinite(value) && value > 0 ? value : 0;
 }
 
-function packSession(session, seconds, duration, ended) {
-  const { current, history, heard, order, shuffle, upNext } = session;
+/** What is kept of the session. The songs of a private one (`unseen`) are not among those that were heard. */
+function packSession(session, seconds, duration, ended, unseen) {
+  const { current, order, shuffle, upNext } = session;
+  const [history, heard] = [session.history, session.heard].map(tracks => (unseen.size ? tracks.filter(track => !unseen.has(track.id)) : tracks));
   if (!current && !history.length && !order.length && !upNext.length && !shuffle) return null;
   const toId = track => track.id;
   return JSON.stringify({
@@ -346,6 +364,7 @@ function metadataFor(track, coverAddress) {
 }
 
 const trackArtwork = track => track.artworkUrl;
+const never = () => false;
 
 function tellListener(onEvent, type, observation, seconds = 0) {
   onEvent?.({
@@ -379,7 +398,11 @@ export function usePlayback({
   normalizeVolume = true,
   crossfade = 0,
   volume = 1,
+  // The second where a long song was left, or 0; and told when one goes on from there.
   resumeAt,
+  onResume,
+  // Whether nothing of what sounds now is to be written down.
+  isPrivate = never,
   // Where the lock screen finds the cover of a song.
   coverAddress = trackArtwork,
   // Told when a song sounds from the reserve, and from where.
@@ -405,13 +428,14 @@ export function usePlayback({
   const player = decks.player;
   // Which deck plays the current song, for rendering its status; callbacks read `decks.index`.
   const [deck, setDeck] = useState(0);
-  const gainRef = useRef(1);
-  // The next song, loaded paused into the other deck: { deck, trackId, controller, promise, resolved, loaded, playing }.
+  // The next song, loaded paused into the other deck: { deck, trackId, controller, promise, resolved, loaded, playing }. It
+  // stays here until its deck is the one of the current song, so whatever stops the music in between stops it as well.
   const standbyRef = useRef(null);
   // The other deck while the previous song fades out on it: { deck }.
   const fadeOutRef = useRef(null);
   // A song that could not be loaded in advance is not tried again while the same song plays: "<revision>:<id>".
   const standbyMiss = useRef(null);
+  // What stops the volume ramp of each deck, while it has one.
   const ramps = useRef([null, null]);
   const nativeStatus = deck ? statusB : statusA;
   const [session, setSession] = useState(initialPlaybackQueue);
@@ -448,8 +472,11 @@ export function usePlayback({
   const mounted = useRef(false);
   const lastEnqueued = useRef(undefined);
   const storedVideoQueue = useRef(null);
+  // What calls off the next save, while there is one.
   const saveTimeout = useRef(null);
   const writes = useRef(Promise.resolve());
+  // The songs that sounded in a private session, for as long as the app is open.
+  const unseen = useRef(new Set());
   const prepareAudioMode = useCallback(() => {
     audioMode.current ??= setAudioModeAsync({
       playsInSilentMode: true,
@@ -474,25 +501,29 @@ export function usePlayback({
   useEffect(() => previewVolume(volume), [previewVolume, volume]);
 
   useEffect(() => {
-    options.current = { localTracks, knownTracks, onEvent, openVideo, autoplay, audioQuality, recommendNext, normalizeVolume, crossfade, resumeAt, coverAddress, onReserve };
-  }, [localTracks, knownTracks, onEvent, openVideo, autoplay, audioQuality, recommendNext, normalizeVolume, crossfade, resumeAt, coverAddress, onReserve]);
+    options.current = { localTracks, knownTracks, onEvent, openVideo, autoplay, audioQuality, recommendNext, normalizeVolume, crossfade, resumeAt, onResume, isPrivate, coverAddress, onReserve };
+  }, [localTracks, knownTracks, onEvent, openVideo, autoplay, audioQuality, recommendNext, normalizeVolume, crossfade, resumeAt, onResume, isPrivate, coverAddress, onReserve]);
+
+  const stopRamp = useCallback(index => {
+    ramps.current[index]?.();
+    ramps.current[index] = null;
+  }, []);
 
   /** Move one deck's volume from `from` to `to` over `ms`, replacing any ramp already running on it. */
   const ramp = useCallback((index, from, to, ms, done) => {
-    clearInterval(ramps.current[index]);
+    stopRamp(index);
     const start = Date.now();
     const set = value => decks.setGain(index, value);
     set(from);
-    ramps.current[index] = setInterval(() => {
+    ramps.current[index] = every(rampStep, () => {
       const progress = ms > 0 ? Math.min(1, (Date.now() - start) / ms) : 1;
       set(from + (to - from) * progress);
       if (progress >= 1) {
-        clearInterval(ramps.current[index]);
-        ramps.current[index] = null;
+        stopRamp(index);
         done?.();
       }
-    }, rampStep);
-  }, [decks]);
+    });
+  }, [decks, stopRamp]);
 
   /**
    * Give one deck the chosen speed; a live broadcast always plays at its own. A deck that never left normal speed is
@@ -508,10 +539,9 @@ export function usePlayback({
   }, [decks]);
 
   const releaseDeck = useCallback(index => {
-    clearInterval(ramps.current[index]);
-    ramps.current[index] = null;
+    stopRamp(index);
     try { decks.at(index).pause(); decks.at(index).replace(null); } catch { /* released */ }
-  }, [decks]);
+  }, [decks, stopRamp]);
 
   /** Stop the previous song if it is still fading out after a crossfade. */
   const stopFadeOut = useCallback(() => {
@@ -529,6 +559,11 @@ export function usePlayback({
     standby.controller.abort();
     releaseDeck(standby.deck);
   }, [releaseDeck]);
+
+  /** Silence the next song of a crossfade that is stopped before its deck is the one of the current song. */
+  const stopFadeIn = useCallback(() => {
+    if (standbyRef.current?.playing) clearStandby();
+  }, [clearStandby]);
 
   /** Resolve the next song and load it, paused and silent, into the deck the current song does not use. */
   const loadStandby = useCallback(track => {
@@ -565,7 +600,6 @@ export function usePlayback({
     const active = observation.current;
     if (!active || active.video || ramps.current[decks.index]) return;
     active.gain = normalizedGain(active.loudnessDb, normalizeVolume);
-    gainRef.current = active.gain;
     decks.setGain(decks.index, active.gain);
   }, [normalizeVolume, decks]);
 
@@ -576,7 +610,7 @@ export function usePlayback({
   }, []);
 
   const saveSession = useCallback(() => {
-    clearTimeout(saveTimeout.current);
+    saveTimeout.current?.();
     saveTimeout.current = null;
     if (!readyRef.current) return;
     const current = queue.current;
@@ -586,8 +620,9 @@ export function usePlayback({
     const seconds = isObserved ? active.position : phaseRef.current.seconds;
     const duration = (isObserved && active.duration) || validSeconds(current.current?.duration);
     const ended = isObserved && active.ended;
-    const payload = packSession(current, seconds, duration, ended);
-    if (lastEnqueued.current === payload) return;
+    const payload = packSession(current, seconds, duration, ended, unseen.current);
+    // In a private session what was kept stays as it was before it. An empty player leaves nothing to tell.
+    if (lastEnqueued.current === payload || (payload !== null && options.current.isPrivate())) return;
     lastEnqueued.current = payload;
     writes.current = writes.current.then(async () => {
       try {
@@ -609,8 +644,8 @@ export function usePlayback({
   const scheduleSave = useCallback((delay = saveInterval) => {
     if (!readyRef.current) return;
     if (saveTimeout.current !== null && delay === saveInterval) return;
-    clearTimeout(saveTimeout.current);
-    saveTimeout.current = setTimeout(saveSession, delay);
+    saveTimeout.current?.();
+    saveTimeout.current = after(delay, saveSession);
   }, [saveSession]);
 
   const cancelRecommendation = useCallback(() => {
@@ -653,6 +688,7 @@ export function usePlayback({
       // A crossfade leaves the previous song playing on its deck, fading out, while the next one rises on the other.
       if (!action.crossfade) {
         stopFadeOut();
+        stopFadeIn();
         releaseDeck(decks.index);
       }
       if (action.type === 'clear-session') clearStandby();
@@ -660,12 +696,15 @@ export function usePlayback({
       clearAnimatedArtwork();
       if (next.current) player.updateLockScreenMetadata(metadataFor(next.current, options.current.coverAddress));
       else player.clearLockScreenControls();
+      if (next.current && action.type !== 'restore') unseen.current[options.current.isPrivate() ? 'add' : 'delete'](next.current.id);
       if (action.type === 'restore' && next.current) {
         updatePhase(next.revision, 'restored', action.seconds);
       } else {
         // A long song started again picks up where it was left (resumeAt), unless a moment was asked for.
         const changed = next.current && next.current.id !== previous.current?.id && action.type !== 'clear-session';
-        const seconds = validSeconds(action.seconds) || (changed && !next.current.live ? validSeconds(options.current.resumeAt?.(next.current)) : 0);
+        const left = changed && !next.current.live && !validSeconds(action.seconds) ? validSeconds(options.current.resumeAt?.(next.current)) : 0;
+        if (left) options.current.onResume?.(left);
+        const seconds = validSeconds(action.seconds) || left;
         resume.current = { revision: next.revision, seconds };
         updatePhase(next.revision, next.current ? 'resolving' : 'idle', seconds);
       }
@@ -674,7 +713,7 @@ export function usePlayback({
     queue.current = next;
     setSession(next);
     if (action.type !== 'restore') scheduleSave(200);
-  }, [cancelRecommendation, player, scheduleSave, updatePhase, stopFadeOut, releaseDeck, clearStandby, decks]);
+  }, [cancelRecommendation, player, scheduleSave, updatePhase, stopFadeOut, stopFadeIn, releaseDeck, clearStandby, decks]);
 
   useEffect(() => {
     mounted.current = true;
@@ -684,7 +723,7 @@ export function usePlayback({
       observation.current?.enrichment?.abort();
       request.current?.abort();
       standbyRef.current?.controller.abort();
-      handles.forEach(handle => clearInterval(handle));
+      handles.forEach(stop => stop?.());
       cancelRecommendation();
       flushListening(options.current.onEvent, observation.current);
       saveSession();
@@ -770,7 +809,7 @@ export function usePlayback({
       const updated = { ...queue.current, current: enriched };
       queue.current = updated;
       setSession(updated);
-      rememberMusicEntities([enriched]).catch(() => {});
+      if (!options.current.isPrivate()) rememberMusicEntities([enriched]).catch(() => {});
     }).catch(() => {});
   }, []);
 
@@ -795,11 +834,11 @@ export function usePlayback({
     // A live broadcast always joins at the current moment.
     const seconds = !track.live && resume.current?.revision === revision ? resume.current.seconds : 0;
     const isCurrent = () => mounted.current && request.current === controller && queue.current.revision === revision;
-    let alternateTimer;
+    let stopAlternate = () => {};
     let adopted = null;
-    const deadline = setTimeout(() => {
+    const stopDeadline = after(loadDeadline, () => {
       if (!isCurrent() || !['resolving', 'preparing'].includes(phaseRef.current.name)) return;
-      clearTimeout(alternateTimer);
+      stopAlternate();
       if (playsFromYouTube(track) && phaseRef.current.name === 'preparing' && !observation.current?.started) {
         fallBackToVideo(revision, seconds, 'El audio no empezó a cargar en ' + loadDeadline / 1000 + ' s.');
         return;
@@ -809,22 +848,20 @@ export function usePlayback({
       player.replace(null);
       player.clearLockScreenControls();
       updatePhase(revision, 'failed', seconds, 'La canción tardó demasiado en cargar. Inténtalo de nuevo.');
-    }, loadDeadline);
+    });
 
     async function prepare() {
       try {
         // The song loaded in advance into the other deck (or still resolving there) is used as it is.
         const standby = standbyRef.current?.trackId === track.id && seconds === 0 ? standbyRef.current : null;
-        if (standby) {
-          standbyRef.current = null;
-          adopted = standby;
-        }
+        adopted = standby;
         const [resolved] = await Promise.all([
           standby ? standby.promise : resolveSource(track, controller.signal, options.current),
           prepareAudioMode(),
         ]);
         if (!isCurrent() || controller.signal.aborted) return;
         if (standby) {
+          standbyRef.current = null;
           decks.select(standby.deck);
           setDeck(standby.deck);
           clock.refresh();
@@ -839,7 +876,7 @@ export function usePlayback({
           id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, eventIndex: 0,
           priorStatus: standby ? null : nativeStatusRef.current,
           format: format ? { label: format, lossless: lossless === true, ...(reserve?.excerpt ? { excerpt: true } : {}) } : null, client: sourceClient,
-          clearDeadline: () => { clearTimeout(deadline); clearTimeout(alternateTimer); },
+          clearDeadline: () => { stopDeadline(); stopAlternate(); },
           loudnessDb,
           gain: normalizedGain(loudnessDb, options.current.normalizeVolume !== false),
           tryFallback: undefined,
@@ -853,7 +890,6 @@ export function usePlayback({
             if (observation.current !== active || !Number.isFinite(value)) return;
             active.loudnessDb = value;
             active.gain = normalizedGain(value, options.current.normalizeVolume !== false);
-            gainRef.current = active.gain;
             if (!ramps.current[decks.index]) decks.setGain(decks.index, active.gain);
           }).catch(() => {});
         }
@@ -863,7 +899,7 @@ export function usePlayback({
             if (!isCurrent() || controller.signal.aborted || observation.current !== active || active.started || active.seeking) return false;
             active.tryFallback = undefined;
             active.priorStatus = nativeStatusRef.current;
-            clearTimeout(alternateTimer);
+            stopAlternate();
             try {
               active.format = fallbackFormat ? { label: fallbackFormat, lossless: false } : null;
               player.replace({ ...nativeSource, uri: fallbackUri });
@@ -875,11 +911,10 @@ export function usePlayback({
               return false;
             }
           };
-          alternateTimer = setTimeout(() => {
+          stopAlternate = after(alternateSourceDelay, () => {
             if (!player.isLoaded) active.tryFallback?.();
-          }, alternateSourceDelay);
+          });
         }
-        gainRef.current = active.gain;
         if (!standby?.loaded) {
           try {
             player.replace(nativeSource);
@@ -903,8 +938,8 @@ export function usePlayback({
         if (reserve) options.current.onReserve?.(reserve);
       } catch (error) {
         if (!isCurrent() || controller.signal.aborted) return;
-        clearTimeout(deadline);
-        clearTimeout(alternateTimer);
+        stopDeadline();
+        stopAlternate();
         if (playsFromYouTube(track) && error?.name === 'YouTubeAudioUnavailable') {
           fallBackToVideo(revision, seconds, error.message);
           return;
@@ -920,12 +955,13 @@ export function usePlayback({
 
     prepare();
     return () => {
-      clearTimeout(deadline);
-      clearTimeout(alternateTimer);
+      stopDeadline();
+      stopAlternate();
       controller.abort();
-      adopted?.controller.abort();
+      if (adopted && standbyRef.current === adopted) clearStandby();
+      else adopted?.controller.abort();
     };
-  }, [playbackRevision, player, prepareAudioMode, updatePhase, fallBackToVideo, applyRate, decks, clock]);
+  }, [playbackRevision, player, prepareAudioMode, updatePhase, fallBackToVideo, applyRate, clearStandby, decks, clock]);
 
   useEffect(() => {
     const active = observation.current;
@@ -1074,7 +1110,8 @@ export function usePlayback({
     if (remaining > (Math.max(0, options.current.crossfade) + standbyLead) * Math.max(1, rateRef.current)) return;
     const upcoming = upcomingTrack(current);
     if (!upcoming || upcoming.live || upcoming.metadataPending || upcoming.isPlayable === false
-      || standbyRef.current?.trackId === upcoming.id || standbyMiss.current === current.revision + ':' + upcoming.id) return;
+      || standbyRef.current?.trackId === upcoming.id || standbyMiss.current === current.revision + ':' + upcoming.id
+      || startsLater(upcoming, options.current)) return;
     loadStandby(upcoming);
   }, [nativeStatus, loadStandby]);
 
@@ -1083,7 +1120,7 @@ export function usePlayback({
    * starts silent and rises while the ending song keeps playing on its own deck and fades out. The ending song
    * counts as heard to the end, not skipped. If the next song is not loaded yet the crossfade starts as soon as
    * it is, with a shorter overlap, or the song simply ends. Live broadcasts, "repeat one", "stop at the end of
-   * the song" and songs too short to fade are left alone.
+   * the song", songs too short to fade and long ones that go on from where they were left are left alone.
    */
   useEffect(() => {
     const seconds = options.current.crossfade;
@@ -1100,7 +1137,8 @@ export function usePlayback({
     if (remaining > seconds || remaining < 1) return;
     const standby = standbyRef.current;
     const incoming = standby && decks.at(standby.deck);
-    if (!standby?.loaded || standby.trackId !== upcomingTrack(current)?.id || !incoming.isLoaded) return;
+    const upcoming = upcomingTrack(current);
+    if (!standby?.loaded || !upcoming || standby.trackId !== upcoming.id || !incoming.isLoaded || startsLater(upcoming, options.current)) return;
 
     const outgoing = decks.index;
     const fade = remaining * 1000;
@@ -1212,6 +1250,7 @@ export function usePlayback({
 
   const pause = useCallback(() => {
     stopFadeOut();
+    stopFadeIn();
     const active = observation.current;
     const current = phaseRef.current;
     if (videoPhases.includes(current.name) && current.revision === queue.current.revision) {
@@ -1235,7 +1274,7 @@ export function usePlayback({
     if (active) active.position = validSeconds(player.currentTime);
     flushListening(options.current.onEvent, active);
     saveSession();
-  }, [player, saveSession, suspendVideo, updatePhase, stopFadeOut]);
+  }, [player, saveSession, suspendVideo, updatePhase, stopFadeOut, stopFadeIn]);
 
   const togglePlayback = useCallback(() => {
     if (!queue.current.current) {
@@ -1327,11 +1366,12 @@ export function usePlayback({
 
   useEffect(() => {
     if (sleep?.mode !== 'time') return undefined;
-    let fade = null;
+    /** @type {(() => void) | null} */
+    let stopFade = null;
     const restoreVolume = () => {
-      clearInterval(fade);
-      fade = null;
-      decks.setGain(decks.index, gainRef.current);
+      stopFade?.();
+      stopFade = null;
+      decks.setDim(1);
     };
     const fire = () => {
       if (sleepRef.current !== sleep) return;
@@ -1341,23 +1381,23 @@ export function usePlayback({
       setSleep(null);
     };
     const startFade = () => {
-      if (fade || sleepRef.current !== sleep) return;
+      if (stopFade || sleepRef.current !== sleep) return;
       // Lower the volume over the last seconds instead of cutting the music abruptly.
-      fade = setInterval(() => {
+      stopFade = every(sleepFadeStep, () => {
         const remaining = sleep.endsAt - Date.now();
         if (remaining <= 0) { fire(); return; }
-        decks.setGain(decks.index, Math.max(0.05, remaining / sleepFade) * gainRef.current);
-      }, 250);
+        decks.setDim(Math.min(1, Math.max(.05, remaining / sleepFade)));
+      });
     };
     const untilFade = sleep.endsAt - sleepFade - Date.now();
-    const fadeTimer = setTimeout(startFade, Math.max(0, untilFade));
-    const deadline = setTimeout(fire, Math.max(0, sleep.endsAt - Date.now()));
+    const stopWaiting = after(Math.max(0, untilFade), startFade);
+    const stopDeadline = after(Math.max(0, sleep.endsAt - Date.now()), fire);
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'active' && Date.now() >= sleep.endsAt) fire();
     });
     return () => {
-      clearTimeout(fadeTimer);
-      clearTimeout(deadline);
+      stopWaiting();
+      stopDeadline();
       subscription.remove();
       restoreVolume();
     };

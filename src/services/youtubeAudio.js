@@ -1,6 +1,7 @@
 import { withRequestTimeout } from '../catalog/requestTimeout.js';
 import { lifeline, refreshLifeline } from './lifeline.js';
 import { isVideoId } from './youtubeData.js';
+import { after } from './steadyTimer.js';
 import { throughGate } from './youtubeGate.js';
 import { audioHealth } from './youtubeHealth.js';
 
@@ -486,7 +487,7 @@ async function askForAudio(videoId, { platform, light = false, fetchImpl = fetch
       return answer;
     });
     started[index].catch(() => {});
-    timers.push(setTimeout(() => { if (!settled[index]) start(index + 1); }, hedge));
+    timers.push(after(hedge, () => { if (!settled[index]) start(index + 1); }));
     wake();
     woken = new Promise(resolve => { wake = resolve; });
   }
@@ -573,7 +574,7 @@ async function askForAudio(videoId, { platform, light = false, fetchImpl = fetch
     }
   } finally {
     finished = true;
-    timers.forEach(clearTimeout);
+    timers.forEach(stop => stop());
   }
   if (found) {
     pause = { until: 0, strikes: 0 };

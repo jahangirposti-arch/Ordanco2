@@ -18,8 +18,8 @@ function keyboardIn() {
   if (/^(?:INPUT|TEXTAREA)$/.test(at.tagName) || at.isContentEditable) return { writing: true };
   // One that was clicked keeps the keyboard, but nobody is going by it: a key only presses the one that was reached with Tab,
   // which shows its ring (desktop/bridge/surface.js).
-  // With the keys on a song, the space bar is still that of the music: Intro plays it.
-  return { pressing: document.documentElement.dataset.tabbing !== undefined && at.closest('[role]') !== null && at.dataset.songtap === undefined };
+  // With the keys on a song, the space bar is still that of the music: Intro plays it. A slider has no use for it either.
+  return { pressing: document.documentElement.dataset.tabbing !== undefined && at.closest('[role]') !== null && !at.matches('[data-songtap], [role="slider"]') };
 }
 
 /** Leaves the field of Buscar ready to be written in, as soon as it is there. */

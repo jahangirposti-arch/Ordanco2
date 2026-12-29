@@ -20,6 +20,8 @@ test('a station needs a verified HTTPS stream and a public website to be listed'
   assert.equal(entry.availability, 'live');
   assert.equal(entry.streamUrl, station.url_resolved);
   assert.equal(entry.countryCode, 'ES');
+  // The player shows it where a song has its artist.
+  assert.equal(entry.artist, 'España');
   assert.equal(entry.genre, 'News');
   assert.equal(entry.streamFormatLabel, 'MP3 · 64 kbps');
   assert.equal(remoteCatalogId(entry.id), 'radio');

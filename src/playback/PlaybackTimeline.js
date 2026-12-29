@@ -167,7 +167,9 @@ export function PlaybackTimeline({ currentTime, duration, canSeek, onSeek, revis
           if (action === 'chorus') onPart(starts.find(start => start > currentTime + 1) ?? starts[0]);
           if (!canSeek) return;
           if (action !== 'increment' && action !== 'decrement') return;
-          const seconds = Math.min(duration, Math.max(0, currentTime + (action === 'increment' ? 10 : -10)));
+          // From where it was just asked to go, if it has not got there yet: two in a row are twenty seconds.
+          const from = pending.get() >= 0 ? pending.get() : currentTime;
+          const seconds = Math.min(duration, Math.max(0, from + (action === 'increment' ? 10 : -10)));
           holdPosition(pending, seconds);
           onSeek(seconds, revision);
         }}>
