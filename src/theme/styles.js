@@ -106,7 +106,8 @@ function createStyles(color) { return StyleSheet.create({
   sectionAtTop: { marginTop: 0 },
   sectionHeader: { marginTop: spacing.xxl - spacing.sm, marginBottom: spacing.xs, minHeight: touch.min },
   sectionLabel: { marginTop: 0, marginBottom: 0 },
-  sectionCaption: { ...type.footnote, color: color.soft, marginTop: -spacing.md, marginBottom: spacing.md },
+  // Right under its title, which is in the middle of a row as tall as what can be pressed beside it.
+  sectionCaption: { ...type.footnote, color: color.soft, marginTop: spacing.xxs - spacing.xs - Math.round((touch.min - type.title2.lineHeight) / 2), marginBottom: spacing.md },
   stacked: { gap: spacing.md },
   inlineActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignItems: 'center' },
   spaceAbove: { marginTop: spacing.md },

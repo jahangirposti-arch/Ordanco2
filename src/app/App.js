@@ -55,15 +55,15 @@ export default function App() {
   const { preferences } = library;
   const { scheme, reduceMotion, systemReduceMotion, systemReduceTransparency, systemHighContrast, solidSurfaces, highContrast, screenReaderEnabled } = useAppearance(preferences.theme, preferences);
   const ambient = preferences.ambientPlayer !== false;
-  const { bigControls = false, largeLyrics = false, livingCovers = true } = preferences;
+  const { bigControls = false, largeLyrics = false, livingCovers = true, nightTheme = 'dark' } = preferences;
   useEffect(() => { setLivingCovers(livingCovers && !reduceMotion); }, [livingCovers, reduceMotion]);
   const theme = useMemo(() => {
     const color = highContrast ? strongPalette(palettes[scheme]) : palettes[scheme];
     return {
       scheme, appScheme: scheme, reduceMotion, systemReduceMotion, systemReduceTransparency, systemHighContrast, solidSurfaces, highContrast, screenReaderEnabled, ambient,
-      bigControls, largeLyrics, livingCovers, color, styles: highContrast ? stylesFor(color) : themedStyles[scheme],
+      bigControls, largeLyrics, livingCovers, nightTheme, color, styles: highContrast ? stylesFor(color) : themedStyles[scheme],
     };
-  }, [scheme, reduceMotion, systemReduceMotion, systemReduceTransparency, systemHighContrast, solidSurfaces, highContrast, screenReaderEnabled, ambient, bigControls, largeLyrics, livingCovers]);
+  }, [scheme, reduceMotion, systemReduceMotion, systemReduceTransparency, systemHighContrast, solidSurfaces, highContrast, screenReaderEnabled, ambient, bigControls, largeLyrics, livingCovers, nightTheme]);
   useEffect(() => {
     if (ready) return;
     const controller = new AbortController();

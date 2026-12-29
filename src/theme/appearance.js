@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Appearance, Platform, useColorScheme } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
-import { palettes } from './tokens.js';
+import { palettes, schemeFor } from './tokens.js';
 
 export { palettes };
 export { FolioTheme, useFolioTheme } from './context.js';
@@ -12,16 +12,15 @@ export {
 } from '../components/LiquidGlass.jsx';
 
 /**
- * Resolve the visual scheme and the accessibility settings that change rendering.
+ * Resolve the visual scheme and the accessibility settings that change rendering. The theme that follows the system is, while this is
+ * dark, the one that was chosen for it (`nightTheme`).
  * `asked` is what the listener asks for inside the app even when the system does not (Ajustes › Accesibilidad).
- * @param {string} preference @param {{ reduceMotion?: boolean, reduceTransparency?: boolean, highContrast?: boolean }} [asked]
+ * @param {string} preference @param {{ nightTheme?: string, reduceMotion?: boolean, reduceTransparency?: boolean, highContrast?: boolean }} [asked]
  */
 export function useAppearance(preference, asked = {}) {
   const system = useColorScheme();
   const followsSystem = preference === 'system' || !palettes[preference];
-  const scheme = followsSystem
-    ? system === 'light' ? 'light' : 'dark'
-    : preference;
+  const scheme = schemeFor(preference, system, asked.nightTheme);
   const nativeScheme = followsSystem ? 'auto' : scheme === 'light' ? 'light' : 'dark';
   const initialReduceMotion = useReducedMotion();
   const [systemReduceMotion, setReduceMotion] = useState(initialReduceMotion);

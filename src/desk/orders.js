@@ -25,7 +25,7 @@ const sections = [
   ['Playlists', 'list', 'Tus playlists', 'listas'], ['Canciones', 'heart', 'Tus favoritos', 'canciones guardadas'], ['Álbumes', 'disc', 'Tus álbumes', 'discos'],
   ['Artistas', 'users', 'Tus artistas', 'seguidos'], ['Archivos', 'hard-drive', 'Tus archivos', 'mp3 ordenador locales'],
 ];
-const themes = [['light', 'sun', 'Tema claro', 'día blanco'], ['dark', 'moon', 'Tema oscuro', 'noche negro'], ['amoled', 'moon', 'Tema negro', 'amoled'], ['silver', 'moon', 'Tema plata', 'plateado negro gris'], ['system', 'monitor', 'Tema del sistema', 'automático windows']];
+const themes = [['light', 'sun', 'Tema claro', 'día blanco'], ['dark', 'moon', 'Tema oscuro', 'noche negro'], ['amoled', 'moon', 'Tema negro', 'amoled'], ['silver', 'moon', 'Tema plata', 'plateado negro gris'], ['system', 'monitor', 'Tema automático', 'windows día noche', 'Tema del sistema']];
 const tabKeys = { discover: 'principal portada', library: 'colección', profile: 'estadísticas escuchas resumen', search: 'géneros ánimos catálogo' };
 
 /**
@@ -69,7 +69,7 @@ export function deskOrders({ track, playing, saved, shuffle, repeat, sleeping, w
     ...sections.map(([id, icon, title, words]) => order(title, icon, 'section', { values: [id], words })),
     order('Historial', 'clock', 'history', { words: 'escuchadas recientes' }),
     order('Emisoras de radio', 'radio', 'stations', { words: 'fm directo' }),
-    ...(editable ? themes.map(([id, icon, title, words]) => order(title, icon, 'theme', { values: [id], words: 'cambiar color ' + words })) : []),
+    ...(editable ? themes.map(([id, icon, title, words, also]) => order(title, icon, 'theme', { values: [id], also, words: 'cambiar color ' + words })) : []),
     editable && order(privately ? 'Salir de la sesión privada' : 'Sesión privada', 'lock', 'private', { words: 'incógnito sin rastro historial' }),
     order(folded ? 'Desplegar la biblioteca' : 'Plegar la biblioteca', 'sidebar', 'fold', { keys: 'Ctrl + B', words: 'barra lateral ocultar mostrar' }),
     order('Pantalla completa', 'maximize', 'fullScreen', { keys: 'F11', words: 'ventana' }),

@@ -20,7 +20,7 @@ const hooks = registerHooks({
     return next(specifier, context);
   },
 });
-const { brand, fallbackHue, fallbackHues, palettes, strongPalette, touch, type } = await import('../src/theme/tokens.js');
+const { brand, fallbackHue, genreTones, fallbackHues, palettes, schemeFor, strongPalette, touch, type } = await import('../src/theme/tokens.js');
 const { stylesFor } = await import('../src/theme/styles.js');
 hooks.deregister();
 
@@ -86,6 +86,20 @@ test('a song always gets the same fallback colour', () => {
   assert.ok(fallbackHues.includes(fallbackHue(null)));
 });
 
+test('the automatic theme is the light one by day and, at night, the dark one that was chosen for it', () => {
+  assert.equal(schemeFor('system', 'light', 'silver'), 'light');
+  assert.equal(schemeFor('system', 'dark', 'silver'), 'silver');
+  assert.equal(schemeFor('system', 'dark', 'amoled'), 'amoled');
+  // A library from before there was a choice, a system that does not say, and what is not a dark theme.
+  assert.equal(schemeFor('system', 'dark'), 'dark');
+  assert.equal(schemeFor('system', null, 'silver'), 'silver');
+  assert.equal(schemeFor('system', 'dark', 'light'), 'dark');
+  assert.equal(schemeFor('system', 'dark', 'coral'), 'dark');
+  // One chosen by hand does not look at the system.
+  assert.equal(schemeFor('amoled', 'light', 'silver'), 'amoled');
+  assert.equal(schemeFor('light', 'dark', 'silver'), 'light');
+});
+
 test('touch targets follow each platform and labels are never set in capitals', () => {
   assert.equal(touch.min, 48, 'Android asks for 48 dp');
   assert.equal(type.overline.textTransform, undefined);
@@ -107,5 +121,24 @@ test('more contrast makes every text at least as strong, in both schemes', () =>
     assert.ok(contrast(strong.faint, strong.elevated) >= 4.5);
     assert.equal(strong.ink, palette.ink);
     assert.equal(strong.accent, palette.accent);
+  }
+});
+
+test('the tiles of the genres keep white type legible, and at night they are darker than their mark', () => {
+  for (const scheme of ['light', 'dark', 'amoled', 'silver']) {
+    for (const { ground, arcs } of genreTones(scheme)) {
+      assert.ok(contrast('#FFFFFF', ground) >= 4.5, `${scheme} ${ground}`);
+      if (scheme !== 'light') assert.ok(contrast('#FFFFFF', ground) >= 11 && contrast(arcs, ground) >= 4.5, `${scheme} ${ground}`);
+    }
+  }
+});
+
+test('what stands in for a missing picture carries its initial in every theme, and has no teal in the silver one', () => {
+  for (const [name, palette] of Object.entries(palettes)) {
+    for (const stop of palette.sea) assert.ok(contrast(palette.seaInk, stop) >= 4.5, `${name} ${stop}`);
+  }
+  for (const stop of palettes.silver.sea) {
+    const [red, green, blue] = [1, 3, 5].map(at => parseInt(stop.slice(at, at + 2), 16));
+    assert.ok(Math.max(red, green, blue) - Math.min(red, green, blue) <= 16, stop);
   }
 });

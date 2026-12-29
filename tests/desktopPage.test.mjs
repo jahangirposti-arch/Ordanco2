@@ -112,12 +112,15 @@ test('the keyboard is not taken from where it is, nor given to what is gone or s
   assert.equal(page.activeElement, inside);
 });
 
-test('a slider answers to the arrows with the steps it gives to the reader of a phone', () => {
+test('a slider answers to the arrows with the steps it gives to the reader of a phone', t => {
   const done = [];
+  const frames = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = draw => { draw(0); return 0; };
+  t.after(() => { globalThis.requestAnimationFrame = frames; });
   const slider = (more = {}) => domProps('div', { accessibilityRole: 'adjustable', accessibilityActions: [{ name: 'increment' }, { name: 'decrement' }],
     onAccessibilityAction: event => { done.push(event.nativeEvent.actionName); }, ...more });
   const press = (props, key, held = {}) => {
-    const event = { key, ...held, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {} };
+    const event = { key, ...held, currentTarget: { scrollIntoView: () => done.push('followed') }, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {} };
     props.onKeyDown?.(event);
     return event.defaultPrevented;
   };
@@ -129,11 +132,11 @@ test('a slider answers to the arrows with the steps it gives to the reader of a 
   // The rest of the keys are for the app, and so are the arrows with Ctrl or Shift.
   assert.ok(!press(volume, 'Enter') && !press(volume, 'ArrowUp', { ctrlKey: true }) && !press(volume, 'ArrowRight', { shiftKey: true }));
   assert.deepEqual(done, []);
-  // What goes up and down a list goes where the arrow points.
+  // What goes up and down a list goes where the arrow points, and the page goes with it.
   const handle = slider({ 'aria-orientation': 'vertical' });
   press(handle, 'ArrowDown');
   press(handle, 'ArrowUp');
-  assert.deepEqual(done.splice(0), ['increment', 'decrement']);
+  assert.deepEqual(done.splice(0), ['increment', 'followed', 'decrement', 'followed']);
   const off = slider({ accessibilityState: { disabled: true } });
   assert.ok(!press(off, 'ArrowRight') && String(off.tabIndex) !== '0');
   assert.ok(!('onKeyDown' in domProps('div', { accessibilityRole: 'button', accessibilityActions: [{ name: 'longpress' }], onAccessibilityAction: () => {} })));

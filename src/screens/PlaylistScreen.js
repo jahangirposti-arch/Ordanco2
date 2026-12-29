@@ -1,5 +1,5 @@
 import React, { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BackHandler, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { showAlert } from '../components/AppAlert.js';
 import Feather from '@expo/vector-icons/Feather';
 import Animated from 'react-native-reanimated';
@@ -12,6 +12,7 @@ import { glide } from '../components/glide.js';
 import { CoverHeading, CoverPage, PictureTheme, TopActions, useEdgeToEdge } from '../components/ImmersivePage.js';
 import { PendingReference } from '../components/MusicRows.js';
 import { PageAction, PageActions, SmartShuffle } from '../components/PageActions.js';
+import { PageScrollView } from '../components/pageScroll.js';
 import { PlaylistTitle } from '../components/PlaylistTitle.js';
 import { SlidingList } from '../components/SlidingList.js';
 import { ImportProgress } from '../library/ImportProgress.js';
@@ -21,7 +22,7 @@ import { PlaylistCover, playlistArt, playlistTone } from '../library/PlaylistCov
 import { withoutWords } from '../library/playlistPictures.js';
 import { heroSize } from './heroSize.js';
 import { shareMessage, totalDuration } from '../library/playlistText.js';
-import { playlistView, sortTitle } from '../library/playlistView.js';
+import { placeInList, playlistView, sortTitle } from '../library/playlistView.js';
 import { uniqueRecordings } from '../playback/recordingIdentity.js';
 import { usePrepareFirst } from '../playback/usePrepareFirst.js';
 import { useFolioTheme } from '../theme/appearance.js';
@@ -113,7 +114,7 @@ function PlaylistPage({ list, tracksById, layout, actions, nav, editable, frame,
     ]);
   }, [actions, list.id, list.title, onDeleted]);
 
-  const move = useCallback((id, index) => actions.reorderPlaylist(list.id, id, index), [actions, list.id]);
+  const move = useCallback((id, index) => actions.reorderPlaylist(list.id, id, placeInList(list.ids, tracks, id, index)), [actions, list.id, list.ids, tracks]);
 
   // What its sheet of options can do here and nowhere else, besides what it does from any cover (useEntryMenus.js).
   const sheet = {
@@ -244,11 +245,11 @@ function PlaylistPage({ list, tracksById, layout, actions, nav, editable, frame,
 
   if (reordering) {
     return (
-      <ScrollView {...scrollProps} style={styles.grow}
+      <PageScrollView {...scrollProps} style={styles.grow}
         contentContainerStyle={[styles.content, frame, { paddingBottom: 32 + bottomInset }]}>
         {header}
         {sorter}
-      </ScrollView>
+      </PageScrollView>
     );
   }
 

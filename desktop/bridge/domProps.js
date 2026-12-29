@@ -39,6 +39,9 @@ function stepsOf({ role, accessibilityRole, tabIndex = 0, onKeyDown, 'aria-orien
     event.preventDefault();
     event.stopPropagation();
     act({ nativeEvent: { actionName } });
+    // What was sent down the list is followed there: out of sight, the list would let go of it.
+    const { currentTarget } = event;
+    if (orientation === 'vertical') requestAnimationFrame(() => currentTarget.scrollIntoView({ block: 'nearest' }));
   } };
 }
 

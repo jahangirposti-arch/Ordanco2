@@ -21,7 +21,7 @@ const turnWithFinger = 14;
 export const pausedCover = .88;
 
 /** The cover breathes back when paused, tilts slowly while it plays and can be flicked sideways to change recording. */
-export function ArtworkStage({ audio, size, coverRef, entering, markSwipe }) {
+export function ArtworkStage({ audio, size, coverRef, entering, markSwipe, idle = false }) {
   const { color, reduceMotion, ambient, livingCovers } = useFolioTheme();
   const { track, status, canNext, skip } = audio;
   const alive = Boolean(status.playing) && !reduceMotion && ambient !== false && livingCovers !== false;
@@ -57,7 +57,7 @@ export function ArtworkStage({ audio, size, coverRef, entering, markSwipe }) {
     transitionProperty: 'transform', transitionDuration: reduceMotion ? 0 : 320, transitionTimingFunction: motion.cssEaseOut,
   };
   return (
-    <LandingCover>
+    <LandingCover idle={idle}>
       <GestureDetector gesture={gesture}>
         <Animated.View collapsable={false} style={drag}>
           {/* The cover's shadow is in its own colour (the player's accent is drawn from it), so it glows rather than greys. */}

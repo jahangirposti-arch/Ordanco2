@@ -17,6 +17,8 @@ test('an order is found by its name, by what else it is called and without its a
   assert.equal(titles('mini reproductor')[0], 'Disco flotante');
   assert.equal(titles('coche')[0], 'Modo sala');
   assert.equal(titles('iphone')[0], 'Sincronizar con el móvil');
+  // The theme that follows the system is one, whichever of its names is written.
+  for (const name of ['automático', 'automatico', 'sistema', 'tema del sistema', 'tema automatico']) assert.equal(titles(name)[0], 'Tema automático', name);
   assert.deepEqual(titles('zzz'), []);
   assert.deepEqual(titles(''), []);
 });
@@ -36,7 +38,7 @@ test('an order that makes no sense now is not offered, and none is there twice',
 test('Enter looks for what was written, unless it is the name of an order', () => {
   const index = indexed(deskOrders(now));
   const says = query => saysOrder(query, bestOf(index, query, 1)[0]);
-  for (const order of ['pausar', 'modo sala', 'disco flotante']) assert.ok(says(order), order);
+  for (const order of ['pausar', 'modo sala', 'disco flotante', 'tema automático', 'tema del sistema']) assert.ok(says(order), order);
   for (const music of ['cyndi lauper', 'a-ha', 'zzz', 'pa', '']) assert.ok(!says(music), music);
 });
 

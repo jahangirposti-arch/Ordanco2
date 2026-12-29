@@ -66,3 +66,15 @@ export function playlistView(tracks, { query = '', sort = 'added' } = {}) {
   const name = /** @type {keyof Song} */ (field);
   return [...found].sort((a, b) => Number(!a[name]) - Number(!b[name]) || (down ? order(b, a) : order(a, b)));
 }
+
+/**
+ * Where in the whole list a song goes when it is moved to a place among the ones in sight: the copies of a song and those still being
+ * looked for are in the list and not on the page.
+ * @param {string[]} ids @param {{ id: string }[]} shown @param {string} moving @param {number} index
+ */
+export function placeInList(ids, shown, moving, index) {
+  const rest = ids.filter(id => id !== moving);
+  const others = shown.filter(({ id }) => id !== moving);
+  const next = others[Math.max(0, index)];
+  return next ? rest.indexOf(next.id) : others.length ? rest.indexOf(others[others.length - 1].id) + 1 : 0;
+}

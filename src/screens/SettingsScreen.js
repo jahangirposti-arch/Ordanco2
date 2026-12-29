@@ -111,7 +111,7 @@ function SettingsHome({ library, setLibrary, setPreference, nav, imports, themeE
   return (
     <>
       <SectionHeader first title="Tema" />
-      <ThemeCards value={preferences.theme} onChange={nav.changeTheme} disabled={!themeEnabled} />
+      <ThemeCards value={preferences.theme} night={preferences.nightTheme} onChange={nav.changeTheme} onNight={nightTheme => setPreference({ nightTheme })} disabled={!themeEnabled} />
       <SectionHeader title="Sonido" />
       <Groups>
         <ListGroup plain>
@@ -251,8 +251,8 @@ function AppearancePage({ library, setPreference, nav, themeEnabled }) {
     <>
       {windows ? null : <>
         <GroupTitle>Tema</GroupTitle>
-        <ThemeCards value={preferences.theme} onChange={nav.changeTheme} disabled={!themeEnabled} />
-        <Text style={[styles.faint, ui.footer]}>AMOLED usa negro puro para ahorrar batería en pantallas OLED. Sistema sigue el modo claro u oscuro del dispositivo.</Text>
+        <ThemeCards value={preferences.theme} night={preferences.nightTheme} onChange={nav.changeTheme} onNight={nightTheme => setPreference({ nightTheme })} disabled={!themeEnabled} />
+        <Text style={[styles.faint, ui.footer]}>AMOLED y Plata usan negro puro, que ahorra batería en pantallas OLED. Automático sigue el modo claro u oscuro del dispositivo, y tú eliges cuál es el oscuro.</Text>
         <GroupTitle>Reproductor</GroupTitle>
       </>}
       <ListGroup footer="Tiñe el reproductor con los colores de la portada que suena. Desactívalo para un fondo liso.">

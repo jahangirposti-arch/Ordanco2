@@ -202,7 +202,7 @@ function StagedPlayer({ audio, layout, saved, editable, onSave, onOpenCreator, o
       <View pointerEvents="box-none" style={[ui.column, { paddingTop: playerHeader + spaces.top, paddingBottom: spaces.bottom }]}>
         <Animated.View pointerEvents={pane ? 'none' : 'auto'} onLayout={onArea} style={[ui.area, immersive ? null : largeCover]}>
           {immersive ? <ImmersiveStage audio={audio} swipe={pull} markSwipe={markSwipe} compact={compact} />
-            : <ArtworkStage audio={audio} size={artSize} coverRef={coverRef} entering={entering} markSwipe={markSwipe} />}
+            : <ArtworkStage audio={audio} size={artSize} coverRef={coverRef} entering={entering} markSwipe={markSwipe} idle={Boolean(pane)} />}
         </Animated.View>
         <Animated.View pointerEvents={pane || notice ? 'none' : 'auto'} accessibilityElementsHidden={Boolean(pane)} importantForAccessibility={pane ? 'no-hide-descendants' : 'auto'}
           style={[{ width, marginTop: immersive ? 0 : spaces.gap, marginBottom: compact ? 8 : 12 }, largeTitle]}>

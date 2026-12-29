@@ -22,6 +22,20 @@ export function moveSlot(slots, id, to) {
   return next;
 }
 
+/** Rows are drawn by blocks: working out which ones, for every row that goes by, would cost more than it saves. */
+export const rowBlock = 8;
+
+/**
+ * The rows of a long list to draw, `from` one and up to the one before `to`: what is seen of it, and one to two blocks more at
+ * each side, for a scroll to find them there. `above` is how much of the list has already gone out over the top.
+ */
+export function rowsNear(above, height, rowHeight) {
+  'worklet';
+  const from = Math.floor(above / rowHeight / rowBlock) - 1;
+  const to = Math.ceil((above + height) / rowHeight / rowBlock) + 1;
+  return { from: Math.max(0, from) * rowBlock, to: Math.max(0, to) * rowBlock };
+}
+
 /** The places for a list that changed while the row `held` was in the air: that row stays where the finger has it. */
 export function resettle(ids, slots, held) {
   'worklet';

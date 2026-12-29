@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { memo, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -19,7 +19,7 @@ const coverSize = 40;
 // It answers the pointer whole (desktop/bridge/surface.js), and takes the songs that are dropped on it (songDrag.js).
 const hovers = drop => ({ dataSet: { row: '', ...(drop ? { drop } : null) } });
 
-function LibraryRow({ row, open, folded, library, tracksById, nav, onUnfold, onPlay }) {
+const LibraryRow = memo(function LibraryRow({ row, open, folded, lists, tracksById, nav, onUnfold, onPlay }) {
   const { color, styles } = useFolioTheme();
   const { type, item, title, detail, pinned, inside } = row;
   const go = () => {
@@ -33,7 +33,7 @@ function LibraryRow({ row, open, folded, library, tracksById, nav, onUnfold, onP
     <View {...hovers(type === 'playlist' ? 'playlist:' + item.id : undefined)} style={[ui.row, folded && ui.rowFolded, inside && !folded && ui.inside, open && { backgroundColor: color.ink + '14' }]}>
       <Pressable accessibilityRole="button" accessibilityLabel={folded ? title : `Abrir ${title}, ${detail}`} accessibilityState={{ selected: open }} onPress={go} {...longPress(options)} {...{ dataSet: { rowtap: '' } }}
         style={({ pressed }) => [ui.rowTap, pressed && styles.pressed]}>
-        {type === 'folder' ? <FolderCover folder={item} lists={library.lists} tracksById={tracksById} size={coverSize} />
+        {type === 'folder' ? <FolderCover folder={item} lists={lists} tracksById={tracksById} size={coverSize} />
           : type === 'playlist' ? <PlaylistCover list={item} tracksById={tracksById} size={coverSize} radius={6} />
             : type === 'album' ? <Artwork track={item} size={coverSize} radius={6} /> : <CreatorAvatar creator={item} size={coverSize} />}
         {folded ? null : <View style={styles.grow}>
@@ -46,7 +46,7 @@ function LibraryRow({ row, open, folded, library, tracksById, nav, onUnfold, onP
         : <View {...{ dataSet: { onhover: '' } }}><DeskKey set="ionicons" icon="play" iconSize={14} size={26} tint={color.ink} label={`Reproducir ${title}`} onPress={() => onPlay(item)} /></View>}
     </View>
   );
-}
+});
 
 /**
  * The sections of the app, one under the other. The last one is the library, with `create` at its end, and what it holds comes under it.
@@ -109,7 +109,9 @@ const rowKey = row => (row.inside ? 'in:' : '') + row.type + row.item.id;
 export const DeskSidebar = React.memo(function DeskSidebar({ tab, onSelect, library, tracksById, nav, editable, route, width, folded, onTheme, onPlay }) {
   const { color, styles } = useFolioTheme();
   const [open, setOpen] = useState(() => new Set());
-  const rows = useMemo(() => libraryRows(library, open), [library, open]);
+  // The library is another one with every song that plays, for its history and its figures: what is seen here is not.
+  const { lists, folders, savedAlbums, followedArtists, preferences: { pinned } } = library;
+  const rows = useMemo(() => libraryRows({ lists, folders, savedAlbums, followedArtists, preferences: { pinned } }, open), [lists, folders, savedAlbums, followedArtists, pinned, open]);
   const openId = route?.id ?? route?.entry?.id;
   const unfold = id => setOpen(previous => {
     const next = new Set(previous);
@@ -124,7 +126,7 @@ export const DeskSidebar = React.memo(function DeskSidebar({ tab, onSelect, libr
       <View style={[ui.rule, { backgroundColor: alpha(color.ink, .1) }]} />
       <FlatList data={rows} keyExtractor={rowKey} style={styles.grow} contentContainerStyle={ui.list} initialNumToRender={18} windowSize={5}
         ListEmptyComponent={folded ? null : <Text style={[ui.none, { color: color.soft }]}>Aquí estarán tus playlists, tus álbumes y tus artistas. Con el botón + creas o importas la primera.</Text>}
-        renderItem={({ item }) => <LibraryRow row={item} open={item.item.id === openId} folded={folded} library={library} tracksById={tracksById} nav={nav} onUnfold={unfold} onPlay={onPlay} />} />
+        renderItem={({ item }) => <LibraryRow row={item} open={item.item.id === openId} folded={folded} lists={lists} tracksById={tracksById} nav={nav} onUnfold={unfold} onPlay={onPlay} />} />
       <View style={[ui.actions, folded && ui.actionsFolded]}>
         {folded ? create : null}
         <DeskKey icon="settings" iconSize={17} size={32} label="Ajustes (Ctrl + ,)" on={route?.type === 'settings'} onPress={() => nav.openSettings()} />

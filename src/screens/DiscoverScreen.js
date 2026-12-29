@@ -268,8 +268,6 @@ export const DiscoverScreen = React.memo(function DiscoverScreen({ library, layo
           <MusicShelf key={key} title={title} caption={caption} entries={shelf.entries} layout={layout} nav={nav} />
         ))}
 
-        <ArtistRadios artists={youtube.artists.slice(0, 8)} layout={layout} nav={nav} />
-
         <ArtistRow title="Tus artistas" caption={listened ? 'Según lo que escuchas' : 'Los que has elegido'}
           artists={youtube.artists} layout={layout} nav={nav} />
 
@@ -278,6 +276,9 @@ export const DiscoverScreen = React.memo(function DiscoverScreen({ library, layo
           <CoverShelf entries={youtube.because} size={layout.shelfArtSize} playable
             onSelect={entry => nav.play(entry, youtube.because)} onLongPress={nav.showTrackOptions} />
         </> : null}
+
+        {/* Not beside the shelf of the same artists. */}
+        <ArtistRadios artists={youtube.artists.slice(0, 8)} layout={layout} nav={nav} />
 
         {youtube.releases.length ? <>
           <SectionHeader title="Novedades de tus artistas" caption="Álbumes y sencillos recién salidos" />

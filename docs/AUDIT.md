@@ -1,6 +1,6 @@
 # Ondarco · engineering audit
 
-29 December 2026 · branch `auditoria-integral`, from `main` at `5208b86`. Changes are not committed.
+29 December 2026 · on `main`, from `5208b86`. Section K is a second pass, on speed and design, made after the rest.
 
 **In short.** The app was in good condition: lint, types and all 541 tests passed before any change. The audit still found real faults, mostly in playback with the Android screen off, the keyboard on Windows, the private session and local files. They are fixed and have tests. Windows was run and tested for real. **iOS, iPadOS and Android were not**: this computer has no Android SDK and no Mac, so there only the shared logic and the JavaScript bundles are proven.
 
@@ -162,3 +162,31 @@ During the live run MusicBrainz answered "currently busy" twice and later worked
 7. VoiceOver or TalkBack over Home and the player; the largest text size.
 
 **Known limit on Android:** with the screen off and nothing sounding (a next song that takes long to load), the player sends no reports, so time-outs wait until the app is opened. Curing it needs a change in native code that could not be compiled here.
+
+## K. Second pass: speed and design
+
+Measured on Windows with 2,004 songs, 60 playlists and 716 songs queued, the same steps before and after. Phones were not measured.
+
+| | Before | After |
+| --- | --- | --- |
+| Scrolling the queue, time per frame (median) | 48.6 ms | 6.9 ms |
+| Components drawn again when one song is taken out of the queue | 18,110 | 130 |
+| The same when the song changes | 34,157 | 1,010 |
+| Elements in the page | 15,682 | 3,781 |
+| JavaScript memory | 201 MB | 81 MB |
+
+**Speed**
+- `DraggableList` draws only the rows near the screen. The page says where it is through `src/components/pageScroll.js`, in shared values, so nothing is drawn again as it scrolls. It serves the queue and the playlist that is being put in order.
+- The sidebar on Windows is no longer drawn again with every song.
+
+**Design**
+- New preference `nightTheme` (`dark`, `amoled` or `silver`): the dark theme that Automático uses. Libraries saved before it get `dark`, as until now. Automático is what was called Sistema; both names find it in Ctrl + K.
+- At night the genres are graphite tiles with the arcs of the logo in their colour. Avatars and initials follow the theme: graphite in Plata.
+- Fewer things repeated on Inicio and Biblioteca, and one filled button for each part.
+
+**Faults found on the way and fixed** (all of them from before)
+- A song moved by hand in a playlist with repeated songs, which are hidden, landed some places away from where it was dropped (`placeInList`).
+- In a narrow window on Windows, the cover hidden behind the queue of the player took its clicks and drags.
+- Without a connection, the page of a genre stayed loading and did not say why.
+
+**To try on a phone**: drag songs in a long queue and in a long playlist, scroll both quickly, and choose Plata as the dark theme of Automático and change the phone from light to dark.

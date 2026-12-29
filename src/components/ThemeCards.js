@@ -3,7 +3,9 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useFolioTheme } from '../theme/appearance.js';
 import { corner, palettes, spacing } from '../theme/tokens.js';
+import { nightThemes } from '../library/listeningLibrary.js';
 import { drawnCovers } from './Artwork.js';
+import { SegmentedControl } from './Controls.js';
 import { selection } from './haptics.js';
 import { PressableScale } from './motion.js';
 
@@ -11,12 +13,13 @@ import { PressableScale } from './motion.js';
 const cover = drawnCovers[2];
 
 const themes = [
-  { id: 'system', label: 'Sistema', face: palettes.dark, half: palettes.light },
+  { id: 'system', label: 'Automático', half: palettes.light },
   { id: 'light', label: 'Claro', face: palettes.light },
   { id: 'dark', label: 'Oscuro', face: palettes.dark },
   { id: 'amoled', label: 'AMOLED', face: palettes.amoled },
   { id: 'silver', label: 'Plata', face: palettes.silver },
 ];
+const nights = nightThemes.map(id => ({ id, label: themes.find(theme => theme.id === id)?.label ?? id }));
 
 /** A page of the app in small, in the colours of a theme. */
 function Face({ palette }) {
@@ -32,10 +35,13 @@ function Face({ palette }) {
   );
 }
 
-/** The themes to choose from, each drawn as it looks: the one of the system is half by night and half by day. */
-export function ThemeCards({ value, onChange, disabled = false }) {
+/**
+ * The themes to choose from, each drawn as it looks: the automatic one, which goes with the system, is half by night and half by day.
+ * While it is the one chosen, under them is which of the dark ones its `night` is.
+ */
+export function ThemeCards({ value, night = 'dark', onChange, onNight, disabled = false }) {
   const { color, styles } = useFolioTheme();
-  return (
+  return <>
     <View accessibilityRole="radiogroup" accessibilityLabel="Tema" style={ui.row}>
       {themes.map(({ id, label, face, half }) => {
         const selected = value === id;
@@ -47,7 +53,7 @@ export function ThemeCards({ value, onChange, disabled = false }) {
               onChange(id);
             }} style={[ui.choice, disabled && styles.disabled]}>
             <View style={[ui.card, { borderColor: selected ? color.accent : color.line }]}>
-              <Face palette={face} />
+              <Face palette={face ?? palettes[night]} />
               {half ? <View style={ui.half}><View style={ui.whole}><Face palette={half} /></View></View> : null}
             </View>
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.7} maxFontSizeMultiplier={1.3} style={[styles.muted, ui.label, selected && { color: color.accent, fontWeight: '700' }]}>{label}</Text>
@@ -55,7 +61,11 @@ export function ThemeCards({ value, onChange, disabled = false }) {
         );
       })}
     </View>
-  );
+    {value === 'system' ? <View style={ui.night}>
+      <Text style={styles.muted}>Claro de día. Cuando el dispositivo se pone oscuro:</Text>
+      <SegmentedControl wide items={nights} value={night} onChange={onNight} label="Tema oscuro del modo automático" disabled={disabled} />
+    </View> : null}
+  </>;
 }
 
 const ui = StyleSheet.create({
@@ -71,5 +81,7 @@ const ui = StyleSheet.create({
   // The right half of a whole face, so that the two meet in the middle.
   half: { position: 'absolute', top: 0, bottom: 0, right: 0, width: '50%', overflow: 'hidden' },
   whole: { position: 'absolute', top: 0, bottom: 0, right: 0, width: '200%' },
-  label: { textAlign: 'center' },
+  // Half of the gap on each side is its own too: the longest name fits whole on a narrow window.
+  label: { textAlign: 'center', marginHorizontal: -spacing.xs },
+  night: { marginTop: spacing.lg, gap: spacing.sm, maxWidth: 600 },
 });

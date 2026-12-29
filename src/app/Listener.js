@@ -833,8 +833,9 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
     selectTab('library');
   }, [selectTab]);
 
-  const changeTheme = useCallback(theme => {
-    if (editable) setLibrary(previous => updatePreferences(previous, { theme }));
+  // `nightTheme` is the dark one that is left for the light one, to come back to.
+  const changeTheme = useCallback((theme, nightTheme) => {
+    if (editable) setLibrary(previous => updatePreferences(previous, { theme, nightTheme }));
   }, [editable, setLibrary]);
   const setPreference = useCallback(patch => {
     if (editable) setLibrary(previous => updatePreferences(previous, patch));

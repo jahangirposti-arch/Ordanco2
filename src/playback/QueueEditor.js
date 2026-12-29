@@ -1,12 +1,13 @@
-import React, { startTransition, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import Animated, { FadeIn, FadeOut, Keyframe, LinearTransition, useAnimatedScrollHandler, useDerivedValue, useSharedValue } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, Keyframe, LinearTransition, useAnimatedScrollHandler } from 'react-native-reanimated';
 import { splitTitle } from '../catalog/cleanTitle.js';
 import { Artwork } from '../components/Artwork.js';
 import { ActionButton, Chip, EmptyState, IconButton, SectionHeader, TextButton } from '../components/Controls.js';
 import { DraggableList } from '../components/DraggableList.js';
 import { selection } from '../components/haptics.js';
+import { PagePart, PageScroll, usePageScroll } from '../components/pageScroll.js';
 import { useFolioTheme } from '../theme/appearance.js';
 import { alpha, curves, durations, keyRadius, songRow, spacing, type } from '../theme/tokens.js';
 import { LoadingRing } from './LoadingRing.js';
@@ -16,8 +17,6 @@ const repeatLabels = { off: 'Repetir', all: 'Repetir todo', one: 'Repetir una' }
 const trackKey = entry => entry.id;
 const trackLabel = entry => entry.title ?? '';
 const rowHeight = songRow.height;
-// More rows than a phone shows: the rest of a long part are drawn once these are on the screen.
-const firstRows = 10;
 
 /** One of the two ways the order of the queue changes: filled while it is on. */
 function OrderPill({ icon, label, hint, active, onPress }) {
@@ -83,43 +82,33 @@ function PartTitle({ title, caption, children }) {
 
 /**
  * One part of the queue: its title and its songs, which are put in order by dragging within it. `start` is where it begins
- * in the queue. A long one draws its first rows at once and the others right after, so opening the queue never waits for
- * them. `scroll` dissolves its rows at the edges of the page.
+ * in the queue. `fades` dissolves its rows at the edges of the page.
  */
-function QueuePart({ entries, start, dispatchQueue, marked = false, scroll, motion, title }) {
+function QueuePart({ entries, start, dispatchQueue, marked = false, fades, motion, title }) {
   const { color, styles } = useFolioTheme();
-  const [whole, setWhole] = useState(entries.length <= firstRows);
-  useEffect(() => { if (!whole) startTransition(() => setWhole(true)); }, [whole]);
   const move = useCallback((id, index) => dispatchQueue({ type: 'move-to', id, index: start + index }), [dispatchQueue, start]);
-  const partTop = useSharedValue(0);
-  const listTop = useSharedValue(0);
-  const top = useDerivedValue(() => partTop.get() + listTop.get());
-  const edge = useMemo(() => (scroll ? { ...scroll, top } : undefined), [scroll, top]);
   return (
-    <Animated.View {...motion} onLayout={event => { partTop.set(event.nativeEvent.layout.y); }}>
+    <PagePart {...motion}>
       {title}
-      <View style={{ minHeight: entries.length * rowHeight }} onLayout={event => { listTop.set(event.nativeEvent.layout.y); }}>
-        <DraggableList data={whole ? entries : entries.slice(0, firstRows)} keyExtractor={trackKey} labelFor={trackLabel} rowHeight={rowHeight}
-          onMove={move} edge={edge}
-          renderRow={entry => (
-            <View style={styles.trackRow}>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Reproducir de la cola: ${entry.title}`}
-                style={({ pressed }) => [styles.trackTap, pressed && styles.pressed]}
-                onPress={() => dispatchQueue({ type: 'play-pending', id: entry.id })}>
-                <Artwork track={entry} size={songRow.ranked} />
-                <View style={styles.grow}>
-                  <Text style={styles.trackTitle} numberOfLines={1}>{splitTitle(entry.title).name}</Text>
-                  <Text style={styles.muted} numberOfLines={1}>
-                    {marked && entry.recommended ? <Text style={styles.accent}>Recomendada · </Text> : null}{entry.artist}
-                  </Text>
-                </View>
-              </Pressable>
-              <IconButton icon="x" iconSize={18} label={`Quitar ${entry.title} de la cola`} tint={color.faint}
-                onPress={() => dispatchQueue({ type: 'remove', id: entry.id })} />
-            </View>
-          )} />
-      </View>
-    </Animated.View>
+      <DraggableList data={entries} keyExtractor={trackKey} labelFor={trackLabel} rowHeight={rowHeight} onMove={move} fades={fades}
+        renderRow={entry => (
+          <View style={styles.trackRow}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Reproducir de la cola: ${entry.title}`}
+              style={({ pressed }) => [styles.trackTap, pressed && styles.pressed]}
+              onPress={() => dispatchQueue({ type: 'play-pending', id: entry.id })}>
+              <Artwork track={entry} size={songRow.ranked} />
+              <View style={styles.grow}>
+                <Text style={styles.trackTitle} numberOfLines={1}>{splitTitle(entry.title).name}</Text>
+                <Text style={styles.muted} numberOfLines={1}>
+                  {marked && entry.recommended ? <Text style={styles.accent}>Recomendada · </Text> : null}{entry.artist}
+                </Text>
+              </View>
+            </Pressable>
+            <IconButton icon="x" iconSize={18} label={`Quitar ${entry.title} de la cola`} tint={color.faint}
+              onPress={() => dispatchQueue({ type: 'remove', id: entry.id })} />
+          </View>
+        )} />
+    </PagePart>
   );
 }
 
@@ -159,11 +148,9 @@ export function QueueEditor({ audio, radio, onSave, onNotice, inside = false, pa
       <TextButton kicker label="Vaciar toda la cola" onPress={emptyQueue}>Vaciar</TextButton>
     </PartTitle>;
   };
-  const offset = useSharedValue(0);
-  const bottom = useSharedValue(0);
-  const onScroll = useAnimatedScrollHandler(event => { offset.set(event.contentOffset.y); });
-  const scroll = useMemo(() => (inside ? { offset, bottom } : undefined), [bottom, inside, offset]);
-  const shared = { dispatchQueue, scroll, motion };
+  const page = usePageScroll();
+  const onScroll = useAnimatedScrollHandler(event => { page.offset.set(event.contentOffset.y); });
+  const shared = { dispatchQueue, fades: inside, motion };
 
   const content = (
     <>
@@ -216,10 +203,10 @@ export function QueueEditor({ audio, radio, onSave, onNotice, inside = false, pa
   if (!inside) return content;
   // It goes on under the air above the controls, where its rows finish dissolving.
   return (
-    <Animated.ScrollView style={[styles.grow, { marginBottom: Math.max(0, covered - spacing.lg) }]} contentContainerStyle={{ paddingHorizontal: padding, paddingBottom: spacing.xxl + foot }}
-      onScroll={onScroll} scrollEventThrottle={16} onLayout={event => { bottom.set(event.nativeEvent.layout.height - Math.max(0, foot - spacing.lg)); }} showsVerticalScrollIndicator={false}>
+    <PageScroll.Provider value={page}><Animated.ScrollView style={[styles.grow, { marginBottom: Math.max(0, covered - spacing.lg) }]} contentContainerStyle={{ paddingHorizontal: padding, paddingBottom: spacing.xxl + foot }}
+      onScroll={onScroll} scrollEventThrottle={16} onLayout={event => { page.height.set(event.nativeEvent.layout.height - Math.max(0, foot - spacing.lg)); }} showsVerticalScrollIndicator={false}>
       {content}
-    </Animated.ScrollView>
+    </Animated.ScrollView></PageScroll.Provider>
   );
 }
 

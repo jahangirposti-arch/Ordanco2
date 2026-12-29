@@ -39,7 +39,7 @@ test('migrates legacy favorites, playlists and imported files while preserving o
     announceSongs: false,
     wave: 'mixed',
     livingCovers: true, tastes: [],
-    nightstand: true, nightCover: true,
+    nightstand: true, nightCover: true, nightTheme: 'dark',
     deskPanel: 'queue',
   });
   assert.deepEqual(library.hidden, []);
@@ -127,6 +127,10 @@ test('saves albums, follows artists, deduplicates searches, and exports no playb
   library = updateProfile(library, { name: ' My profile ' });
   assert.equal(updatePreferences(library, { theme: 'silver' }).preferences.theme, 'silver');
   assert.equal(updatePreferences(library, { theme: 'coral' }).preferences.theme, 'system');
+  // The dark theme of the automatic one: only a dark one, and it is kept when the theme itself changes.
+  assert.equal(updatePreferences(library, { nightTheme: 'silver' }).preferences.nightTheme, 'silver');
+  assert.equal(updatePreferences(library, { nightTheme: 'light' }).preferences.nightTheme, 'dark');
+  assert.equal(updatePreferences(updatePreferences(library, { nightTheme: 'amoled' }), { theme: 'light', nightTheme: undefined }).preferences.nightTheme, 'amoled');
   library = updatePreferences(library, { theme: 'amoled', historyEnabled: false });
   assert.equal(recordListening(library, { type: 'listen', track: local, seconds: 10 }), library);
   assert.equal(recordSearch(library, 'Private query'), library);

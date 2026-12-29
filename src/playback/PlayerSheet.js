@@ -25,15 +25,16 @@ const Landing = createContext(/** @type {{ get: () => { x: number, y: number, sc
 
 /**
  * Holds the cover at rest in a page of the player, centred on the frame `flight` gives. It travels with the one that flies to
- * the mini player, right under it, so that one becomes the other without two of them being seen.
+ * the mini player, right under it, so that one becomes the other without two of them being seen. `idle` is for one that is out of
+ * sight under something else: on Windows "box-none" gives its children the pointer back even inside of a view that has none.
  */
-export function LandingCover({ style, children }) {
+export function LandingCover({ style, idle = false, children }) {
   const landing = useContext(Landing);
   const travelling = useAnimatedStyle(() => {
     const at = landing?.get();
     return { transform: [{ translateX: at?.x ?? 0 }, { translateY: at?.y ?? 0 }, { scale: at?.scale ?? 1 }] };
   });
-  return <Animated.View pointerEvents="box-none" style={[style, travelling]}>{children}</Animated.View>;
+  return <Animated.View pointerEvents={idle ? 'none' : 'box-none'} style={[style, travelling]}>{children}</Animated.View>;
 }
 
 /**

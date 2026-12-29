@@ -11,7 +11,7 @@ import { libraryRows } from '../src/desk/libraryRows.js';
 import { outputKind, outputName, outputNow, outputsOf } from '../src/desk/outputs.js';
 import { inOrder, movedIds, pick } from '../src/desk/picking.js';
 import { emptyTrail, placeOf, pruned, visit } from '../src/desk/trail.js';
-import { isPlaylistSort, nextSort, playlistView, sortTitle } from '../src/library/playlistView.js';
+import { isPlaylistSort, nextSort, placeInList, playlistView, sortTitle } from '../src/library/playlistView.js';
 
 const songs = ['a', 'b', 'c', 'd', 'e'].map(id => ({ id }));
 const chosen = picked => inOrder(picked).map(entry => entry.id).join('');
@@ -175,4 +175,18 @@ test('its window is round, and stays on the screen', () => {
   assert.deepEqual(settled({ x: -1000.4, y: 300 }, size, screen), { x: -1000, y: 300 });
   // On a screen where it does not fit, its corner is seen.
   assert.deepEqual(settled({ x: 50, y: 50 }, size, { x: 0, y: 0, width: 200, height: 200 }), { x: 0, y: 0 });
+});
+
+test('a song that is moved lands where it was let go, whatever the page does not show', () => {
+  // `b2` is a copy of `b` and `x` is still being looked for: both are in the list and not in sight.
+  const ids = ['a', 'b', 'b2', 'x', 'c', 'd', 'e'];
+  const shown = ['a', 'b', 'c', 'd', 'e'].map(id => ({ id }));
+  const after = (id, index) => { const rest = ids.filter(other => other !== id); rest.splice(placeInList(ids, shown, id, index), 0, id); return rest.filter(other => shown.some(entry => entry.id === other)).join(''); };
+  assert.equal(after('a', 3), 'bcdae');
+  assert.equal(after('a', 4), 'bcdea');
+  assert.equal(after('e', 0), 'eabcd');
+  assert.equal(after('d', 2), 'abdce');
+  assert.equal(after('c', 2), 'abcde');
+  assert.equal(after('c', 99), 'abdec');
+  assert.equal(placeInList(['a'], [{ id: 'a' }], 'a', 0), 0);
 });

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Modal, Platform, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Gesture, GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -22,6 +22,7 @@ import { DeskPlayer } from './DeskPlayer.js';
 import { DriveMode } from './DriveMode.js';
 import { mayHaveLyrics } from './lyricLines.js';
 import { LyricsView } from './LyricsView.js';
+import { PageScrollView } from '../components/pageScroll.js';
 import { PictureShade } from '../components/PictureShade.js';
 import { CoverVeil, ImmersiveCover, coverRadius } from './PlayerArtwork.js';
 import { isImmersive } from './immersive.js';
@@ -301,7 +302,7 @@ function PlayerPage({ audio, radio, page, saved, editable, onSaveQueue, onBack, 
             <LyricsView key={track.id} track={track} audio={audio} padding={layout.gutter} picking={pickingLyrics} />
           </View>
         ) : (
-          <ScrollView style={styles.grow} contentContainerStyle={[styles.playerContent, { paddingHorizontal: layout.gutter }]}>
+          <PageScrollView style={styles.grow} contentContainerStyle={[styles.playerContent, { paddingHorizontal: layout.gutter }]}>
             {page === 'info' && track ? <RecordingCredits track={track} playbackFormat={audio.format} />
               : page === 'sleep' ? <SleepTimer sleep={audio.sleep} onChange={option => { audio.setSleepTimer(option); onPage('player'); }} />
                 : page === 'sound' ? <SoundPage audio={audio} crossfade={crossfade} normalizeVolume={normalizeVolume} editable={editable} onPreference={onPreference} />
@@ -311,7 +312,7 @@ function PlayerPage({ audio, radio, page, saved, editable, onSaveQueue, onBack, 
                   </View> : null}
                   <QueueEditor audio={audio} radio={radio} onSave={editable ? onSaveQueue : undefined} onNotice={onNotice} />
                 </>}
-          </ScrollView>
+          </PageScrollView>
         )}
         </Animated.View>
         {/* On a phone the page itself knows where its notices do not cover anything (PlayerScreen). */}

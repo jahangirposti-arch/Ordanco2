@@ -2,10 +2,11 @@ import { searchKey } from '../catalog/localSearch.js';
 
 /**
  * What can be asked for by writing it (CommandPalette.js): the orders, what there is in the library, and what a number says.
- * `kind` is what it is, `run` the order it gives, with `values`, and `entry` the song, playlist, album or artist it is.
- * @typedef {{ id: string, kind: 'order' | 'playlist' | 'folder' | 'album' | 'artist' | 'song', title: string, detail?: string, words?: string, icon?: string,
+ * `kind` is what it is, `run` the order it gives, with `values`, and `entry` the song, playlist, album or artist it is. `also` is another
+ * name it goes by, as good as its title.
+ * @typedef {{ id: string, kind: 'order' | 'playlist' | 'folder' | 'album' | 'artist' | 'song', title: string, also?: string, detail?: string, words?: string, icon?: string,
  *   keys?: string, run?: string, values?: any[], entry?: any, usual?: boolean }} Command
- * @typedef {{ command: Command, title: string, more: string }} Indexed
+ * @typedef {{ command: Command, title: string, also: string, more: string }} Indexed
  */
 
 const say = number => String(number).replace('.', ',');
@@ -13,7 +14,7 @@ const pad = number => String(number).padStart(2, '0');
 
 /** The commands with their words as they are compared, which only have to be prepared once. @param {Command[]} commands @returns {Indexed[]} */
 export function indexed(commands) {
-  return commands.map(command => ({ command, title: searchKey(command.title), more: searchKey([command.detail, command.words].filter(Boolean).join(' ')) }));
+  return commands.map(command => ({ command, title: searchKey(command.title), also: searchKey(command.also ?? ''), more: searchKey([command.also, command.detail, command.words].filter(Boolean).join(' ')) }));
 }
 
 const begins = (text, term) => (' ' + text).includes(' ' + term);
@@ -23,10 +24,10 @@ const begins = (text, term) => (' ' + text).includes(' ' + term);
  * and how a word begins more than what is inside of it.
  * @param {Indexed} entry @param {string} key what was written, as `searchKey` leaves it
  */
-export function scoreOf({ title, more }, key) {
+export function scoreOf({ title, also, more }, key) {
   if (!key) return 0;
-  if (title === key) return 100;
-  if (title.startsWith(key)) return 90;
+  if (title === key || also === key) return 100;
+  if (title.startsWith(key) || also.startsWith(key)) return 90;
   const terms = key.split(' ');
   if (terms.every(term => begins(title, term))) return 80;
   if (begins(more, key) && (' ' + more + ' ').includes(' ' + key + ' ')) return 75;

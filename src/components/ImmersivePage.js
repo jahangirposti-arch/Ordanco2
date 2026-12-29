@@ -1,5 +1,5 @@
 import React, { createContext, use, useEffect, useRef, useState } from 'react';
-import { Keyboard, Platform, ScrollView, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Platform, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import Animated, { Extrapolation, interpolate, useAnimatedReaction, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -20,6 +20,7 @@ import { GlideGradient, glide } from './glide.js';
 import { PressableScale } from './motion.js';
 import { PictureShade } from './PictureShade.js';
 import { PlaylistTitle } from './PlaylistTitle.js';
+import { PagePart, PageScrollView } from './pageScroll.js';
 import { SlidingList } from './SlidingList.js';
 
 /**
@@ -274,10 +275,10 @@ export function ImmersivePage({ picture, pictureHeight, pictureWidth, melt = .6,
           ListEmptyComponent={list.empty ? <Animated.View style={[side, paper]}>{list.empty}</Animated.View> : null}
           footer={list.footer} footerStyle={[side, paper, { paddingBottom: 32 + bottomInset }]} />
       ) : (
-        <ScrollView {...scrollProps} style={styles.grow} contentContainerStyle={ui.scroll}>
+        <PageScrollView {...scrollProps} style={styles.grow} contentContainerStyle={ui.scroll}>
           {head}
-          <Animated.View style={[ui.body, ui.grow, side, paper, { paddingBottom: 32 + bottomInset }]}>{children}</Animated.View>
-        </ScrollView>
+          <PagePart style={[ui.body, ui.grow, side, paper, { paddingBottom: 32 + bottomInset }]}>{children}</PagePart>
+        </PageScrollView>
       )}
       <TopShade {...shared} compact={compact} end={desk ? scrollBar : 0} />
       <TopBar {...shared} title={compact ? undefined : title} actions={actions} onBack={desk && !compact ? undefined : onBack} backLabel={backLabel}

@@ -230,7 +230,8 @@ function ShelvesDetail({ page, layout, nav }) {
         <Text accessibilityRole="header" style={styles.heading}>{page.title}</Text>
         <Text style={styles.muted}>Playlists</Text>
       </View>
-      {shelves.isPending ? <ShelfSkeleton size={layout.shelfArtSize} label={`Cargando ${page.title}`} />
+      {shelves.isPending && shelves.isPaused ? <Text accessibilityLiveRegion="polite" style={styles.intro}>Sin conexión. Las playlists aparecerán al reconectar.</Text>
+        : shelves.isPending ? <ShelfSkeleton size={layout.shelfArtSize} label={`Cargando ${page.title}`} />
         : shelves.isError ? <TextButton onPress={() => shelves.refetch()}>No se pudo consultar el catálogo. Reintentar</TextButton>
           : shelves.data.map(shelf => <MusicShelf key={shelf.title} title={shelf.title} entries={shelf.entries} layout={layout} nav={nav} />)}
     </>

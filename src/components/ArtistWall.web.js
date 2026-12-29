@@ -4,7 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useFolioTheme } from '../theme/appearance.js';
 import { heroColor } from '../theme/styles.js';
 import { corner, fonts, spacing, type } from '../theme/tokens.js';
-import { ArtistTile, ArtistWords, PhoneWall, Portrait, shade } from './ArtistTiles.js';
+import { ArtistTile, ArtistWords, initialSize, PhoneWall, Portrait, shade, wordsRoom } from './ArtistTiles.js';
 import { SectionHeader } from './Controls.js';
 import { longPress } from './longPress.js';
 import { PressableScale } from './motion.js';
@@ -19,12 +19,14 @@ const gap = 6;
 const Spine = React.memo(function Spine({ artist, place, open, alike, wide, closed, height, time, onOpen, onArtist, onMenu }) {
   const { color, reduceMotion } = useFolioTheme();
   const rank = place + 1;
+  // Of a closed one only a slice is seen: the initial is made as small as it.
+  const initial = { transform: [{ scale: open ? 1 : Math.min(1, closed * .7 / initialSize(wide, height, wordsRoom)) }] };
   const settle = reduceMotion ? null : open ? ui.arrives : ui.leaves;
   return (
     <View style={[ui.place, { flexGrow: open ? wide : closed }, !reduceMotion && ui.slides]}>
       <PressableScale accessibilityRole="button" accessibilityLabel={`Número ${rank}: ${artist.name}, ${time}`} scaleTo={.985} onPress={() => onArtist(artist)}
         onHoverIn={() => onOpen(place)} onFocus={() => onOpen(place)} {...longPress(artist.unlisted ? undefined : () => onMenu(artist))} style={[ui.spine, { backgroundColor: color.dark }]}>
-        <View pointerEvents="none" style={[ui.picture, { width: wide, marginLeft: -wide / 2 }]}><Portrait artist={artist} width={wide} height={height} /></View>
+        <View pointerEvents="none" style={[ui.picture, { width: wide, marginLeft: -wide / 2 }]}><Portrait artist={artist} width={wide} height={height} foot={wordsRoom} initialStyle={[initial, !reduceMotion && ui.grows]} /></View>
         <LinearGradient pointerEvents="none" colors={shade} locations={[0, .42, 1]} style={[ui.foot, { height: Math.round(height * .62) }]} />
         {alike ? null : <View pointerEvents="none" style={[StyleSheet.absoluteFill, ui.dim, settle, { opacity: open ? 0 : 1 }]}>
           <View style={[ui.along, { width: closed }]}>
@@ -67,6 +69,7 @@ const ui = StyleSheet.create({
   place: { flexBasis: 0, flexShrink: 1, minWidth: 0 },
   // The page's own way of arriving (motion.cssEaseOut), a little longer: a whole row moves.
   slides: /** @type {any} */ ({ transitionProperty: 'flex-grow', transitionDuration: '460ms', transitionTimingFunction: 'cubic-bezier(.32, .72, 0, 1)' }),
+  grows: /** @type {any} */ ({ transitionProperty: 'transform', transitionDuration: '460ms', transitionTimingFunction: 'cubic-bezier(.32, .72, 0, 1)' }),
   // The words come once there is room for them, and leave at once.
   arrives: /** @type {any} */ ({ transitionProperty: 'opacity', transitionDuration: '260ms', transitionDelay: '120ms', transitionTimingFunction: 'ease-out' }),
   leaves: /** @type {any} */ ({ transitionProperty: 'opacity', transitionDuration: '160ms', transitionTimingFunction: 'ease-out' }),

@@ -188,23 +188,27 @@ export function MadeForYou({ playlists, layout, nav }) {
   // A single playlist reads as one wide row instead of a lone tile in an empty shelf. On a computer they all are wide cards, which fill the page from side to side.
   if (playlists.length === 1 || layout.desk) {
     const across = Math.min(playlists.length, Math.max(1, Math.floor((layout.contentWidth + spacing.md) / (deskCard + spacing.md))));
-    const width = Math.floor((layout.contentWidth - spacing.md * (across - 1)) / across);
-    const collage = !layout.desk ? 96 : width < roomyCard ? 80 : 112;
+    const share = Math.floor((layout.contentWidth - spacing.md * (across - 1)) / across);
+    // The one that would be left alone in the last row goes before the others, across the page: the first is the one for right now.
+    const leads = across > 1 && playlists.length % across === 1;
     return (
       <>
         {header}
         <View style={ui.wideMixes}>
-          {playlists.map(item => (
-            <PressableScale key={item.id} accessibilityRole="button" accessibilityLabel={`Abrir ${item.title}`} onPress={() => nav.openMix(item)} {...longPress(() => nav.showEntryMenu(item))}
+          {playlists.map((item, at) => {
+            const width = leads && at === 0 ? layout.contentWidth : share;
+            const collage = !layout.desk ? 96 : width < roomyCard ? 80 : 112;
+            return <PressableScale key={item.id} accessibilityRole="button" accessibilityLabel={`Abrir ${item.title}`} onPress={() => nav.openMix(item)} {...longPress(() => nav.showEntryMenu(item))}
               style={[ui.wideMix, layout.desk && { width, padding: spacing.sm, paddingEnd: spacing.lg, borderRadius: corner.lg, backgroundColor: color.listFill }]}>
               <ArtworkCollage tracks={item.tracks} size={collage} />
               <View style={styles.grow}>
                 <Text style={[styles.trackTitle, ui.wideMixTitle]} numberOfLines={layout.largeText ? undefined : 2}>{item.title}</Text>
                 <Text style={styles.muted} numberOfLines={layout.largeText ? undefined : 2}>{`${item.kind}, ${item.tracks.length} canciones`}</Text>
               </View>
-              <PlayButton size={44} label={`Reproducir ${item.title}`} onPress={() => nav.play(item.tracks[0], item.tracks)} />
-            </PressableScale>
-          ))}
+              {/* The page has one play button in ink already, for the wave: several more of them would all ask for the same. */}
+              <PlayButton size={44} quiet={playlists.length > 1} label={`Reproducir ${item.title}`} onPress={() => nav.play(item.tracks[0], item.tracks)} />
+            </PressableScale>;
+          })}
         </View>
       </>
     );
@@ -224,23 +228,22 @@ export function MadeForYou({ playlists, layout, nav }) {
 
 /** "Radios de tus artistas": each card starts the artist's YouTube Music radio. */
 export function ArtistRadios({ artists, layout, nav }) {
-  const { color, styles } = useFolioTheme();
+  const { color } = useFolioTheme();
   const edge = useShelfEdge();
   if (!artists.length) return null;
   const size = layout.shelfArtSize;
   return (
     <>
-      <SectionHeader title="Radios de tus artistas" />
+      <SectionHeader title="Radios de tus artistas" caption="Lo suyo y lo de artistas parecidos, sin parar" />
       <FlatList horizontal data={artists} keyExtractor={artist => artist.id} showsHorizontalScrollIndicator={false}
         style={edge.style} contentContainerStyle={[ui.shelf, edge.content]} initialNumToRender={4} windowSize={3}
         renderItem={({ item }) => (
-          <CoverTile title={item.name} detail="y artistas parecidos" size={size} label={`Reproducir la radio de ${item.name}`}
+          <CoverTile title={item.name} size={size} label={`Reproducir la radio de ${item.name}`}
             onPress={() => nav.playRadio({ artistId: item.id, name: item.name })} onLongPress={() => nav.showEntryMenu(item)} cover={(
               <View style={[ui.radioCover, { width: size, height: size, backgroundColor: color.dark }]}>
                 <CreatorAvatar creator={item} size={Math.round(size * .74)} />
                 <View style={[ui.radioBadge, { backgroundColor: heroColor.button }]}>
-                  <Feather accessible={false} name="radio" size={13} color={heroColor.buttonText} />
-                  <Text style={[styles.faint, { color: heroColor.buttonText, fontWeight: '600' }]}>Radio</Text>
+                  <Feather accessible={false} name="radio" size={14} color={heroColor.buttonText} />
                 </View>
               </View>
             )} />
@@ -277,8 +280,7 @@ const ui = StyleSheet.create({
   shortcutTitle: { flex: 1, fontSize: 14, lineHeight: 18, fontWeight: '600' },
   chipRow: { marginBottom: spacing.lg },
   radioCover: { borderRadius: corner.md, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  radioBadge: { position: 'absolute', left: spacing.sm, bottom: spacing.sm, flexDirection: 'row', alignItems: 'center', gap: 4,
-    paddingHorizontal: spacing.sm, paddingVertical: 3, borderRadius: corner.round },
+  radioBadge: { position: 'absolute', left: spacing.sm, bottom: spacing.sm, width: 28, height: 28, alignItems: 'center', justifyContent: 'center', borderRadius: corner.round },
   wideMixes: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
   wideMix: { flexGrow: 1, borderCurve: 'continuous', flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xs },
   wideMixTitle: { fontWeight: '700', fontSize: 17, lineHeight: 22 },

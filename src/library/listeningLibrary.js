@@ -76,7 +76,7 @@ import { keepCover } from './videoThumbnails.js';
  *   normalizeVolume: boolean, crossfade: number, pinned: string[], swipeRight: string, swipeLeft: string,
  *   welcomed: boolean, lastBackupAt: number, volume: number, playerVolume: boolean, highContrast: boolean, reduceTransparency: boolean,
  *   largeLyrics: boolean, bigControls: boolean, longNotices: boolean, announceSongs: boolean, wave: import('./wave.js').WaveKind,
- *   livingCovers: boolean, deskPanel: 'queue' | 'lyrics' | 'off', tastes: string[], nightstand: boolean, nightCover: boolean}} Preferences
+ *   livingCovers: boolean, deskPanel: 'queue' | 'lyrics' | 'off', tastes: string[], nightstand: boolean, nightCover: boolean, nightTheme: string}} Preferences
  */
 /** @typedef {{name: string, photo?: string}} Profile */
 /** @typedef {{id: string, title: string, ids: string[], description?: string, cover?: string, scene?: string, letters?: string, sort?: string, source?: string}} Playlist */
@@ -98,6 +98,8 @@ export const librarySectionIds = ['Playlists', 'Canciones', 'Álbumes', 'Artista
 const sectionSet = new Set(librarySectionIds);
 const searchLimit = 16;
 const themes = new Set(['system', 'light', 'dark', 'amoled', 'silver']);
+/** The dark themes: the one that follows the system goes to one of them at night. */
+export const nightThemes = ['dark', 'amoled', 'silver'];
 /** @type {WeakMap<LibraryStorage, Promise<void>>} */
 const writesByStorage = new WeakMap();
 /** @type {Readonly<Record<string, EventType>>} */
@@ -121,7 +123,7 @@ export const initialLibrary = Object.freeze({
     normalizeVolume: true, crossfade: 0, pinned: [], swipeRight: 'queue', swipeLeft: 'favorite',
     welcomed: false, lastBackupAt: 0, volume: 1, playerVolume: true, highContrast: false, reduceTransparency: false,
     largeLyrics: false, bigControls: false, longNotices: false, announceSongs: false, wave: 'mixed',
-    livingCovers: true, deskPanel: 'queue', tastes: [], nightstand: true, nightCover: true,
+    livingCovers: true, deskPanel: 'queue', tastes: [], nightstand: true, nightCover: true, nightTheme: 'dark',
   }),
   profile: Object.freeze({ name: '' }),
 });
@@ -266,6 +268,7 @@ export function updatePreferences(library, patch = {}) {
   /** @type {Preferences} */
   const next = {
     theme: patch.theme && themes.has(patch.theme) ? patch.theme : preferences.theme,
+    nightTheme: patch.nightTheme && nightThemes.includes(patch.nightTheme) ? patch.nightTheme : preferences.nightTheme,
     autoplay: typeof patch.autoplay === 'boolean' ? patch.autoplay : preferences.autoplay,
     radio: typeof patch.radio === 'boolean' ? patch.radio : preferences.radio,
     historyEnabled: typeof patch.historyEnabled === 'boolean' ? patch.historyEnabled : preferences.historyEnabled,

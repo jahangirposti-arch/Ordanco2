@@ -133,8 +133,10 @@ export const LibraryScreen = React.memo(function LibraryScreen({
   const column = table && songSort ? songSort : 'added';
   const said = column === 'added' ? orders[sort].said : 'por ' + sortTitle(column).toLowerCase();
   const grid = gridSections.has(collection) && library.preferences.libraryView !== 'list';
-  const columns = !grid ? 1 : layout.desk && !layout.largeText ? layout.shelfCount : layout.largeText ? (layout.contentWidth >= 520 ? 2 : 1)
-    : layout.contentWidth >= 800 ? 5 : layout.contentWidth >= 600 ? 4 : layout.contentWidth >= 420 ? 3 : 2;
+  // A face and a name take less than a cover with its two lines.
+  const faces = collection === 'Artistas';
+  const columns = !grid ? 1 : layout.desk && !layout.largeText ? layout.shelfCount + (faces ? 1 : 0) : layout.largeText ? (layout.contentWidth >= 520 ? 2 : 1)
+    : layout.contentWidth >= 800 ? 5 : layout.contentWidth >= 600 ? 4 : layout.contentWidth >= (faces ? 320 : 420) ? 3 : 2;
   const tileSize = Math.max(0, Math.floor((layout.contentWidth - spacing.md * (columns - 1)) / columns));
 
   const data = useMemo(() => {
@@ -215,7 +217,7 @@ export const LibraryScreen = React.memo(function LibraryScreen({
     }
     const openArtist = () => item.kind === 'mb-artist' ? nav.openMusicBrainz(item) : nav.openCreator(item);
     const artistPin = pinned.includes(item.id);
-    if (grid) return <View style={cell}><CoverTile centered title={item.name} detail={artistPin ? 'Fijado · Artista' : 'Artista'} size={tileSize} label={'Ver artista: ' + item.name}
+    if (grid) return <View style={cell}><CoverTile centered title={item.name} detail={artistPin ? 'Fijado' : undefined} size={tileSize} label={'Ver artista: ' + item.name + (artistPin ? ', fijado' : '')}
       onPress={openArtist} onLongPress={() => nav.showEntryMenu(item)} cover={<CreatorAvatar creator={item} size={tileSize} />} /></View>;
     return <CreatorRow creator={item} onPress={openArtist} onLongPress={() => nav.showEntryMenu(item)} caption={artistPin ? 'Fijado · Artista' : undefined} />;
   }

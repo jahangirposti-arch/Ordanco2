@@ -4,28 +4,26 @@ import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { profilePhotoUri } from '../library/musicFiles.js';
-import { brand, fonts } from '../theme/tokens.js';
+import { useFolioTheme } from '../theme/appearance.js';
+import { alpha, fonts } from '../theme/tokens.js';
 
-// The logo's teal, lifted at the top and deepened below, lit off-centre; the initial is set in its cream.
-const tide = ['#2E6F69', brand.teal, '#061717'];
-
-/** The listener's photo when they chose one, otherwise the initial of their name in serif italic on the logo's teal. */
+/** The listener's photo when they chose one, otherwise the initial of their name in serif italic on the sea of the theme. */
 export function ProfileAvatar({ profile, size = 64 }) {
+  const { color } = useFolioTheme();
   const initial = profile.name ? Array.from(profile.name)[0].toUpperCase() : '';
   return (
-    <View accessible={false} style={[ui.avatar, { width: size, height: size, borderRadius: size / 2 }]}>
-      {/* A cream rim keeps the teal disc apart from the teal of the dark theme. */}
+    <View accessible={false} style={[ui.avatar, { width: size, height: size, borderRadius: size / 2, borderColor: alpha(color.seaInk, .28) }]}>
+      {/* The rim keeps the disc apart from a page of the same colour. */}
       {profile.photo ? <Image source={{ uri: profilePhotoUri(profile.photo) }} contentFit="cover" style={StyleSheet.absoluteFill} /> : <>
-        <LinearGradient colors={tide} start={{ x: 0.15, y: 0.1 }} end={{ x: 0.9, y: 1 }} style={StyleSheet.absoluteFill} />
-        {initial ? <Text style={[ui.initial, { fontSize: Math.round(size * .5), lineHeight: Math.round(size * .6) }]}>{initial}</Text>
-          : <Feather name="user" size={Math.round(size * .42)} color={brand.cream} />}
+        <LinearGradient colors={/** @type {[string, string, string]} */ (color.sea)} start={{ x: 0.15, y: 0.1 }} end={{ x: 0.9, y: 1 }} style={StyleSheet.absoluteFill} />
+        {initial ? <Text style={[ui.initial, { color: color.seaInk, fontSize: Math.round(size * .5), lineHeight: Math.round(size * .6) }]}>{initial}</Text>
+          : <Feather name="user" size={Math.round(size * .42)} color={color.seaInk} />}
       </>}
     </View>
   );
 }
 
 const ui = StyleSheet.create({
-  avatar: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(243, 238, 230, .28)' },
-  initial: { fontFamily: fonts.displayItalic, fontWeight: 'normal', color: brand.cream },
+  avatar: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth },
+  initial: { fontFamily: fonts.displayItalic, fontWeight: 'normal' },
 });

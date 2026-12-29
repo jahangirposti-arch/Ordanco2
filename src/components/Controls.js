@@ -247,15 +247,16 @@ export function ActionButton({ children, icon, onPress, strong = false, role = '
 
 /**
  * The play disc: the single prominent play affordance of a collection, the Home lead and Now Playing. A solid cream
- * disc (teal by day), the two colours of the logo, inside a thin groove.
+ * disc (teal by day), the two colours of the logo, inside a thin groove. `quiet` is for one of several in the same page: only a
+ * veil of ink, without the groove, so that they do not all ask to be pressed first.
  */
-export function PlayButton({ onPress, label, disabled = false, size = 56, icon = 'play', groove = true, style }) {
+export function PlayButton({ onPress, label, disabled = false, size = 56, icon = 'play', quiet = false, groove = !quiet, style }) {
   const { color, styles } = useFolioTheme();
   const native = useNativeGlass();
   const gap = Math.max(3, Math.round(size * .07));
-  const glyph = <Ionicons accessible={false} name={/** @type {'play' | 'pause'} */ (icon)} size={Math.round(size * .46)} color={color.paper}
+  const glyph = <Ionicons accessible={false} name={/** @type {'play' | 'pause'} */ (icon)} size={Math.round(size * .46)} color={quiet ? color.ink : color.paper}
     style={icon === 'play' ? { marginStart: Math.round(size * .06) } : null} />;
-  const disc = <View style={[styles.playButton, { width: size, height: size, borderRadius: size / 2 }]}>{glyph}</View>;
+  const disc = <View style={[styles.playButton, { width: size, height: size, borderRadius: size / 2 }, quiet && { backgroundColor: alpha(color.ink, .1) }]}>{glyph}</View>;
   const outer = groove ? size + gap * 2 : size;
   if (native) {
     // iOS 26: the disc is cream-tinted Liquid Glass (Apple's prominent glass), still inside its groove. It answers
@@ -271,7 +272,7 @@ export function PlayButton({ onPress, label, disabled = false, size = 56, icon =
           </View>
         ) : (
           <GlassPressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }}
-            onPress={onPress} radius={size / 2} tintColor={color.ink} style={{ width: size, height: size }}>
+            onPress={onPress} radius={size / 2} tintColor={quiet ? undefined : color.ink} style={{ width: size, height: size }}>
             {glyph}
           </GlassPressable>
         )}

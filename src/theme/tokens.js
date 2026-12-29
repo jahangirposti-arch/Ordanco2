@@ -22,9 +22,13 @@ import { coverIndex } from './coverIndex.js';
  * glassHighlight lights what is chosen among a few on native glass.
  *
  * Colour roles keep their historical names (paper, ink, soft, line, wash, dark) so every component stays
- * valid. `track` is the groove of a switch that is off. Secondary text (`soft`, `faint`) keeps 4.5:1 on `paper` and `wash` in every palette (see tests/tokens).
+ * valid. `track` is the groove of a switch that is off. `sea` is what stands in for a picture
+ * nobody has given (an artist, the listener): dark in every palette, with `seaInk` over it. Secondary text (`soft`, `faint`) keeps 4.5:1 on `paper` and `wash` in every palette (see tests/tokens).
  */
 export const brand = Object.freeze({ teal: '#0D3030', tealOnDark: '#80C7C7', cream: '#F3EEE6' });
+
+// The logo's teal, lifted at the top and deepened below, lit from one side.
+const tide = ['#2E6F69', brand.teal, '#061717'];
 
 export const palettes = {
   // Night is the logo's teal, taken down towards black, with its cream: the mirror of the day palette.
@@ -35,7 +39,7 @@ export const palettes = {
     glass: 'rgba(11, 37, 37, .985)', glassVeil: 'rgba(7, 30, 30, .66)', glassClearVeil: 'rgba(1, 12, 12, .24)',
     glassEdge: 'rgba(246, 242, 235, .12)', glassHighlight: 'rgba(246, 242, 235, .16)',
     glassSurface: 'rgba(14, 43, 42, .94)', glassStroke: 'rgba(246, 242, 235, .14)', glassDense: 'rgba(7, 30, 30, .5)', glassBed: 'rgba(11, 37, 37, .4)', listFill: 'rgba(246, 242, 235, .07)',
-    scrim: 'rgba(1, 10, 10, .66)', glow: '#082222', shadow: '#000000',
+    scrim: 'rgba(1, 10, 10, .66)', glow: '#082222', shadow: '#000000', sea: tide, seaInk: brand.cream,
   },
   light: {
     paper: brand.cream, wash: '#E5EBE6', dark: '#D5E0DA', elevated: '#F7F9F6',
@@ -45,7 +49,7 @@ export const palettes = {
     glassClearVeil: 'rgba(247, 249, 246, .64)',
     glassEdge: 'rgba(10, 36, 35, .09)', glassHighlight: 'rgba(255, 255, 255, .9)',
     glassSurface: 'rgba(247, 249, 246, .94)', glassStroke: 'rgba(13, 43, 42, .12)', glassDense: 'rgba(247, 249, 246, .72)', glassBed: 'rgba(255, 255, 255, .34)', listFill: 'rgba(13, 43, 42, .05)',
-    scrim: 'rgba(8, 24, 23, .34)', glow: '#E1E9E3', shadow: '#0D2B2A',
+    scrim: 'rgba(8, 24, 23, .34)', glow: '#E1E9E3', shadow: '#0D2B2A', sea: tide, seaInk: brand.cream,
   },
   amoled: {
     paper: '#000000', wash: '#0F1212', dark: '#181D1D', elevated: '#222828',
@@ -54,7 +58,7 @@ export const palettes = {
     glass: 'rgba(10, 12, 12, .985)', glassVeil: 'rgba(10, 12, 12, .72)', glassClearVeil: 'rgba(0, 0, 0, .28)',
     glassEdge: 'rgba(243, 238, 230, .1)', glassHighlight: 'rgba(243, 238, 230, .15)',
     glassSurface: 'rgba(17, 21, 21, .95)', glassStroke: 'rgba(243, 238, 230, .13)', glassDense: 'rgba(10, 12, 12, .55)', glassBed: 'rgba(15, 18, 18, .42)', listFill: 'rgba(243, 238, 230, .06)',
-    scrim: 'rgba(0, 0, 0, .72)', glow: '#000000', shadow: '#000000',
+    scrim: 'rgba(0, 0, 0, .72)', glow: '#000000', shadow: '#000000', sea: tide, seaInk: brand.cream,
   },
   // Black and polished silver: no colour but those of the covers. What is chosen is a cooler, bluer silver than the type.
   silver: {
@@ -64,9 +68,19 @@ export const palettes = {
     glass: 'rgba(12, 13, 15, .985)', glassVeil: 'rgba(14, 15, 18, .7)', glassClearVeil: 'rgba(0, 0, 0, .28)',
     glassEdge: 'rgba(226, 232, 240, .16)', glassHighlight: 'rgba(226, 232, 240, .18)',
     glassSurface: 'rgba(20, 22, 25, .95)', glassStroke: 'rgba(226, 232, 240, .18)', glassDense: 'rgba(12, 13, 15, .55)', glassBed: 'rgba(18, 20, 23, .42)', listFill: 'rgba(226, 232, 240, .07)',
-    scrim: 'rgba(0, 0, 0, .72)', glow: '#000000', shadow: '#000000',
+    scrim: 'rgba(0, 0, 0, .72)', glow: '#000000', shadow: '#000000', sea: ['#4A505A', '#23272D', '#0E1013'], seaInk: '#F4F5F7',
   },
 };
+
+/**
+ * The palette to draw with: the theme that was chosen or, following the system, the light one by day and `night` when it is dark.
+ * @param {string} preference @param {string | null | undefined} system @param {string} [night]
+ */
+export function schemeFor(preference, system, night = 'dark') {
+  if (preference !== 'system' && palettes[preference]) return preference;
+  if (system === 'light') return 'light';
+  return night !== 'light' && palettes[night] ? night : 'dark';
+}
 
 /** The same palette with every text and line one step stronger, for whoever asks for more contrast. */
 export function strongPalette(palette) {
@@ -88,8 +102,22 @@ export const fallbackCovers = Object.freeze([
   { base: '#1B1A17', edge: '#3E8C86', glow: '#7DCBC4' }, // Bars
 ]);
 
-/** The plain colours of the genres, a warm one beside a cool one in rows of two and of four. White type is legible on all of them. */
-export const genreColours = Object.freeze(['#B5401F', '#1D7467', '#2B5B76', '#8A6420', '#5B4A8C', '#932A4B']);
+/**
+ * The colours of the genres, a warm one beside a cool one in rows of two and of four: `ground` is the tile and `arcs` the mark in its
+ * corner. By day the tile is the colour itself. At night a page full of them would outshine the covers: there the tile is a graphite
+ * that only leans to its colour, and the arcs carry it. White type is legible on all of them.
+ */
+const genreDay = Object.freeze(['#B5401F', '#1D7467', '#2B5B76', '#8A6420', '#5B4A8C', '#932A4B'].map(ground => ({ ground, arcs: '#FFFFFF', veil: .28 })));
+const genreNight = Object.freeze([
+  { ground: '#33201A', arcs: '#E8785A', veil: .72 },
+  { ground: '#16302C', arcs: '#4FB8A4', veil: .72 },
+  { ground: '#1A2B36', arcs: '#69A9CF', veil: .72 },
+  { ground: '#302817', arcs: '#D0A24C', veil: .72 },
+  { ground: '#272338', arcs: '#A08EE0', veil: .72 },
+  { ground: '#341C26', arcs: '#DB6C92', veil: .72 },
+]);
+/** @param {string} scheme */
+export const genreTones = scheme => (scheme === 'light' ? genreDay : genreNight);
 export const fallbackHues = Object.freeze(fallbackCovers.map(cover => cover.base));
 
 /** The fallback colour of a track or collection, stable across launches. */
