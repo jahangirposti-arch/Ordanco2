@@ -2,12 +2,11 @@ import React, { useEffect } from 'react';
 import { KeyboardAvoidingView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { LinearTransition, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
-import { GlideGradient } from '../components/glide.js';
 import { DeskBar, deskBar } from '../playback/DeskBar.js';
 import { PlaybackDock } from '../playback/PlaybackDock.js';
 import { GlassGroup, NATIVE_GLASS, useFolioTheme } from '../theme/appearance.js';
 import { deskMargin, dockStand } from '../theme/layout.js';
-import { alpha, curves, durations, spacing, springs } from '../theme/tokens.js';
+import { curves, durations, spacing, springs } from '../theme/tokens.js';
 import { Arriving } from './Arriving.js';
 import { NoticeHost } from './DockNotice.js';
 import { dockSizes } from './dockShape.js';
@@ -19,12 +18,15 @@ const reflow = LinearTransition.duration(durations.emphasis).easing(curves.easeO
 // The dock follows a scroll and can turn round half way, at the speed it had. What gives a little at the end is its pieces
 // (FoldingDock), never where they are going.
 const folding = { duration: 480, dampingRatio: 1 };
+// The dock of a phone on its side and of a tablet is no wider than this.
+const widest = 664;
 
 /**
  * The tabs, the mini player and the field of Buscar, on every phone and in every page. Held upright it is one dock that
- * changes shape (FoldingDock) and floats over the page; on its side, with large text and on a tablet it has a place of its
- * own under the page, where nothing folds. In the window of a computer it is the mini player alone (DeskBar), a capsule in
- * the middle of the page and no wider than it needs, and `desk` is what only that one shows.
+ * changes shape (FoldingDock) and floats over the page, with nothing behind but the page itself; on its side it floats too, in
+ * one row where nothing folds; with large text and on a tablet it has a place of its own under the page. In the window of a
+ * computer it is the mini player alone (DeskBar), a capsule in the middle of the page and no wider than it needs, and `desk` is
+ * what only that one shows.
  *
  * `bar` takes the place of the mini player, while songs are being chosen. `fold` is whether the page asks for the dock folded:
  * not while something is written or chosen, nor when a screen reader needs every tab in its place. `song` is what the mini
@@ -32,15 +34,14 @@ const folding = { duration: 480, dampingRatio: 1 };
  * `searching` whether it is open: the dock then goes up with the keyboard, which leaves no room for the mini player.
  */
 export function BottomDock({ audio, song, dock, layout, fold, notice, bar, search, searching = false, keyboardOpen = false, onHeight, onOpenPlayer, onOpenQueue, frame, cover, tab, onSelectTab, desk, firstAppearance = false }) {
-  const { color, styles, reduceMotion, solidSurfaces, screenReaderEnabled } = useFolioTheme();
+  const { styles, reduceMotion, screenReaderEnabled } = useFolioTheme();
   // Full screen: the dock keeps clear of the home indicator and Android's navigation bar itself.
   const { bottom } = useSafeAreaInsets();
   const typing = searching && keyboardOpen;
   const hasPlayer = Boolean(audio.track || audio.session.upNext.length);
-  const hasSomething = !dock.bar || hasPlayer || Boolean(bar);
   const floating = dock.floating || searching;
   // Over the page, which goes on under it.
-  const over = floating || dock.bar;
+  const over = dock.over || searching;
   const transition = reduceMotion ? undefined : reflow;
   const entranceY = useSharedValue(floating && firstAppearance && !reduceMotion ? spacing.lg : 0);
   useEffect(() => {
@@ -65,11 +66,8 @@ export function BottomDock({ audio, song, dock, layout, fold, notice, bar, searc
     // on the way to Buscar and back.
     <KeyboardAvoidingView enabled={searching} behavior="padding" pointerEvents="box-none" style={[over && ui.over, dock.bar && { left: layout.sideNavWidth, right: layout.sheetEnd }]}>
     <View testID="bottom-dock" collapsable={false} pointerEvents="box-none" style={styles.dockLayer}>
-      {floating && hasSomething && !solidSurfaces ? <GlideGradient
-        colors={[alpha(color.paper, 0), alpha(color.paper, .18), alpha(color.paper, .76)]} locations={[0, .42, 1]}
-        style={styles.dockFade} /> : null}
       <Animated.View pointerEvents="box-none" onLayout={event => onHeight(event.nativeEvent.layout.height)}
-        style={[styles.dock, { paddingHorizontal: side, paddingBottom: foot }, dock.bar && { maxWidth: room }, placed]}>
+        style={[styles.dock, { paddingHorizontal: side, paddingBottom: foot }, { maxWidth: dock.bar ? room : Math.min(widest, room + side * 2) }, placed]}>
         <Animated.View pointerEvents="box-none" style={follow}><NoticeHost notice={notice} /></Animated.View>
         {floating ? <View pointerEvents="box-none" onLayout={event => rowsHeight.set(event.nativeEvent.layout.height)}>
           <FoldingDock audio={audio} song={song} fold={fold} aim={aim} progress={progress} hasPlayer={hasPlayer} bar={bar} tab={tab} onSelectTab={onSelectTab}

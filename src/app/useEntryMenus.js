@@ -164,7 +164,7 @@ export function useEntryMenus({ library, actions, savedIndex, setPreference, onF
       providerId === 'youtube' && catalog && !page && { icon: 'radio-outline', label: 'Ir a su radio', onPress: () => playRadio({ artistId: artist.id, name: artist.name }) },
       (page ? Boolean(songs?.length) : catalog) && { icon: 'list', label: 'Añadir a la cola', onPress: () => withSongs(find, enqueueAll) },
       ...more,
-      artist.providerId !== 'local' && !page && { icon: followed ? 'checkmark-circle' : 'person-add-outline', label: followed ? 'Dejar de seguir' : 'Seguir', active: followed,
+      artist.providerId !== 'local' && providerId !== 'deezer' && !page && { icon: followed ? 'checkmark-circle' : 'person-add-outline', label: followed ? 'Dejar de seguir' : 'Seguir', active: followed,
         disabled: !editable, onPress: () => { actions.toggleArtist(artist); success(); onFeedback(followed ? `Ya no sigues a ${artist.name}.` : `Sigues a ${artist.name}.`); } },
       followed && pinItem(artist),
       link && { icon: 'share-outline', label: 'Compartir', onPress: () => shareText(`${artist.name}\n${link}`, artist.name) },

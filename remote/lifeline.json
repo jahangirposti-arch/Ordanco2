@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "notice": null,
+  "youtube": {
+    "off": false,
+    "music": null,
+    "audio": null
+  },
+  "sources": [],
+  "addresses": []
+}

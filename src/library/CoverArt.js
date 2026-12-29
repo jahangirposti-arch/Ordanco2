@@ -8,6 +8,7 @@ import { contrast } from '../theme/coverTone.js';
 import { alpha } from '../theme/tokens.js';
 import { faceStyle } from './coverFaces.js';
 import { auraLights, blend, dotRows, posterLines, shapeTiles, titleSize, waveBars } from './coverShapes.js';
+import { useCoverFont } from './useCoverFont.js';
 
 const corners = ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius'];
 const record = '#0C0C0E';
@@ -21,9 +22,11 @@ function inkOn(ground, ink) {
 /** Every layout is given the same: the design, its measures (`unit` is a hundredth of the side), its colours and its songs. */
 function Title({ design, unit, ink, scale = 12, lines = 2, centered = false }) {
   const text = design.title.trim();
-  const type = unit * titleSize(text, design.font, centered ? 88 : 84, lines, scale);
-  return text ? <Text numberOfLines={lines} adjustsFontSizeToFit minimumFontScale={.5} allowFontScaling={false}
-    style={[faceStyle(design.font, type), centered && ui.centeredText, { color: ink }]}>{text}</Text> : null;
+  const { font, ready } = useCoverFont(design.font);
+  const type = unit * titleSize(text, font, centered ? 88 : 84, lines, scale);
+  // Written again with another face it is another text: a system keeps what it measured with the first one.
+  return text ? <Text key={font + ready} numberOfLines={lines} adjustsFontSizeToFit minimumFontScale={.5} allowFontScaling={false}
+    style={[faceStyle(font, type), centered && ui.centeredText, { color: ink }, !ready && ui.unread]}>{text}</Text> : null;
 }
 
 function Subtitle({ design, unit, ink, centered = false }) {
@@ -126,20 +129,21 @@ function Aura(cover) {
 /** Nothing but the title, as big as the cover holds it. */
 function Poster(cover) {
   const { design, unit, ink, first, second } = cover;
+  const { font, ready } = useCoverFont(design.font);
   const lines = posterLines(design.title);
-  const { lineHeight } = faceStyle(design.font, 1, true);
-  const type = Math.min(...lines.map(line => titleSize(line, design.font, 84, 1, 46)), 69 / (Math.max(1, lines.length) * lineHeight));
+  const { lineHeight } = faceStyle(font, 1, true);
+  const type = Math.min(...lines.map(line => titleSize(line, font, 84, 1, 46)), 69 / (Math.max(1, lines.length) * lineHeight));
   const mark = contrast(first, second) >= 2 ? first : ink;
   return (
     <View style={{ flex: 1, padding: unit * 8, justifyContent: 'space-between' }}>
       <View style={[ui.row, { gap: unit * 3, height: unit * 9 }]}>
-        <View style={{ width: unit * 9, height: unit * 9, borderRadius: unit * 4.5, backgroundColor: mark, alignItems: 'center', justifyContent: 'center' }}>
+        {design.icon || lines.length ? <View style={{ width: unit * 9, height: unit * 9, borderRadius: unit * 4.5, backgroundColor: mark, alignItems: 'center', justifyContent: 'center' }}>
           {design.icon ? <Feather accessible={false} name={design.icon} size={unit * 5} color={inkOn(mark, ink)} /> : null}
-        </View>
+        </View> : null}
         <View style={ui.grow}><Subtitle {...cover} /></View>
       </View>
-      {lines.length ? <Text numberOfLines={lines.length} adjustsFontSizeToFit minimumFontScale={.4} allowFontScaling={false}
-        style={[faceStyle(design.font, unit * type, true), { color: ink }]}>{lines.join('\n')}</Text> : null}
+      {lines.length ? <Text key={font + ready} numberOfLines={lines.length} adjustsFontSizeToFit minimumFontScale={.4} allowFontScaling={false}
+        style={[faceStyle(font, unit * type, true), { color: ink }, !ready && ui.unread]}>{lines.join('\n')}</Text> : null}
     </View>
   );
 }
@@ -328,6 +332,7 @@ const ui = StyleSheet.create({
   tiles: { position: 'absolute', left: 0, top: 0, flexDirection: 'row', flexWrap: 'wrap' },
   subtitle: { fontWeight: '600' },
   centeredText: { textAlign: 'center' },
+  unread: { opacity: 0 },
   blurred: { transform: [{ scale: 1.25 }] },
   shadow: { shadowColor: '#000000', shadowOpacity: .4 },
 });

@@ -14,12 +14,17 @@ export const menuGutter = 12;
 
 /** @type {(Point & { at: number }) | null} */
 let pressed = null;
+let touched = 0;
 
 /** Notes where the screen is being touched. @param {{ pageX?: number, pageY?: number } | undefined} touch */
 export function notePress(touch, now = Date.now()) {
   const { pageX: x, pageY: y } = touch ?? {};
+  touched = now;
   pressed = typeof x === 'number' && typeof y === 'number' && Number.isFinite(x) && Number.isFinite(y) ? { x, y, at: now } : null;
 }
+
+/** When the screen was last touched. */
+export const lastTouch = () => touched;
 
 /** Where the press that is asking for something was, if it was one. @returns {Point | null} */
 export function lastPress(now = Date.now()) {

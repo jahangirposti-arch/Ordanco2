@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { artistFaces } from '../theme/artistFaces.js';
 import { fonts } from '../theme/tokens.js';
 import { coverFonts } from './coverDesign.js';
 
@@ -45,7 +46,7 @@ const windowsFaces = {
   thin: { fontFamily: 'Segoe UI Light, Segoe UI', fontWeight: '200', spacing: -.02 },
   modern: { fontFamily: 'Corbel', fontWeight: '700', spacing: -.02 },
   poster: { fontFamily: 'Impact', textTransform: capitals, spacing: -.01 },
-  industrial: { fontFamily: 'Bahnschrift', fontWeight: '700', textTransform: capitals, spacing: .01 },
+  industrial: { fontFamily: 'Bahnschrift SemiCondensed, Bahnschrift', fontWeight: '700', textTransform: capitals, spacing: .01 },
   ultra: { fontFamily: 'Segoe UI Black, Segoe UI', fontWeight: '900', spacing: -.04 },
   editorial: { fontFamily: 'Georgia', fontWeight: '700', spacing: -.02 },
   magazine: { fontFamily: 'Palatino Linotype', fontWeight: '700', spacing: -.02 },
@@ -58,10 +59,23 @@ const windowsFaces = {
 };
 if (Platform.OS === 'web') Object.assign(faces, windowsFaces);
 
+// A window keeps a text of one line as wide as its place, and this one gets out of it at both sides.
+const wider = Platform.OS === 'web' ? { maxWidth: /** @type {any} */ ('none') } : null;
+
+/** One of those that come in a file (useCoverFont). What gets out of its letters has room at both sides, where an iPhone would cut it. */
+function drawnStyle(font, size, tight) {
+  const { side, up, ascent, descent, down } = artistFaces[font];
+  const line = lineOf.get(font) ?? 1.2;
+  return { fontFamily: 'Artist' + font, fontWeight: /** @type {const} */ ('normal'), letterSpacing: 0, fontSize: size, includeFontPadding: false,
+    lineHeight: size * (tight ? Math.min(line, Math.max(1, 2 * up - ascent + descent, 2 * down + ascent - descent)) : line),
+    paddingHorizontal: size * side, marginHorizontal: -size * side, ...wider };
+}
+
 const lineOf = new Map(coverFonts.map(font => [font.id, font.line ?? 1.12]));
 
 /** The style of a text in one of the faces, at a size. `tight` brings its lines together, for the title of a poster. */
 export function faceStyle(font, size, tight = false) {
+  if (Object.hasOwn(artistFaces, font)) return drawnStyle(font, size, tight);
   const { spacing = 0, ...face } = faces[font] ?? faces.bold;
   return { ...face, letterSpacing: size * spacing, fontSize: size, lineHeight: size * ((lineOf.get(font) ?? 1.12) - (tight ? .14 : 0)) };
 }

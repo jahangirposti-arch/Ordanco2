@@ -1,5 +1,6 @@
 const videoIdPattern = /^[\w-]{11}$/;
 const recordingPrefix = 'musicbrainz:recording:';
+const deezerSong = /^deezer:\d{1,15}$/;
 
 export function isVideoId(value) {
   return typeof value === 'string' && videoIdPattern.test(value);
@@ -16,9 +17,14 @@ export function youtubeVideoId(track) {
   return match ? match[1] : null;
 }
 
+/** A song of a catalogue without audio of its own (MusicBrainz, Deezer), which plays through the upload its details are matched to. */
+export function isMatchedSong(track) {
+  return isYouTubeRecording(track) || (typeof track?.id === 'string' && deezerSong.test(track.id));
+}
+
 /** Whether a track plays from YouTube, so its visible player can take over when the audio is withheld. */
 export function playsFromYouTube(track) {
-  return isYouTubeRecording(track) || Boolean(youtubeVideoId(track));
+  return isMatchedSong(track) || Boolean(youtubeVideoId(track));
 }
 
 function decode(text) {

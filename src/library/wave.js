@@ -20,8 +20,8 @@ const turns = { mixed: [true, true, false], known: [true], new: [false, false, f
 // A singer does not come back until this many songs later, while there is someone else.
 const rest = 2;
 
-/** @param {FolioTrack} track */
-const suits = track => Boolean(track?.id && track.title) && track.kind !== 'station' && !track.live && track.isPlayable !== false;
+/** Whether a song is one that can be put on by itself. @param {FolioTrack} track */
+export const suits = track => Boolean(track?.id && track.title) && track.kind !== 'station' && !track.live && track.isPlayable !== false;
 /** @param {FolioTrack} track */
 const singer = track => track.creatorId || String(track.artist ?? '').toLocaleLowerCase('es').trim();
 
@@ -50,7 +50,7 @@ function drawn(tracks, weight, random) {
  * Takes the next song of a pool out of it: the first one whose singer has not just sounded.
  * @param {FolioTrack[]} pool @param {FolioTrack[]} before
  */
-function take(pool, before) {
+export function take(pool, before) {
   const just = new Set(before.slice(-rest).map(singer));
   const index = pool.findIndex(track => !just.has(singer(track)));
   return pool.splice(Math.max(0, index), 1)[0];

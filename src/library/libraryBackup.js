@@ -4,7 +4,7 @@ import { Platform, Share } from 'react-native';
 import { rememberYouTubeTracks } from '../catalog/providers/youtubeMusic.js';
 import { isYouTubeRecording, youtubeVideoId } from '../services/youtubeData.js';
 import { rememberMusicEntities } from './deviceLibrary.js';
-import { imageLimit, imagesLimit, imagesOfBackup, libraryImages, restorableImages, withRestoredImages } from './backupImages.js';
+import { imageLimit, imagesLimit, imagesOfBackup, libraryImages, libraryPictures, restorableImages, withRestoredImages } from './backupImages.js';
 import { createLibraryBackup, restoreLibraryBackup, updatePreferences } from './listeningLibrary.js';
 import { deletePlaylistCover, readCoverImage, writeCoverImage } from './musicFiles.js';
 
@@ -64,8 +64,8 @@ export async function finishRestore(current, { library, images, createdAt }, set
   const restored = updatePreferences(withRestoredImages(library, written), { welcomed: true, lastBackupAt: createdAt });
   rememberDetails([...restored.onlineTracks, ...restored.history.map(entry => entry.track)]);
   setLibrary(() => restored);
-  const used = new Set(libraryImages(restored));
-  for (const filename of libraryImages(current)) if (!used.has(filename)) deletePlaylistCover(filename);
+  const used = new Set(libraryPictures(restored));
+  for (const filename of libraryPictures(current)) if (!used.has(filename)) deletePlaylistCover(filename);
   return { restored, missed: images.length - written.length };
 }
 

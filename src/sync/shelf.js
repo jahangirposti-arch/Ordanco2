@@ -1,4 +1,4 @@
-import { libraryImages } from '../library/backupImages.js';
+import { libraryPictures } from '../library/backupImages.js';
 
 /**
  * The library as it is now, for what changes it from outside the screens: it knows when the change is written down, and
@@ -39,9 +39,9 @@ export function createShelf({ save, remember, deleteFile, deletePicture }) {
       // Something may have changed on the screen in the meantime: then the change is made on that.
       set(current => (current === before ? next : update(current)));
       await save(next);
-      const pictures = new Set(libraryImages(next));
+      const pictures = new Set(libraryPictures(next));
       for (const entry of gone) await deleteFile?.(entry);
-      for (const name of libraryImages(before)) if (!pictures.has(name)) await deletePicture?.(name);
+      for (const name of libraryPictures(before)) if (!pictures.has(name)) await deletePicture?.(name);
       return next;
     },
   };

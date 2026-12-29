@@ -1,13 +1,16 @@
 import { useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { youtubeMusicProvider } from '../catalog/providers/youtubeMusic.js';
 import { youtubeVideoId } from '../services/youtubeData.js';
 import { searchMusic } from '../services/youtubeMusic.js';
+import { homeSeeds, interleave } from './homeSeeds.js';
+import { nameKey } from './listeningStats.js';
 
 /**
  * Home, from YouTube Music: the listener's artists imported as YouTube Music artists (portrait,
  * discography and related artists), the radio of the latest song, the radio of the top artist,
- * their new releases and artists like them. Every song is ready to play by its video.
+ * their new releases and artists like them. Every song is ready to play by its video. For someone who has not played
+ * anything yet it is made of the artists they picked or follow (homeSeeds).
  */
 const channelPattern = /^UC[\w-]{10,}$/;
 const lifetime = 2 * 3600_000;
@@ -45,31 +48,35 @@ function plays(count) {
   return count === 1 ? '1 escucha' : `${count} escuchas`;
 }
 
-/** Take one entry from each list in turn, so no single artist fills a shelf. */
-function interleave(lists, limit) {
-  const result = [];
-  for (let round = 0; result.length < limit && lists.some(list => list.length > round); round++) {
-    for (const list of lists) if (list[round] && result.length < limit) result.push(list[round]);
-  }
-  return result;
-}
+/** Each artist is imported on its own: a new one among them does not ask for the others again. `undefined` is one that has not answered yet. */
+const importsOf = results => ({
+  list: results.map(result => (result.data === undefined && result.isError ? null : result.data)),
+  fetching: results.some(result => result.isFetching), failed: results.length > 0 && results.every(result => result.isError),
+});
+const nobody = [];
 
-export function useYouTubeHome({ summary, recentTracks, enabled }) {
-  const seeds = useMemo(() => summary.topArtists.filter(artist => artist.name).slice(0, seedCount)
-    .map(({ id, name, plays: count }) => ({ id, name, plays: count })), [summary.topArtists]);
+export function useYouTubeHome({ summary, library, recentTracks, enabled }) {
+  const client = useQueryClient();
+  const { followedArtists: followed } = library;
+  const { tastes } = library.preferences;
+  const seeds = useMemo(() => homeSeeds({ topArtists: summary.topArtists, followed, tastes }, seedCount), [summary.topArtists, followed, tastes]);
   const latest = recentTracks.find(track => track?.title && !track.live && track.kind !== 'station') ?? null;
 
-  const artists = useQuery({
-    queryKey: ['youtube-home-artists', seeds.map(seed => seed.id ?? seed.name)],
-    enabled: enabled && seeds.length > 0,
-    staleTime: lifetime, gcTime: 2 * lifetime, retry: 1,
-    queryFn: async ({ signal }) => {
-      const imported = await Promise.all(seeds.map(seed => importArtist(seed, signal).catch(() => null)));
-      if (signal.aborted) throw Object.assign(new Error('Consulta cancelada'), { name: 'AbortError' });
-      // The same artist played from two catalogues is one here.
-      return imported.filter(Boolean).filter((entry, at, list) => list.findIndex(other => other.creator.id === entry.creator.id) === at);
-    },
+  const { list, fetching, failed } = useQueries({
+    queries: seeds.map(seed => ({
+      queryKey: ['youtube-home-artists', nameKey(seed.name)], enabled,
+      staleTime: lifetime, gcTime: 2 * lifetime, retry: 1,
+      queryFn: ({ signal }) => importArtist(seed, signal),
+    })),
+    combine: importsOf,
   });
+  const imported = useMemo(() => {
+    // The shelves are not made again with each one that arrives: they wait for the first ones, all but the slowest.
+    if (list.filter(entry => entry === undefined).length > Math.min(1, list.length - 1)) return nobody;
+    return list.map((entry, at) => entry && { ...entry, seed: seeds[at] }).filter(Boolean)
+      // The same artist played from two catalogues is one here.
+      .filter((entry, at, all) => all.findIndex(other => other.creator.id === entry.creator.id) === at);
+  }, [list, seeds]);
 
   const forYou = useQuery({
     queryKey: ['youtube-home-radio', latest?.id],
@@ -79,7 +86,7 @@ export function useYouTubeHome({ summary, recentTracks, enabled }) {
   });
 
   // The radio of the top artist's best-known song, unless it is the song "Para ti" already follows.
-  const top = artists.data?.[0];
+  const top = imported[0];
   const becauseSeed = top?.tracks.find(track => track.id !== latest?.id) ?? null;
   const because = useQuery({
     queryKey: ['youtube-home-because', becauseSeed?.id],
@@ -89,25 +96,32 @@ export function useYouTubeHome({ summary, recentTracks, enabled }) {
   });
 
   return useMemo(() => {
-    const imported = artists.data ?? [];
     const known = new Set(imported.map(entry => entry.creator.id));
     const releases = [...new Map(imported.flatMap(entry => entry.albums).map(album => [album.id, album])).values()]
       .sort((a, b) => (b.releaseYear ?? 0) - (a.releaseYear ?? 0)).slice(0, 12);
     const similar = interleave(imported.map(entry => entry.related.filter(artist => !known.has(artist.id))
       .map(artist => ({ ...artist, detail: 'Como ' + entry.creator.name }))), 24);
-    const forYouSongs = (forYou.data ?? []).filter(song => song.id !== latest?.id).slice(0, 25);
+    // Until a song is played there is none to follow: the best known ones of the artists that were picked.
+    const forYouSongs = latest ? (forYou.data ?? []).filter(song => song.id !== latest.id).slice(0, 25)
+      : interleave(imported.map(entry => entry.tracks.filter(song => youtubeVideoId(song))), 24);
     const forYouIds = new Set(forYouSongs.slice(0, 6).map(song => song.id));
     return {
       seed: latest,
+      // Whether there is somebody to make Inicio of, or it is still being looked for.
+      seeded: seeds.length > 0 && (imported.length > 0 || fetching || failed),
       forYou: forYouSongs,
       artists: imported.map(entry => ({ ...entry.creator, detail: entry.seed.plays ? plays(entry.seed.plays) : 'Artista' })),
       becauseArtist: top?.creator ?? null,
+      becausePlayed: Boolean(top?.seed.plays),
       because: (because.data ?? []).filter(song => !forYouIds.has(song.id)).slice(0, 20),
       releases,
       similar: [...new Map(similar.map(artist => [artist.id, artist])).values()].slice(0, 12),
-      loading: artists.isFetching || forYou.isFetching,
-      failed: artists.isError && forYou.isError,
-      retry: () => { artists.refetch(); forYou.refetch(); },
+      loading: fetching || forYou.isFetching,
+      failed: failed && (!latest || forYou.isError),
+      retry: () => {
+        client.refetchQueries({ queryKey: ['youtube-home-artists'], type: 'active', predicate: query => query.state.status === 'error' });
+        if (latest) forYou.refetch();
+      },
     };
-  }, [artists, forYou, because, latest, top]);
+  }, [client, failed, fetching, imported, seeds.length, forYou, because, latest, top]);
 }

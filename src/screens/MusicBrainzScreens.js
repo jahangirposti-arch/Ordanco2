@@ -233,6 +233,8 @@ function AlbumDetail({ entry, layout, nav, localTracks, library, actions, canRem
   const openArtist = album.artistId ? () => nav.openMusicBrainz({
     id: `musicbrainz:artist:${album.artistId}`, kind: 'mb-artist', mbid: album.artistId, name: album.artist,
   }) : undefined;
+  const songs = useMemo(() => tracks.map(track => track.title), [tracks]);
+  const about = { title: album.title, artist: album.artist, year: Number.parseInt(album.releaseDate, 10) || null, songs, ready: !query.isPending };
   const saved = library.savedAlbums.some(item => item.id === album.id);
   const options = <GlassButton icon="more-horizontal" label={`Más opciones de ${album.title}`} onPress={() => nav.showEntryMenu(album, { page: true, songs: tracks })} />;
   const buttons = (
@@ -259,7 +261,7 @@ function AlbumDetail({ entry, layout, nav, localTracks, library, actions, canRem
   if (immersive) {
     return (
       <CoverPage layout={layout} alive={{ track: album }} onBack={nav.goBack} frame={frame} bottomInset={bottomInset} title={album.title} cover={width => <Artwork track={album} size={width} radius={0} highResolution />}
-        heading={<CoverHeading title={album.title} subtitle={album.artist} onSubtitle={openArtist} meta={[kind, ...facts].filter(Boolean).join(' · ')}>{buttons}</CoverHeading>}
+        heading={<CoverHeading title={album.title} album={about} subtitle={album.artist} onSubtitle={openArtist} meta={[kind, ...facts].filter(Boolean).join(' · ')}>{buttons}</CoverHeading>}
         actions={<TopActions>{options}</TopActions>}>{body}</CoverPage>
     );
   }

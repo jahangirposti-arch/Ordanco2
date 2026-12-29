@@ -43,6 +43,28 @@ test('the light of a page and its shelves go to its edges, also where the page i
   assert.equal(tablet.pageEdge * 2 + tablet.contentWidth, 1600 - tablet.sideNavWidth);
 });
 
+test('on its side a page goes to the edges of the glass, and what there is in it keeps clear of the camera', () => {
+  for (const isIPhone of [true, false]) {
+    const size = isIPhone ? { width: 852, height: 393, isIPhone } : { width: 720, height: 360 };
+    for (const [left, right] of [[59, 59], [32, 0], [0, 48]]) {
+      const layout = getLayoutMetrics(size, { left, right, bottom: 21 });
+      assert.equal(layout.wide, false);
+      assert.equal(layout.frameWidth, size.width);
+      assert.equal(layout.sheetWidth, size.width);
+      assert.equal(layout.margin, layout.gutter + Math.max(left, right));
+      assert.equal(layout.contentWidth + layout.margin * 2, size.width);
+      assert.equal(shelfEdge(layout), layout.margin);
+      assert.equal(layout.pageEdge, layout.margin);
+    }
+  }
+  // With the navigation at its side, that is what the camera is over.
+  const beside = getLayoutMetrics({ width: 915, height: 412 }, { left: 40, right: 24 });
+  assert.equal(beside.wide, true);
+  assert.equal(beside.sheetWidth, 915 - beside.sideNavWidth - 40);
+  assert.equal(beside.margin, beside.gutter + 24);
+  assert.equal(beside.contentWidth + beside.margin * 2, beside.sheetWidth);
+});
+
 test('short landscape and tablets allocate separate control and navigation space', () => {
   const landscape = getLayoutMetrics({width: 640, height: 320}, {left: 16, right: 16});
   assert.equal(landscape.splitPlayer, true);
@@ -155,14 +177,22 @@ test('the floating dock reserves scroll space in portrait and fits inline in sho
   // iPhone and Android phones float the same dock, and neither folds its tab bar.
   for (const isIPhone of [true, false]) {
     const portrait = getLayoutMetrics({ width: 390, height: 844, isIPhone }, { top: 47, bottom: 34 });
-    assert.deepEqual(getDockMetrics(portrait, state), { visible: true, floating: true, inline: false, bar: false, compact: false, bottomInset: 154, showTools: true });
+    assert.deepEqual(getDockMetrics(portrait, state), { visible: true, floating: true, inline: false, bar: false, over: true, compact: false, bottomInset: 154, showTools: true });
     assert.equal(getDockMetrics(portrait, { ...state, keyboardOpen: true }).bottomInset, 0);
     assert.equal(getDockMetrics({ ...portrait, largeText: true }, state).floating, false);
   }
 
   const landscape = getLayoutMetrics({ width: 844, height: 390 }, { left: 47, right: 47, bottom: 21 });
-  assert.deepEqual(getDockMetrics(landscape, state), { visible: true, floating: false, inline: true, bar: false, compact: true, bottomInset: 0, showTools: false });
+  // On its side it floats in one row, and the page ends clear of it.
+  assert.deepEqual(getDockMetrics(landscape, { ...state, height: 80 }), { visible: true, floating: false, inline: true, bar: false, over: true, compact: true, bottomInset: 80, showTools: false });
+  assert.equal(getDockMetrics(landscape, { ...state, keyboardOpen: true }).bottomInset, 0);
+  // With large text it keeps a place of its own, under the page.
+  const large = getDockMetrics({ ...landscape, largeText: true }, state);
+  assert.deepEqual([large.over, large.bottomInset], [false, 0]);
   assert.equal(getDockMetrics(landscape, { ...state, hasAccessory: false }).inline, false);
+  // On a tablet the tabs are at the side, and the page goes on under the mini player too.
+  const tablet = getDockMetrics(getLayoutMetrics({ width: 1024, height: 768 }, { top: 24, bottom: 20 }), { ...state, height: 96 });
+  assert.deepEqual([tablet.over, tablet.floating, tablet.bar, tablet.bottomInset], [true, false, false, 96]);
   assert.equal(getDockMetrics({ ...landscape, contentWidth: 480 }, state).inline, false);
 });
 
@@ -189,6 +219,20 @@ test('iPhone starts with a mounted tab dock even if UIKit reports an already vis
   const iPad = getLayoutMetrics({ width: 834, height: 1194 });
   assert.equal(iPad.wide, true);
   assert.equal(getDockMetrics(iPad, { ...launch, keyboardOpen: true }).visible, false);
+});
+
+test('on a phone on its side, the picture of a record lies at the end of its page, over the dock', () => {
+  for (const [width, height, side] of [[667, 375, 0], [852, 393, 59], [956, 440, 62]]) {
+    const insets = { left: side, right: side, bottom: 21 };
+    const layout = getLayoutMetrics({ width, height, isIPhone: true }, insets);
+    assert.equal(layout.lying, true);
+    const picture = sheetPicture(layout, height);
+    assert.ok(picture <= height * .8 && picture <= width * .5, `${width}: ${picture}`);
+    assert.ok(picture >= 240, `${width}: ${picture}`);
+    assert.equal(getLayoutMetrics({ width: height, height: width, isIPhone: true }, { top: 59, bottom: 34 }).lying, false);
+    // With very large letters the page is one column, with the picture over it.
+    assert.equal(getLayoutMetrics({ width, height, isIPhone: true, fontScale: 2 }, insets).lying, false);
+  }
 });
 
 test('rotating a large iPhone keeps all navigation at the bottom, including with a player or larger text', () => {

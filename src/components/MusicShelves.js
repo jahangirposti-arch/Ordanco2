@@ -2,6 +2,7 @@ import React, { use, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import { splitTitle } from '../catalog/cleanTitle.js';
+import { remoteCatalogId } from '../catalog/remoteCatalog.js';
 import { youtubeVideoId } from '../services/youtubeData.js';
 import { NowPlaying } from '../playback/nowPlaying.js';
 import { useFolioTheme } from '../theme/appearance.js';
@@ -23,7 +24,7 @@ import { PressableScale } from './motion.js';
  * coloured grid of moods and genres.
  */
 export const isArtistEntry = entry => /^UC[\w-]{10,}$/.test(entry?.id ?? '') || (!entry?.kind && Boolean(entry?.name) && !entry?.title);
-export const isSongEntry = entry => Boolean(youtubeVideoId(entry));
+export const isSongEntry = entry => Boolean(youtubeVideoId(entry)) || remoteCatalogId(entry?.id) === 'deezer';
 
 /** What tapping an entry does: a song plays with the rest of its shelf, an album or playlist opens, an artist too. */
 function opener(nav, songs) {

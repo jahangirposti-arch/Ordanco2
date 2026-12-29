@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chorusParts, breakBeats, cardLines, mayHaveLyrics, pickLine, playFrom, withIntro } from '../src/playback/lyricLines.js';
+import { breakBeats, cardLines, mayHaveLyrics, pickLine, playFrom, withIntro } from '../src/playback/lyricLines.js';
 
 test('the lines of a card are a run that grows, shrinks and starts again', () => {
   assert.deepEqual(pickLine(null, 4), [4, 4]);
@@ -41,17 +41,6 @@ test('an instrumental break is counted in three beats up to the next line', () =
   assert.deepEqual(breakBeats(lines, 1), [], 'a sung line');
   assert.deepEqual(breakBeats(lines, 2), [], 'the end of the song');
   assert.deepEqual(breakBeats(lines, -1), [], 'before the first line');
-});
-
-test('the chorus is the run of lines that fills most of the song by repeating', () => {
-  const song = texts => texts.map((text, index) => ({ time: index * 5, text }));
-  const lines = song(['Primera estrofa', 'que no vuelve', 'Dame la mano,', 'dame la vida', 'dame tu amor', '', 'Otra estrofa', 'distinta', '¡Dame la mano!', 'Dame la vida', 'dame tu amor']);
-  assert.deepEqual(chorusParts(lines), [{ start: 9.7, end: 25 }, { start: 39.7, end: 55 }], 'whatever its case and punctuation, each time it is sung');
-  assert.deepEqual(chorusParts(song(['Una', 'dos', 'tres', 'cuatro'])), [], 'nothing comes back');
-  assert.deepEqual(chorusParts(song(['la la', 'la la', 'la la', 'la la'])), [], 'one line over and over is not a chorus');
-  assert.deepEqual(chorusParts(song(['Dame la mano', 'dame la vida', 'Otra', 'Dame la mano', 'dame la vida'])).map(part => part.start), [0, 14.7], 'it never starts before the song');
-  assert.deepEqual(chorusParts(song(['Dame la mano', 'dame la vida', 'Dame la mano', 'dame la vida', 'Otra'])), [{ start: 0, end: 20 }], 'twice over it is one part');
-  assert.deepEqual(chorusParts([]), []);
 });
 
 test('stations and broadcasts are not looked up for lyrics', () => {

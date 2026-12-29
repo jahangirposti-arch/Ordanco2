@@ -1,13 +1,16 @@
 import { withRequestTimeout } from '../catalog/requestTimeout.js';
+import { hasLifeline, lifeline, refreshLifeline } from './lifeline.js';
 import { learnVisitorIdentity, visitorIdentity } from './youtubeAudio.js';
 import { isVideoId, rankYouTubeVideos } from './youtubeData.js';
 import { cleanYouTubeCredit } from './youtubeCredit.js';
 import { throughGate } from './youtubeGate.js';
+import { catalogHealth, pageHealth } from './youtubeHealth.js';
+import { readResultsPage } from './youtubePage.js';
 
 /**
  * YouTube Music's own web API (the WEB_REMIX client of youtubei): songs, albums, artists, playlists and radio
  * with clean metadata, no key and no quota. It is unofficial: personal use only. The client values follow
- * youtubei.js 18.3 (October 2026); update them here when YouTube retires them.
+ * youtubei.js 18.3 (October 2026); when YouTube retires them the app finds out the new one by itself (renewClient).
  *
  * Responses are read by renderer name wherever they appear, not by fixed paths, so a reshuffled page
  * layout keeps working.
@@ -53,8 +56,52 @@ function limited() {
   return new YouTubeMusicError('El catálogo está limitando las consultas. Vuelve a intentarlo en ' + minutes + ' min.', 429);
 }
 
-/** POST one youtubei endpoint as YouTube Music's web player, through the app's request gate. */
-export async function musicRequest(endpoint, body, { signal, fetchImpl = (...args) => globalThis.fetch(...args), region = deviceRegion() } = {}) {
+const defaultFetch = (...args) => globalThis.fetch(...args);
+// The version YouTube Music's own page says it is, once it has been asked.
+let learned = '';
+let learnedAt = 0;
+const learnEvery = 30 * 60_000;
+
+/** The version the requests say: the newest of the app's, the one of its file (lifeline.js) and the one that was learnt. They are dates, so they sort as text. */
+const musicVersion = () => [musicClient.version, lifeline().music ?? '', learned].sort().at(-1);
+
+/** Asked once for all the requests that are refused at the same time. @type {Promise<void> | null} */
+let learning = null;
+
+function learnMusicVersion(fetchImpl) {
+  if (learning || Date.now() - learnedAt < learnEvery) return learning;
+  learnedAt = Date.now();
+  learning = withRequestTimeout(undefined, 5000, async deadline => {
+    const response = await fetchImpl('https://music.youtube.com/sw.js_data', { headers: { 'User-Agent': browserAgent }, signal: deadline });
+    learned = /"(1\.20\d{6}\.\d{2}\.\d{2})"/.exec(response.ok ? await response.text() : '')?.[1] ?? learned;
+  }).catch(() => {}).finally(() => { learning = null; });
+  return learning;
+}
+
+/** Whether the requests can say now that they are a newer YouTube Music than the `refused` one. */
+async function renewClient(refused, fetchImpl) {
+  if (!hasLifeline()) return false;
+  if (musicVersion() === refused) await Promise.all([learnMusicVersion(fetchImpl), refreshLifeline()]);
+  return musicVersion() !== refused;
+}
+
+// What it answers to a client it no longer knows: a refusal, or something that is not what was asked for.
+const isRefusal = error => error?.name === 'SyntaxError' || (error?.name === 'YouTubeMusicError' && error.status >= 400 && error.status < 500 && error.status !== 429);
+
+/** POST one youtubei endpoint as YouTube Music's web player. If it refuses who the app says it is, the app finds out who to be and asks again. */
+export async function musicRequest(endpoint, body, { signal, fetchImpl = defaultFetch, region = deviceRegion() } = {}) {
+  if (catalogHealth.resting) throw new YouTubeMusicError('El catálogo principal no responde.', 503);
+  const version = musicVersion();
+  try {
+    return await askMusic(endpoint, body, { signal, fetchImpl, region, version });
+  } catch (error) {
+    if (!isRefusal(error) || signal?.aborted || !await renewClient(version, fetchImpl)) throw error;
+    return askMusic(endpoint, body, { signal, fetchImpl, region, version: musicVersion() });
+  }
+}
+
+/** One request, through the app's request gate. */
+async function askMusic(endpoint, body, { signal, fetchImpl, region, version }) {
   if (pause.until > Date.now()) throw limited();
   return throughGate(() => withRequestTimeout(signal, 12_000, async deadline => {
     if (pause.until > Date.now()) throw limited();
@@ -67,10 +114,10 @@ export async function musicRequest(endpoint, body, { signal, fetchImpl = (...arg
         'User-Agent': browserAgent,
         'X-Goog-Visitor-Id': visitor,
         'X-Youtube-Client-Name': String(musicClient.id),
-        'X-Youtube-Client-Version': musicClient.version,
+        'X-Youtube-Client-Version': version,
       },
       body: JSON.stringify({
-        context: { client: { clientName: musicClient.name, clientVersion: musicClient.version, hl: 'es', gl: region, visitorData: visitor, userAgent: browserAgent } },
+        context: { client: { clientName: musicClient.name, clientVersion: version, hl: 'es', gl: region, visitorData: visitor, userAgent: browserAgent } },
         isAudioOnly: true,
         ...body,
       }),
@@ -287,6 +334,26 @@ export async function searchMusic(query, mode, { continuation, ...options } = {}
   return parseSearch(await musicRequest('search', body, options), mode);
 }
 
+/** The songs of YouTube's ordinary page of results: uploads, with the channel for an artist. For when the search of YouTube Music fails. */
+export async function searchYouTubePage(query, { signal, fetchImpl = defaultFetch } = {}) {
+  if (pageHealth.resting) return [];
+  const asked = Date.now();
+  try {
+    const html = await throughGate(() => withRequestTimeout(signal, 9000, async deadline => {
+      const response = await fetchImpl('https://www.youtube.com/results?hl=es&sp=EgIQAQ%253D%253D&search_query=' + encodeURIComponent(String(query).trim().slice(0, 150)),
+        { headers: { 'Accept-Language': 'es-ES,es;q=0.9', 'User-Agent': browserAgent }, signal: deadline });
+      if (!response.ok) throw new YouTubeMusicError('No se pudo consultar el catálogo.', response.status);
+      return response.text();
+    }), { signal });
+    pageHealth.answered();
+    return uniqueById(readResultsPage(html).map(video => makeSong({ videoId: video.videoId, title: plain(video.title), details: runsOf(video.longBylineText ?? video.ownerText),
+      extra: runsOf(video.lengthText), cover: video.thumbnail })));
+  } catch (error) {
+    if (!signal?.aborted) pageHealth.failed(Date.now() - asked);
+    throw error;
+  }
+}
+
 /** An album or playlist page: its details and songs, which share the album cover and credit when they have none. */
 export function parseCollectionPage(data, id) {
   const header = findFirst(data, 'musicResponsiveHeaderRenderer') ?? findFirst(data, 'musicDetailHeaderRenderer')
@@ -416,7 +483,12 @@ export async function findOnYouTubeMusic(track, options) {
   if (!track?.title || !artist) throw new Error('Faltan el título o el artista necesarios para buscar la canción.');
   async function search(query) {
     const [songs, videos] = await Promise.allSettled([searchMusic(query, 'songs', options), searchMusic(query, 'videos', options)]);
-    if (songs.status === 'rejected' && videos.status === 'rejected') throw songs.reason;
+    if (songs.status === 'rejected' && videos.status === 'rejected') {
+      // Asked to slow down, the app does: its other page is not a way round that.
+      const uploads = songs.reason?.status === 429 || options?.signal?.aborted || !hasLifeline() ? [] : await searchYouTubePage(query, options).catch(() => []);
+      if (!uploads.length) throw songs.reason;
+      return rankYouTubeVideos(track, uploads.map(asUpload));
+    }
     const entries = [songs, videos].flatMap(result => (result.status === 'fulfilled' ? result.value.entries : []));
     const exact = songs.status === 'fulfilled' ? songs.value.entries.filter(song => isSameSong(track, song)) : [];
     return [...new Set([...exact.map(song => song.externalId), ...rankYouTubeVideos(track, entries.map(asUpload))])];

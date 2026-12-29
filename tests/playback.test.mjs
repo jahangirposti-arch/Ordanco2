@@ -27,7 +27,7 @@ const initialStatus = {
 
 // Drive the hook's effects with deterministic storage, lifecycle and native-player events.
 function createHarness({ saved = null, getTracks = async () => [], resolve, sourceError, onEvent, openVideo,
-  entities = [], getRecording = async () => null, now = Date.now, platform = 'android', youtubeAudio, crossfade = 0, volume, forgotten = [] } = {}) {
+  entities = [], getRecording = async () => null, now = Date.now, platform = 'android', youtubeAudio, crossfade = 0, volume, forgotten = [], reserve } = {}) {
   const listeners = new Set();
   const replacements = [];
   const slots = [];
@@ -154,6 +154,7 @@ function createHarness({ saved = null, getTracks = async () => [], resolve, sour
       rememberMusicEntities: async tracks => entities.push(...tracks),
     },
     '../services/youtubeData.js': youtubeData,
+    '../services/reserveAudio.js': { orReserve: reserve ?? ((_track, _signal, ask) => ask()) },
     '../services/youtubePlayback.js': {
       forgetAudioLink: uri => forgotten.push(uri),
       prepareYouTubeAudio: async () => null,
@@ -349,6 +350,24 @@ test('when YouTube withholds the audio, the visible player takes over and never 
   assert.equal(restored.playback.track.id, track.id);
   assert.equal(restored.playback.session.upNext[0].id, local.id);
   assert.equal(restored.playback.status.playing, false);
+});
+
+test('half a minute from the reserve starts at its beginning, says that it is only a piece, and says where it is from', async t => {
+  const told = [];
+  const app = createHarness({ youtubeAudio: async () => { throw new Error('not asked'); },
+    reserve: async () => ({ uri: 'https://piece.example/a.mp3', format: 'Fragmento de 30 s', reserve: { name: 'Deezer', excerpt: true } }) });
+  t.after(app.cleanup);
+  app.setProps({ onReserve: reserve => told.push(reserve.name) });
+  await app.settle();
+  const song = { id: 'deezer:12', title: 'Una canción', artist: 'Alguien', duration: 200, availability: 'public' };
+  app.playback.play(song, [song], 0, { position: 120 });
+  await app.settle();
+  assert.equal(app.replacements.at(-1).uri, 'https://piece.example/a.mp3');
+  assert.equal('reserve' in app.replacements.at(-1), false, 'the player gets only what it knows');
+  assert.equal(app.playback.format.label, 'Fragmento de 30 s');
+  assert.equal(app.playback.format.excerpt, true);
+  assert.ok(app.playback.status.currentTime < 1);
+  assert.deepEqual(told, ['Deezer']);
 });
 
 test('actual video progress enriches recording genres and advances a mixed queue once on completion', async t => {

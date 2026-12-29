@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Linking, Platform, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Linking, Platform, Share, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { showAlert } from '../components/AppAlert.js';
 import { Image } from 'expo-image';
 import { useQueryClient } from '@tanstack/react-query';
@@ -15,6 +15,7 @@ import { CrossfadeRow } from '../components/CrossfadeRow.js';
 import { success } from '../components/haptics.js';
 import { PressableScale, useClock } from '../components/motion.js';
 import { ProfileAvatar } from '../components/ProfileAvatar.js';
+import { TastePicker } from '../components/TastePicker.js';
 import { ThemeCards } from '../components/ThemeCards.js';
 import { DeskSettings, OutputSetting } from '../desk/index.js';
 import {
@@ -24,11 +25,13 @@ import {
 import { saveLibraryBackup } from '../library/libraryBackup.js';
 import { useBackupRestore } from '../library/useBackupRestore.js';
 import { swipeActions } from '../library/swipeActions.js';
+import { useTasteStage } from '../library/useTastes.js';
 import { deleteProfilePhoto, localStorageUsage, pickProfilePhoto } from '../library/musicFiles.js';
 import { movesSystemVolume } from '../playback/systemVolume.js';
 import { useFolioTheme } from '../theme/appearance.js';
 import { useLayout } from '../theme/useLayout.js';
 import { brand, corner, fonts, spacing, touch } from '../theme/tokens.js';
+import { CatalogStatus } from './CatalogStatus.js';
 import { SyncPage } from './SyncPage.js';
 
 const sectionTitles = {
@@ -36,6 +39,7 @@ const sectionTitles = {
   library: 'Biblioteca', privacy: 'Privacidad', accessibility: 'Accesibilidad', storage: 'Almacenamiento',
   sources: 'Fuentes de música', gestures: 'Gestos', desk: 'Ratón y teclado', windows: 'Windows', about: 'Acerca de',
   sync: windows ? 'Sincronizar con el móvil' : 'Sincronizar con el PC',
+  tastes: 'Artistas que te gustan',
 };
 const qualities = [
   { id: 'best', icon: 'activity', label: 'Máxima', detail: 'La mejor que ofrece cada fuente' },
@@ -127,6 +131,7 @@ function SettingsHome({ library, setLibrary, setPreference, nav, imports, themeE
             : <SettingRow key="gestures" icon="chevrons-right" accent label="Gestos" onPress={() => nav.openSettings('gestures')} />}
           {windows ? <SettingRow key="windows" icon="monitor" accent label="Windows" detail="Inicio con el equipo y segundo plano" onPress={() => nav.openSettings('windows')} /> : null}
           <SettingRow key="sync" icon={windows ? 'smartphone' : 'monitor'} accent label={sectionTitles.sync} detail="La misma música en los dos" onPress={() => nav.openSettings('sync')} />
+          <SettingRow key="tastes" icon="heart" accent label={sectionTitles.tastes} detail="Con ellos se hacen Inicio y «Tu onda»" onPress={() => nav.openSettings('tastes')} />
           <SettingRow key="library" icon="layers" accent label="Biblioteca" onPress={() => nav.openSettings('library')} />
           <SettingRow key="playback" icon="play-circle" accent label="Reproducción" onPress={() => nav.openSettings('playback')} />
           <SettingRow key="quality" icon="bar-chart-2" accent label="Calidad de audio y datos" onPress={() => nav.openSettings('quality')} />
@@ -264,7 +269,7 @@ function AppearancePage({ library, setPreference, nav, themeEnabled }) {
   );
 }
 
-function PlaybackPage({ library, setPreference }) {
+function PlaybackPage({ library, setPreference, nav }) {
   const preferences = library.preferences;
   return (
     <>
@@ -295,6 +300,12 @@ function PlaybackPage({ library, setPreference }) {
         <ListGroup footer="Cuando se acaba la cola, la música no se para: siguen canciones como las que escuchabas.">
           <SettingRow key="autoplay" icon="fast-forward" label="Seguir con música parecida" toggle={preferences.autoplay}
             onToggle={autoplay => setPreference({ autoplay })} />
+        </ListGroup>
+        <View style={ui.gap} />
+        <ListGroup footer="Con la app abierta y el móvil tumbado y cargando, a los pocos segundos se ve un reloj grande con la portada y los colores de la canción. Si tienes bloqueada la rotación, ábrelo desde aquí o desde las opciones de la canción.">
+          <SettingRow key="nightstand" icon="moon" label="Modo mesilla al cargar" toggle={preferences.nightstand}
+            onToggle={nightstand => setPreference({ nightstand })} />
+          <SettingRow key="nightstandNow" icon="clock" label="Abrir el modo mesilla" onPress={nav.openNightstand} />
         </ListGroup>
       </>}
       <View style={ui.gap} />
@@ -596,6 +607,8 @@ function SourcesPage() {
   const open = url => Linking.openURL(url).catch(() => setFailed(true));
   return (
     <>
+      <CatalogStatus />
+      <View style={ui.gap} />
       <ListGroup footer="Ondarco reúne estos catálogos para encontrar y reproducir tu música. Uso personal.">
         <SettingRow key="audius" icon="radio" label="Audius" detail="Canciones completas que sus artistas publican" value="Activo" role="link" onPress={() => open(links.audiusTerms)} />
         <SettingRow key="radio" icon="radio" label="Radio en directo" detail="Emisoras con licencia propia, vía Radio Browser" value="Activo" role="link" onPress={() => open(links.radio)} />
@@ -603,7 +616,7 @@ function SourcesPage() {
           value={musicBrainzConfigured ? 'Activo' : 'No disponible'} role="link" onPress={() => open(links.musicBrainz)} />
         <SettingRow key="coverart" icon="image" label="Cover Art Archive" detail="Portadas de los álbumes de MusicBrainz" value="Activo" role="link"
           onPress={() => open(links.coverArt)} />
-        <SettingRow key="deezer" icon="shuffle" label="Deezer" detail="Elige recomendaciones cuando el catálogo no responde" value="Activo" role="link"
+        <SettingRow key="deezer" icon="shuffle" label="Deezer" detail="Busca y recomienda cuando el catálogo no responde" value="Activo" role="link"
           onPress={() => open(links.deezer)} />
         <SettingRow key="lyrics" icon="align-left" label="LRCLIB" detail="Letras de canciones, sincronizadas cuando las hay" value="Activo" role="link"
           onPress={() => open(links.lyrics)} />
@@ -645,9 +658,26 @@ function AboutPage() {
   );
 }
 
+/** The bubbles of the welcome, for whoever wants more artists in their Inicio. Those picked are followed (useFollowTastes). Where there is room they are at the side of the words. */
+function TastesPage({ library, setPreference, nav }) {
+  const { styles } = useFolioTheme();
+  const { height } = useWindowDimensions();
+  const { contentWidth } = useLayout();
+  const stage = useTasteStage(library.followedArtists);
+  const beside = contentWidth >= 640;
+  return (
+    <View style={ui.tastes}>
+      <TastePicker stage={stage} beside={beside} height={beside ? Math.max(260, Math.min(620, height - 230)) : Math.max(300, Math.min(520, height - 470))} action="Seguir a"
+        head={<Text style={styles.muted}>Toca uno y saldrán otros parecidos. Mantén pulsado el que no te diga nada.</Text>}
+        onDone={names => { setPreference({ tastes: [...library.preferences.tastes, ...names] }); nav.goBack(); }} />
+    </View>
+  );
+}
+
 export const settingsPages = Object.freeze({
   account: AccountPage, appearance: AppearancePage, playback: PlaybackPage, gestures: GesturesPage, desk: DeskSettings, windows: WindowsPage, quality: QualityPage, library: LibraryPage,
   privacy: PrivacyPage, accessibility: AccessibilityPage, storage: StoragePage, sources: SourcesPage, about: AboutPage, sync: SyncPage,
+  tastes: TastesPage,
 });
 
 /** The first page of the settings, or the one of a `section`, with its head. */
@@ -663,7 +693,7 @@ export function SettingsScreen({ section, library, setLibrary, nav, imports, pla
           onPress={() => nav.openSettings('account')}><ProfileAvatar profile={library.profile} size={touch.min} /></PressableScale>}
       </SettingsHeader>
       {/* A page of the settings is narrow: the window of a computer has room for two columns (desktop/bridge/surface.js). */}
-      <View {...(Platform.OS === 'web' ? { dataSet: { columns: Page ? 'page' : 'home' } } : null)}>{Page ? <Page {...props} /> : <SettingsHome {...props} />}</View>
+      <View {...(Platform.OS === 'web' && section !== 'tastes' ? { dataSet: { columns: Page ? 'page' : 'home' } } : null)}>{Page ? <Page {...props} /> : <SettingsHome {...props} />}</View>
     </>
   );
 }
@@ -688,5 +718,6 @@ const ui = StyleSheet.create({
   accountHeader: { alignItems: 'center', gap: spacing.lg, marginVertical: spacing.md },
   nameField: { marginTop: 2 },
   lead: { marginBottom: spacing.xs },
+  tastes: { gap: spacing.md },
   usage: { padding: spacing.lg, gap: 2 },
 });

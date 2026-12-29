@@ -1,6 +1,7 @@
 import { isLibraryRecording, normalizeLibrary, removeImportedTracks, trackSnapshot, updatePreferences, updateProfile } from '../library/listeningLibrary.js';
 import { normalizeListeningDays } from '../library/listeningStats.js';
 import { normalizeFolders } from '../library/playlistFolders.js';
+import { picturesOfList, withCover } from '../library/playlistPictures.js';
 
 /**
  * The same library on the phone and on the computer. Each side goes on by itself, so when they meet there are three of them:
@@ -160,10 +161,15 @@ function mergeList(was, mine, theirs) {
   const list = { id: mine.id, title: pick(known, was?.title ?? '', mine.title, theirs.title), ids: mergeIds(was?.ids, mine.ids, theirs.ids) };
   const description = pick(known, was?.description, mine.description, theirs.description);
   const cover = pick(known, was?.cover, mine.cover, theirs.cover);
+  const letters = pick(known, was?.letters, mine.letters, theirs.letters);
   const sort = pick(known, was?.sort, mine.sort, theirs.sort);
   const source = pick(known, was?.source, mine.source, theirs.source);
   if (description) list.description = description;
   if (cover) list.cover = cover;
+  // The one without words is of the cover that stays, whichever side it comes from.
+  const scene = (cover === mine.cover && mine.scene) || (cover === theirs.cover && theirs.scene);
+  if (cover && scene) list.scene = scene;
+  if (letters) list.letters = letters;
   if (sort) list.sort = sort;
   if (source) list.source = source;
   return steady(mine, list);
@@ -366,17 +372,16 @@ export function applyMerged(library, given, merged, { details = [], gone = [] } 
   return withShared(own, mergeShared(given, sharedOf(own), merged), details);
 }
 
-/** The pictures a library uses: the covers of its playlists and the photo. @param {Shared} shared */
+/** The pictures a library uses: the covers of its playlists, with and without their words, and the photo. @param {Shared} shared */
 export function picturesOf(shared) {
-  return new Set(/** @type {string[]} */ ([shared.photo, ...shared.lists.map(list => list.cover)].filter(Boolean)));
+  return new Set(/** @type {string[]} */ ([shared.photo, ...shared.lists.flatMap(picturesOfList)].filter(Boolean)));
 }
 
 /** Without the pictures that are nowhere any more. @param {Shared} shared @param {Set<string>} lost @returns {Shared} */
 export function withoutPictures(shared, lost) {
   if (!lost.size) return shared;
   return { ...shared, photo: shared.photo && lost.has(shared.photo) ? null : shared.photo, lists: shared.lists.map(list => {
-    if (!list.cover || !lost.has(list.cover)) return list;
-    const { cover: _cover, ...rest } = list;
-    return rest;
+    if (list.cover && lost.has(list.cover)) return withCover(list);
+    return list.scene && lost.has(list.scene) ? withCover(list, list.cover) : list;
   }) };
 }

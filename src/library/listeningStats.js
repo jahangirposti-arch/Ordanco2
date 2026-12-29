@@ -95,9 +95,9 @@ const musicBrainzId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 // What a song without an artist carries in its place.
 const unnamed = new Set(['artista desconocido', 'unknown artist', 'tu musica', 'varios artistas', 'various artists']);
 // Whose spelling and page a joined artist keeps, best first. The last are the names of files, without an id.
-const catalogs = ['youtube', 'musicbrainz', 'audius', ''];
+const catalogs = ['youtube', 'musicbrainz', 'deezer', 'audius', ''];
 /** The catalog of an artist's id. @param {string | undefined} id */
-const catalogOf = id => !id ? '' : id.startsWith('musicbrainz:') ? 'musicbrainz' : /^UC[\w-]{10,}$/.test(id) ? 'youtube' : 'audius';
+const catalogOf = id => !id ? '' : id.startsWith('musicbrainz:') ? 'musicbrainz' : id.startsWith('deezer:') ? 'deezer' : /^UC[\w-]{10,}$/.test(id) ? 'youtube' : 'audius';
 /**
  * The catalog that has the page of an artist. One of the history has nothing but its id, which says it.
  * @param {{id?: string, providerId?: string}} artist

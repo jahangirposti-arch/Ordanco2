@@ -4,7 +4,10 @@ import { keepCover } from '../../library/videoThumbnails.js';
 import { getYouTubeAudio } from '../../services/youtubeAudio.js';
 import { youtubeVideoId } from '../../services/youtubeData.js';
 import { cleanYouTubeCredit } from '../../services/youtubeCredit.js';
-import { findSameSong, getArtistPage, getArtistRadio, getCollectionPage, getRadio, getSong, searchMusic } from '../../services/youtubeMusic.js';
+import { catalogHealth } from '../../services/youtubeHealth.js';
+import { findSameSong, getArtistPage, getArtistRadio, getCollectionPage, getRadio, getSong, matchWords, searchMusic, searchYouTubePage } from '../../services/youtubeMusic.js';
+import { withReserve } from '../reserve.js';
+import { isDeezerOffset, searchDeezer } from './deezer.js';
 
 /**
  * YouTube Music as a catalog: search songs, albums, artists and playlists, open albums and artists, and play
@@ -92,11 +95,37 @@ function audioFor(videoId, signal) {
 
 const firstPage = offset => !offset;
 
+// How long a search waits for YouTube Music alone.
+const patience = 5000;
+
+/** What the reserve finds: Deezer, and for songs also the uploads of YouTube's ordinary page, where there are things Deezer does not have. */
+async function searchReserve(term, mode, signal, offset) {
+  const [page, uploads] = await Promise.all([
+    searchDeezer(mode, term, { signal, offset }).catch(() => null),
+    mode === 'songs' && firstPage(offset) ? searchYouTubePage(term, { signal }).catch(() => []) : [],
+  ]);
+  const songs = page?.entries ?? [];
+  if (!page && !uploads.length) return null;
+  // An upload is called after the song it is of: "Artista - Título (Vídeo oficial)".
+  const names = mode === 'songs' ? songs.map(song => [matchWords(song.title), matchWords(song.primaryArtist)]) : [];
+  const others = uploads.filter(upload => {
+    const called = matchWords(`${upload.title} ${upload.artist}`);
+    return !names.some(([title, artist]) => title && called.includes(title) && called.includes(artist));
+  });
+  return { entries: [...songs, ...others], continuation: page?.nextOffset ?? null, reserve: true };
+}
+
 async function searchPage(query, mode, signal, offset) {
   const term = typeof query === 'string' ? query.trim() : '';
   if (!term) return { entries: [], continuation: null };
-  return searchMusic(term, mode, { signal, continuation: firstPage(offset) ? undefined : offset });
+  if (isDeezerOffset(offset)) return await searchReserve(term, mode, signal, offset) ?? { entries: [], continuation: null };
+  const ask = () => searchMusic(term, mode, { signal, continuation: firstPage(offset) ? undefined : offset });
+  // A list that was begun goes on in its own catalogue.
+  return firstPage(offset) ? withReserve(ask, () => searchReserve(term, mode, signal), { health: catalogHealth, signal, patience }) : ask();
 }
+
+// A page says when it is of the reserve, for the screen to say it.
+const pageOf = (key, entries, { continuation, reserve }) => ({ [key]: entries, nextOffset: continuation, ...(reserve ? { reserve } : {}) });
 
 /** Forget the songs and pages the app has shown. It is only the memory: what is stored is erased apart (eraseData.js). */
 export function forgetYouTubeTracks() {
@@ -124,15 +153,15 @@ export const youtubeMusicProvider = Object.freeze({
   }),
   async searchTracks(query, signal, offset = 0) {
     const page = await searchPage(query, 'songs', signal, offset);
-    return { tracks: await remembered(page.entries), nextOffset: page.continuation };
+    return pageOf('tracks', await remembered(page.entries), page);
   },
   async searchArtists(query, signal, offset = 0) {
     const page = await searchPage(query, 'artists', signal, offset);
-    return { creators: page.entries, nextOffset: page.continuation };
+    return pageOf('creators', page.entries, page);
   },
   async searchCollections(query, mode, signal, offset = 0) {
     const page = await searchPage(query, mode === 'playlists' ? 'playlists' : 'albums', signal, offset);
-    return { collections: page.entries, nextOffset: page.continuation };
+    return pageOf('collections', page.entries, page);
   },
   async collectionTracks(id, signal, offset = 0) {
     const page = await getCollectionPage(id, { signal, continuation: firstPage(offset) ? undefined : offset });

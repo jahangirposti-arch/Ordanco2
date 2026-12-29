@@ -6,7 +6,7 @@ import { CreatorAvatar } from './Artwork.js';
 /** What the catalogue knows of an artist. Its page and the small portrait beside a name share the same answer. */
 export function artistProfileQuery({ id, providerId }) {
   return {
-    queryKey: ['artist-profile', providerId, id], enabled: Boolean(id) && (providerId === 'youtube' || providerId === 'audius'),
+    queryKey: ['artist-profile', providerId, id], enabled: Boolean(id) && ['youtube', 'audius', 'deezer'].includes(providerId),
     staleTime: 30 * 60_000, queryFn: ({ signal }) => getMusicProviderById(providerId).getArtist(id, signal),
   };
 }

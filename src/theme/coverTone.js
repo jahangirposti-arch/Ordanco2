@@ -100,22 +100,31 @@ export function topLight(thumbhash) {
 const hueBands = 12;
 
 /**
- * The colour a picture is remembered by: that of its most colourful band of hues. A plain average turns a cover of
- * blue and orange into grey. A picture with hardly any colour gives its average.
+ * The colours a picture is remembered by: `main`, that of its most colourful band of hues (a plain average turns a cover of blue and orange
+ * into grey), and `second`, that of another band that is really in it, or null. A picture with hardly any colour gives its average.
  */
-export function mainColor(thumbhash) {
+export function pictureColors(thumbhash) {
   const colors = pixelsOf(thumbhash, 12).map(rgb => ({ rgb, weight: (Math.max(...rgb) - Math.min(...rgb)) ** 2, hue: hueAndSaturation(rgb).hue }));
   const vivid = colors.filter(color => color.weight > .012);
-  if (!vivid.length || vivid.length < colors.length * .06) return averageColor(thumbhash);
+  if (!vivid.length || vivid.length < colors.length * .06) return { main: averageColor(thumbhash), second: null };
   const bandOf = hue => Math.floor(hue / 360 * hueBands) % hueBands;
   const bands = Array(hueBands).fill(0);
   for (const color of vivid) bands[bandOf(color.hue)] += color.weight;
   const near = bands.map((own, band) => own + (bands[(band + 1) % hueBands] + bands[(band + hueBands - 1) % hueBands]) / 2);
   const best = near.indexOf(Math.max(...near));
-  const chosen = vivid.filter(color => [0, 1, hueBands - 1].includes((bandOf(color.hue) - best + hueBands) % hueBands));
-  const total = chosen.reduce((sum, color) => sum + color.weight, 0);
-  return [0, 1, 2].map(part => chosen.reduce((sum, color) => sum + color.rgb[part] * color.weight, 0) / total);
+  const colorOf = middle => {
+    const chosen = vivid.filter(color => [0, 1, hueBands - 1].includes((bandOf(color.hue) - middle + hueBands) % hueBands));
+    const total = chosen.reduce((sum, color) => sum + color.weight, 0);
+    return [0, 1, 2].map(part => chosen.reduce((sum, color) => sum + color.rgb[part] * color.weight, 0) / total);
+  };
+  // Another colour, not a shade of the first: at least two bands away, and more than a speck.
+  const others = bands.map((own, band) => (Math.min((band - best + hueBands) % hueBands, (best - band + hueBands) % hueBands) >= 2 ? own : 0));
+  const other = Math.max(...others);
+  return { main: colorOf(best), second: other > near[best] * .06 ? colorOf(others.indexOf(other)) : null };
 }
+
+/** The colour a picture is remembered by, alone. */
+export const mainColor = thumbhash => pictureColors(thumbhash).main;
 
 function hsl(hue, saturation, light) {
   const reach = saturation * Math.min(light, 1 - light);
@@ -175,4 +184,33 @@ export function tonedPalette(rgb) {
     glassDense: alpha(paper, .5), glassBed: alpha(shade(.21), .42), glow: shade(.18),
     action: grey ? base.ink : hsl(hue, vivid, light), onAction: grey ? paper : base.ink,
   };
+}
+
+/** A colour some of the way to another. @param {string} from @param {string} to @param {number} share */
+export function between(from, to, share) {
+  const [a, b] = [rgbOf(from), rgbOf(to)];
+  return '#' + a.map((value, part) => Math.round((value + (b[part] - value) * share) * 255).toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * The colours of a name written large on `paper`, out of the picture above it: `bright` is its main colour and `second` the other one it has
+ * or, when it only has one, a paler shade of the same; `deep` is for what is behind both. A picture without colour has three greys.
+ * @param {number[]} main @param {number[] | null | undefined} other @param {string} paper
+ */
+export function letterColors(main, other, paper) {
+  const light = luminance(paper) > .3;
+  const own = hueAndSaturation(main);
+  if (own.saturation < .08) return light ? { bright: '#5c5c5c', second: '#7a7a7a', deep: '#a3a3a3' } : { bright: '#d2d2d2', second: '#979797', deep: '#5f5f5f' };
+  // As vivid as in the picture, a little more so because letters are thin, and as light as a text that large has to be to stand out.
+  const on = ({ hue, saturation }, from) => {
+    const vivid = clamp(saturation * 1.6, .44, .86);
+    let tone = from;
+    while (tone > .08 && tone < .95 && contrast(hsl(hue, vivid, tone), paper) < 4.5) tone += light ? -.01 : .01;
+    return hsl(hue, vivid, tone);
+  };
+  const bright = on(own, .6);
+  const vivid = clamp(own.saturation, .2, .6);
+  let deep = light ? .8 : .24;
+  while (deep > .1 && deep < .9 && contrast(hsl(own.hue, vivid, deep), paper) < 1.9) deep += light ? -.01 : .01;
+  return { bright, second: other ? on(hueAndSaturation(other), .6) : between(bright, light ? '#000000' : '#ffffff', light ? .45 : .6), deep: hsl(own.hue, vivid, deep) };
 }

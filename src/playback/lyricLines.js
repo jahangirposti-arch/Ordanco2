@@ -23,55 +23,6 @@ export function withIntro(lines) {
   return lines[0]?.text && lines[0].time >= introFrom ? [{ time: 0, text: '' }, ...lines] : lines;
 }
 
-// A chorus is told by its repetition: at least this many lines in a row, and no more than so many are compared.
-const chorusFrom = 2;
-const chorusUpTo = 8;
-const noParts = [];
-// The start of the first line is heard whole.
-const chorusLead = .3;
-// Sung twice over, it is one part.
-const chorusJoin = .5;
-
-/** What a line says, whatever its accents, its case and its punctuation. */
-const said = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-
-/**
- * The parts of the song where the chorus is sung, in seconds: the run of lines that fills most of the song by repeating, up
- * to the line that follows it. None for a song where no two lines in a row come back, or without timed lyrics.
- * @param {{ time: number, text: string }[]} lines @returns {{ start: number, end: number }[]}
- */
-export function chorusParts(lines) {
-  const sung = lines.map(({ time, text }, at) => ({ time, at, words: said(text ?? '') })).filter(line => line.words);
-  let best = { score: 0, size: 0, starts: /** @type {number[]} */ ([]) };
-  for (let size = chorusFrom; size <= chorusUpTo; size++) {
-    const runs = new Map();
-    for (let start = 0; start + size <= sung.length; start++) {
-      const run = sung.slice(start, start + size);
-      // One line over and over is a hook inside something longer, not a part of the song.
-      if (new Set(run.map(line => line.words)).size < 2) continue;
-      const key = run.map(line => line.words).join('\n');
-      const starts = runs.get(key) ?? [];
-      if (!starts.length || start - starts.at(-1) >= size) runs.set(key, [...starts, start]);
-    }
-    for (const starts of runs.values()) {
-      const score = starts.length * size;
-      if (starts.length > 1 && score >= best.score && (score > best.score || starts[0] <= best.starts[0])) best = { score, size, starts };
-    }
-  }
-  if (!best.size) return noParts;
-  const parts = [];
-  for (const from of best.starts) {
-    const first = sung[from];
-    const last = sung[from + best.size - 1];
-    // The last line of the song lasts as long as the others.
-    const end = lines[last.at + 1]?.time ?? last.time + (last.time - first.time) / (best.size - 1);
-    const before = parts.at(-1);
-    if (before && first.time - before.end < chorusJoin) before.end = end;
-    else parts.push({ start: Math.max(0, first.time - chorusLead), end });
-  }
-  return parts;
-}
-
 const noBeats = [];
 
 /**

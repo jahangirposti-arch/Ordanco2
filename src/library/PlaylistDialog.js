@@ -8,9 +8,11 @@ import { useKeyboardOpen } from '../app/useKeyboardOpen.js';
 import { Artwork, ArtworkCollage, artworkTone } from '../components/Artwork.js';
 import { ActionButton, Chip, IconButton, ListGroup, MenuAction, SegmentedControl } from '../components/Controls.js';
 import { RecordingCredits } from '../components/MusicDetails.js';
+import { PlaylistTitle } from '../components/PlaylistTitle.js';
 import { SwipeHandle } from '../components/motion.js';
 import Animated, { FadeIn, Keyframe } from 'react-native-reanimated';
 import { usePictureTheme } from '../theme/pictureTone.js';
+import { appLetters, faceOfCover } from '../theme/playlistLetters.js';
 import { artworkRadius, curves, durations } from '../theme/tokens.js';
 import { sameRecording } from '../playback/recordingIdentity.js';
 import { SongCard } from '../playback/SongCard.js';
@@ -24,14 +26,19 @@ import { playlistSorts } from './playlistView.js';
 import { qrImage } from './qrImage.js';
 import { buildPlaylistSeed, seedLimits, seedOrders, seedSources, songCount } from './playlistSeed.js';
 import { folderOf } from './playlistFolders.js';
-import { albumOf } from '../catalog/collectionSongs.js';
-import { PlaylistCover } from './PlaylistCover.js';
+import { albumOf, hasAlbumPage } from '../catalog/collectionSongs.js';
+import { PlaylistCover, playlistTone } from './PlaylistCover.js';
 import { SongPicker, SongPickerHead } from './SongPicker.js';
+import { coverFonts } from './coverDesign.js';
 import { CoverDesigner } from './CoverDesigner.js';
+import { FacePicker, Section } from './FacePicker.js';
 import { pickCoverImage } from './musicFiles.js';
 
 // As wide as a sheet gets (styles.sheet).
 const sheetWidth = 720;
+// The letters of the name of a playlist: those that come in a file and, before them, the ones that go with it and the ones of the app.
+const drawnFaces = coverFonts.filter(font => font.group !== 'plain');
+const ownLetters = [{ id: null, label: 'Automática' }, { id: appLetters, label: 'La de Ondarco' }];
 
 const titles = {
   actions: 'Opciones', add: 'Añadir a una playlist', create: 'Nueva playlist', details: 'Editar playlist',
@@ -195,24 +202,31 @@ function FolderName({ initial = '', action, onSave, onClose }) {
   );
 }
 
-function Editor({ dialog, list, onUpdate, onClose }) {
+function Editor({ dialog, list, tracksById, onUpdate, onClose }) {
   const { styles } = useFolioTheme();
   const [title, setTitle] = useState(list?.title ?? '');
   const [description, setDescription] = useState(list?.description ?? '');
+  const [letters, setLetters] = useState(list?.letters ?? null);
+  const tracks = useMemo(() => (list?.ids ?? []).map(id => tracksById.get(id)).filter(track => track?.title), [list?.ids, tracksById]);
   const committed = useRef(false);
 
   function commit() {
     if (committed.current || !title.trim()) return;
     committed.current = true;
-    onUpdate(list.id, { title, description });
+    onUpdate(list.id, { title, description, letters });
     onClose();
   }
   if (!list) return null;
+  const shown = { id: list.id, title: title.trim() || list.title, letters };
 
   return (
     <View style={styles.stacked}>
       <Field label="Nombre" value={title} onChange={setTitle} onSubmit={commit} maxLength={60} />
       <Field label="Descripción" value={description} onChange={setDescription} multiline maxLength={300} />
+      <Section title="Letra del nombre" value={(ownLetters.find(item => item.id === letters) ?? drawnFaces.find(face => face.id === letters))?.label}>
+        <View style={ui.lettersShown}><PlaylistTitle list={shown} tracks={tracks} centered width={300} picture={playlistTone(list, tracksById)} plain={[styles.title, ui.lettersPlain]} lines={2} /></View>
+        <FacePicker faces={drawnFaces} before={ownLetters} chosen={letters} onChoose={setLetters} />
+      </Section>
       <ActionButton strong icon="check" disabled={!title.trim()} onPress={commit}>Guardar cambios</ActionButton>
     </View>
   );
@@ -231,7 +245,7 @@ function CreatePlaylist({ dialog, pools, designing, onDesigning, onCreate, onImp
   const [sources, setSources] = useState([]);
   const [limit, setLimit] = useState('50');
   const [order, setOrder] = useState('original');
-  // { uri, extension } of an image, with its `design` when it was made here; null for the one made of its songs.
+  // { uri, extension } of an image, with its `design` and itself without words (`bare`) when it was made here; null for the one made of its songs.
   const [cover, setCover] = useState(null);
   const [coverError, setCoverError] = useState('');
   const choosing = useRef(false);
@@ -272,8 +286,8 @@ function CreatePlaylist({ dialog, pools, designing, onDesigning, onCreate, onImp
   if (designing) return (
     <CoverDesigner list={{ id: 'new-playlist', title: title.trim(), ids: preview.map(track => track.id) }}
       tracksById={new Map(preview.map(track => [track.id, track]))} initial={cover?.design}
-      onSave={(uri, design) => {
-        setCover({ uri, design });
+      onSave={(uri, design, bare) => {
+        setCover({ uri, design, bare });
         // Words written on the cover first name the playlist too.
         if (!title.trim()) setTitle(design.title.trim());
         onDesigning(false);
@@ -456,7 +470,7 @@ function DialogBody({ dialog, lists, folders = [], tracks, legacyIds, seeds, act
                 onPress={run(() => actions.toggleSaved(track))} />
               {track.kind !== 'station' && !imported ? <OptionRow key="radio" icon="radio" title="Ir a la radio de la canción"
                 onPress={run(() => nav.playRadio(track))} /> : null}
-              {track.providerId === 'youtube' && track.albumId ? <OptionRow key="album" icon="disc" title="Ir al álbum" chevron onPress={run(() => nav.openCollection(albumOf(track)))} /> : null}
+              {hasAlbumPage(track) ? <OptionRow key="album" icon="disc" title="Ir al álbum" chevron onPress={run(() => nav.openCollection(albumOf(track)))} /> : null}
               {track.creatorId ? <OptionRow key="artist" icon="user" title="Ir al artista" chevron onPress={run(() => nav.openCreator({
                 id: track.creatorId, name: track.artist, handle: track.creatorHandle, verified: track.creatorVerified, providerId: track.providerId,
               }))} /> : null}
@@ -481,7 +495,7 @@ function DialogBody({ dialog, lists, folders = [], tracks, legacyIds, seeds, act
             </ListGroup> : null}
           </View> : null}
           {kind === 'playlist' && list ? <>
-            <MenuAction icon="edit-2" title="Editar nombre y descripción" disabled={!actions.editable} onPress={() => onShow('details', { playlistId })} />
+            <MenuAction icon="edit-2" title="Editar nombre, letra y descripción" disabled={!actions.editable} onPress={() => onShow('details', { playlistId })} />
             {parsePlaylistLink(list.source) ? <MenuAction icon="refresh-cw" title="Actualizar" detail="Añade las canciones nuevas de la playlist original"
               disabled={!actions.editable} trailing={null} onPress={run(() => nav.importPlaylist(list.source))} /> : null}
             <MenuAction icon="pen-tool" title="Diseñar portada" detail="Colores, texto, icono o tus carátulas"
@@ -578,11 +592,13 @@ function DialogBody({ dialog, lists, folders = [], tracks, legacyIds, seeds, act
             })}
           </> : null}
           {kind === 'create' ? <CreatePlaylist dialog={dialog} pools={seeds} designing={designingNew} onDesigning={onDesigning} onCreate={onCreate} onImport={() => onShow('import')} /> : null}
-          {kind === 'details' || kind === 'rename' ? <Editor key={kind + (playlistId ?? '')} dialog={dialog} list={list}
+          {kind === 'details' || kind === 'rename' ? <Editor key={kind + (playlistId ?? '')} dialog={dialog} list={list} tracksById={actions.tracksById}
             onUpdate={actions.updatePlaylist} onClose={onClose} /> : null}
           {kind === 'cover' && list ? <CoverDesigner key={list.id} list={list} tracksById={actions.tracksById} disabled={!actions.editable}
-            onSave={async uri => {
-              if (!await actions.applyCover(list.id, uri)) throw new Error('not saved');
+            onSave={async (uri, design, bare) => {
+              if (!await actions.applyCover(list.id, uri, undefined, bare)) throw new Error('not saved');
+              // Its name goes in the letters of its cover.
+              actions.updatePlaylist(list.id, { letters: faceOfCover(design) });
               dialog.onCoverDesigned?.();
               onClose();
             }} /> : null}
@@ -661,6 +677,9 @@ const ui = StyleSheet.create({
   // Wider than a sheet grows, the screen has it in the middle.
   centered: { alignSelf: 'center', width: sheetWidth },
   field: { gap: 6 },
+  // As tall as the letters may be, so that nothing moves when others are tried.
+  lettersShown: { height: 92, justifyContent: 'center', overflow: 'hidden' },
+  lettersPlain: { textAlign: 'center' },
   multiline: { alignItems: 'flex-start', paddingTop: 4 },
   multilineInput: { minHeight: 88, textAlignVertical: 'top' },
   note: { marginTop: 8 },

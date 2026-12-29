@@ -11,7 +11,7 @@ const toolHeight = 40;
 const pairWidth = 58;
 
 /** What is left of the sleep timer, as its button says it; null when there is none. */
-function sleepText(sleep, now) {
+export function sleepText(sleep, now) {
   if (!sleep) return null;
   if (sleep.mode === 'track') return 'Al acabar';
   return `${Math.max(1, Math.ceil((sleep.endsAt - now) / 60_000))} min`;

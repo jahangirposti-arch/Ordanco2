@@ -13,7 +13,7 @@ const attempts = 6;
 const answers = results => results.map(result => result.data);
 
 /** Each artist is asked for on its own: one that fails, or that nobody has, takes nothing from the others. */
-function artistQuery(artist) {
+export function artistQuery(artist) {
   const request = artistRequest(artist);
   return {
     queryKey: ['listened-artist', request.id ?? nameKey(request.name)],

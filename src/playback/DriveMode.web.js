@@ -118,7 +118,8 @@ export function DriveMode({ audio, saved, editable, onSave, sources, volume, onB
     return () => { windows?.room(false).catch(() => {}); };
   }, []);
   const lyrics = useLyrics(track, audio, mayHaveLyrics(track));
-  const timed = lyrics.data?.lines ?? noLines;
+  // Of a piece of the song nobody knows which line sounds.
+  const timed = audio.format?.excerpt ? noLines : lyrics.data?.lines ?? noLines;
   const lines = useMemo(() => withIntro(timed), [timed]);
 
   const lying = width > height;

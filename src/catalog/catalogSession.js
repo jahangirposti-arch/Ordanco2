@@ -51,7 +51,8 @@ export function useLibraryCatalog(library, setLibrary) {
   const trackIds = useMemo(() => [...new Set([...library.onlineTracks.map(t => t.id),
     ...library.history.map(e => e.track.id)].filter(id => {
     const provider = remoteCatalogId(id);
-    return provider && provider !== 'retired';
+    // The songs of Deezer keep their details on the device.
+    return provider && provider !== 'retired' && provider !== 'deezer';
   }))].sort(), [library.onlineTracks, library.history]);
   const artistIds = useMemo(() => library.followedArtists.map(a => a.id).filter(id => !id.startsWith('musicbrainz:') && !isYouTubeArtistId(id)).sort(), [library.followedArtists]);
   const albumIds = useMemo(() => library.savedAlbums.map(a => a.id).filter(id => !id.startsWith('musicbrainz:') && !isYouTubeCollectionId(id)).sort(), [library.savedAlbums]);

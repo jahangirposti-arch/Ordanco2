@@ -1,6 +1,8 @@
 import { withRequestTimeout } from '../catalog/requestTimeout.js';
+import { lifeline, refreshLifeline } from './lifeline.js';
 import { isVideoId } from './youtubeData.js';
 import { throughGate } from './youtubeGate.js';
+import { audioHealth } from './youtubeHealth.js';
 
 /**
  * Audio-only playback of a YouTube upload through Expo Audio, so it continues in the background and on
@@ -8,7 +10,8 @@ import { throughGate } from './youtubeGate.js';
  * direct stream URLs, so no signature deciphering is needed.
  *
  * Personal use only: this is not allowed by YouTube's terms. The client identities follow
- * youtubei.js 18.3 (October 2026). When YouTube retires one, update its version here.
+ * youtubei.js 18.3 (October 2026). When YouTube retires one, update its version here and, for the apps already
+ * installed, in the file they read from the repository (remote/lifeline.json).
  *
  * VISIONOS comes first: its direct links answer open-ended ranges, so they play on Android (ExoPlayer)
  * as well as iOS, and it also hands out the HLS manifest iOS prefers. The links of ANDROID_VR and IOS
@@ -36,13 +39,15 @@ export const audioClients = Object.freeze([
 
 /** The audio could not be extracted. The visible YouTube player may still play the upload. */
 export class YouTubeAudioUnavailable extends Error {
-  constructor(message, { videoGone = false, details = [], throttled = false } = {}) {
+  constructor(message, { videoGone = false, details = [], throttled = false, reached = throttled } = {}) {
     super(message);
     this.name = 'YouTubeAudioUnavailable';
     // YouTube is slowing this connection down: the app pauses its audio requests for a few minutes.
     this.throttled = throttled;
     // YouTube says the upload itself is gone, private or blocked, so another match should be tried.
     this.videoGone = videoGone;
+    // YouTube answered, whatever it said: its visible player should open too.
+    this.reached = reached;
     // What each client answered, shown on the fallback player so a failure can be diagnosed.
     this.details = details;
   }
@@ -114,7 +119,8 @@ export function learnVisitorIdentity(value) {
  * is asked for, as the first song would otherwise be refused once just to learn it.
  */
 export async function warmYouTube({ fetchImpl = fetch } = {}) {
-  const [client] = audioClients;
+  if (lifeline().off) return;
+  const [client] = clientsNow();
   if (visitorData) {
     await fetchImpl('https://www.youtube.com/generate_204', { headers: { 'User-Agent': client.userAgent } });
     return;
@@ -307,6 +313,9 @@ function loudnessOf(data) {
     ?? data?.streamingData?.adaptiveFormats?.find(format => format?.mimeType?.startsWith('audio/') && Number.isFinite(Number(format.loudnessDb)))?.loudnessDb);
 }
 
+/** The clients that are asked: those of the app, or the ones its file says once these are retired. */
+const clientsNow = () => lifeline().audio ?? audioClients;
+
 // The next client is asked only if the previous one fails or has not answered in this time.
 const hedgeDelay = 1500;
 // The links of the last songs, kept until shortly before YouTube expires them (about six hours), also between
@@ -431,8 +440,21 @@ export function forgetAudioLink(uri) {
  * To ask YouTube as little as possible: a link from the last hours is reused once checked; otherwise the clients
  * are asked one after another, the next one only when the previous fails or is slow (`hedge` ms); and while
  * YouTube says it is slowing this connection down, no player request is sent at all for a few minutes.
+ *
+ * When no client gives the audio, the file of the app may know of others (lifeline.js): it is looked at, and they are asked.
  */
-export async function getYouTubeAudio(videoId, { platform, light = false, fetchImpl = fetch, signal, clients = audioClients, hedge = hedgeDelay } = {}) {
+export async function getYouTubeAudio(videoId, options = {}) {
+  const clients = clientsNow();
+  try {
+    return await askForAudio(videoId, { clients, ...options });
+  } catch (error) {
+    if (error?.name !== 'YouTubeAudioUnavailable' || error.videoGone || error.throttled || options.clients || options.signal?.aborted) throw error;
+    if (!await refreshLifeline() || clientsNow() === clients || options.signal?.aborted) throw error;
+    return askForAudio(videoId, { ...options, clients: clientsNow() });
+  }
+}
+
+async function askForAudio(videoId, { platform, light = false, fetchImpl = fetch, signal, clients, hedge = hedgeDelay }) {
   if (!isVideoId(videoId)) throw new YouTubeAudioUnavailable('El identificador del vídeo no es válido.', { videoGone: true });
   const abort = () => Object.assign(new Error('Se canceló la reproducción.'), { name: 'AbortError' });
   const key = platform + (light ? ':light:' : ':') + videoId;
@@ -440,6 +462,7 @@ export async function getYouTubeAudio(videoId, { platform, light = false, fetchI
   const cached = await cachedLink(key, network, fetchImpl, signal);
   if (signal?.aborted) throw abort();
   if (cached) return cached;
+  if (audioHealth.resting) throw new YouTubeAudioUnavailable('El catálogo principal no da el sonido ahora mismo.');
   if (pause.until > Date.now()) {
     const minutes = Math.max(1, Math.ceil((pause.until - Date.now()) / 60_000));
     throw new YouTubeAudioUnavailable('Hay demasiadas peticiones de audio desde esta conexión. La app vuelve a intentarlo en '
@@ -574,5 +597,5 @@ export async function getYouTubeAudio(videoId, { platform, light = false, fetchI
     const minutes = pauses[Math.min(pause.strikes, pauses.length - 1)];
     pause = { until: Date.now() + minutes * 60_000, strikes: pause.strikes + 1 };
   }
-  throw new YouTubeAudioUnavailable('No llegó el audio (' + details.join(' · ') + ').', { videoGone: gone > 0, details, throttled });
+  throw new YouTubeAudioUnavailable('No llegó el audio (' + details.join(' · ') + ').', { videoGone: gone > 0, details, throttled, reached: answered.some(entry => entry.data) });
 }

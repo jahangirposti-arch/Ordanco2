@@ -10,6 +10,7 @@ export function remoteCatalogId(id) {
   if (/^(?:archive|fma):[A-Za-z0-9._-]{1,128}:[a-f0-9]{32}$/.test(id)) return 'retired';
   if (/^radio:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) return 'radio';
   if (/^youtube:[\w-]{11}$/.test(id)) return 'youtube';
+  if (/^deezer:\d{1,15}$/.test(id)) return 'deezer';
   return null;
 }
 
@@ -19,6 +20,7 @@ export function remoteCatalogName(id) {
     case 'retired': return 'Catálogo retirado';
     case 'radio': return 'Radio';
     case 'youtube': return 'Catálogo';
+    case 'deezer': return 'Deezer';
     default: return 'Audius';
   }
 }

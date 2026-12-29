@@ -17,8 +17,9 @@ import { Artwork, CreatorAvatar } from '../components/Artwork.js';
 import { ButtonCapsule, IconButton, PlayButton, SectionHeader, TextButton } from '../components/Controls.js';
 import { Columns, columnsFor } from '../components/Columns.js';
 import { CoverShelf, CoverTile } from '../components/CoverShelf.js';
+import { DiscoverTile } from '../components/DiscoverTile.js';
 import { GenreTiles, genreColumns } from '../components/GenreTiles.js';
-import { ArtistRadios, MadeForYou, MoodChips, MoodGrid, MusicShelf, ShortcutGrid, SongList } from '../components/MusicShelves.js';
+import { ArtistRadios, MadeForYou, MoodChips, MoodGrid, MusicShelf, ShortcutGrid, SongList, isSongEntry } from '../components/MusicShelves.js';
 import { ThemeToggle } from '../components/ThemeToggle.js';
 import { WaveHero } from '../components/WaveHero.js';
 import { useClock } from '../components/motion.js';
@@ -41,6 +42,9 @@ function greetingFor(hour) {
   if (hour >= 13 && hour < 21) return ['Buenas', 'tardes'];
   return ['Buenas', 'noches'];
 }
+
+// With fewer new songs than these, Descubrir is not worth opening.
+const worthOpening = 6;
 
 const dayFormat = new Intl.DateTimeFormat('es', { weekday: 'short', day: 'numeric', month: 'short' });
 
@@ -148,11 +152,12 @@ export const DiscoverScreen = React.memo(function DiscoverScreen({ library, layo
   const name = library.profile.name?.split(' ')[0];
   const greeting = greetingFor(hour);
   const [chip, setChip] = useState(null);
-  const youtube = useYouTubeHome({ summary, recentTracks, enabled: active });
+  const youtube = useYouTubeHome({ summary, library, recentTracks, enabled: active });
   const listened = summary.topArtists.length > 0 || recentTracks.length > 0;
-  // Once there is listening to go on, Home is only yours: what you play, your artists and your genres. Music for
-  // everyone (trends, charts, new releases, moods) is there only until then.
-  const feed = useYouTubeMusicFeed({ chip, enabled: active, general: !listened });
+  // Once there is listening to go on, or the artists picked in the welcome, Home is only yours: what you play, your artists
+  // and your genres. Music for everyone (trends, charts, new releases, moods) is there only until then.
+  const known = listened || youtube.seeded;
+  const feed = useYouTubeMusicFeed({ chip, enabled: active, general: !known });
   const auto = useAutoPlaylists({ library, youtube, chips: feed.chips, now, enabled: active });
   const genres = useMemo(() => rankedListening(library.history).genres, [library.history]);
   const genrePicks = useMemo(() => chipsForGenres(feed.chips, genres), [feed.chips, genres]);
@@ -186,8 +191,10 @@ export const DiscoverScreen = React.memo(function DiscoverScreen({ library, layo
   const popular = feed.shelves;
   const fresh = useMemo(() => [...forYou, ...because,
     ...genreShelves.flatMap(group => group.shelves.flatMap(shelf => shelf.entries)),
-    ...(listened ? [] : popular.flatMap(shelf => shelf.entries))].filter(entry => youtubeVideoId(entry)), [forYou, because, genreShelves, listened, popular]);
+    ...(known && !feed.reserve ? [] : popular.flatMap(shelf => shelf.entries))].filter(isSongEntry), [feed.reserve, forYou, because, genreShelves, known, popular]);
   const waveCover = lightTrack ?? recentTracks[0] ?? savedTracks.at(-1);
+  // In sight are some of the ones that are not in the first shelves.
+  const toDiscover = useMemo(() => (fresh.length < worthOpening ? [] : fresh.slice(Math.floor(fresh.length / 2))), [fresh]);
   // In the window of a computer "Tu onda" shares its row with the shortcuts or, for someone new, with what there is to explore.
   const { moods } = feed;
   const explores = quickPicks.length < 2 && moods.length > 0;
@@ -214,8 +221,9 @@ export const DiscoverScreen = React.memo(function DiscoverScreen({ library, layo
         <View style={beside && ui.lead}>
           <View style={beside && { width: heroWidth }}>
             <WaveHero fresh={fresh} cover={waveCover} kind={library.preferences.wave} layout={heroLayout} nav={nav} active={active}
-              empty={!savedTracks.length && !recentTracks.length && !fresh.length && !feed.loading} />
+              empty={!savedTracks.length && !recentTracks.length && !fresh.length && !feed.loading && !youtube.loading} />
             <ContinueRow track={continueTrack} onResume={onResume} largeText={layout.largeText} />
+            {toDiscover.length || youtube.loading || feed.loading ? <DiscoverTile songs={toDiscover} onOpen={() => nav.openDiscover(fresh)} largeText={layout.largeText} /> : null}
           </View>
           <View style={beside && styles.grow}>
             {beside && explores ? <GenreTiles items={moods.slice(0, genreColumns(sideLayout) * 3).map(mood => ({ id: mood.browseId + mood.params, title: mood.title }))}
@@ -237,15 +245,16 @@ export const DiscoverScreen = React.memo(function DiscoverScreen({ library, layo
 
         <MadeForYou playlists={auto.playlists} layout={layout} nav={nav} />
 
-        {youtube.seed ? <MusicShelf title={`Como «${splitTitle(youtube.seed.title).name}»`} caption="Parecidas a lo último que escuchaste" entries={forYou} layout={layout} nav={nav} /> : null}
+        {youtube.seed ? <MusicShelf title={`Como «${splitTitle(youtube.seed.title).name}»`} caption="Parecidas a lo último que escuchaste" entries={forYou} layout={layout} nav={nav} />
+          : <MusicShelf title="Para empezar" caption="De los artistas que te gustan" entries={forYou} layout={layout} nav={nav} />}
 
         {added.length ? <>
           <SectionHeader title="Añadidas hace poco" action="Ver todo" actionLabel="Ver todas tus canciones" onAction={() => nav.openLibrarySection('Canciones')} />
           <Columns layout={layout}><SongList songs={added.slice(0, inRow > 1 ? inRow * 3 : 4)} nav={nav} largeText={layout.largeText} /></Columns>
         </> : null}
 
-        {((feed.loading && !listened) || (youtube.loading && !forYou.length && listened)) ? <ShelfSkeleton layout={layout} />
-          : feed.failed || youtube.failed ? (
+        {((feed.loading && !known) || (youtube.loading && !forYou.length && known)) ? <ShelfSkeleton layout={layout} />
+          : feed.failed || (youtube.failed && !feed.reserve) ? (
             <View style={[ui.failure, { backgroundColor: color.listFill }]}>
               <Feather accessible={false} name="cloud-off" size={20} color={color.soft} />
               <Text style={[styles.muted, styles.grow, ui.failureText]}>Las sugerencias no han llegado. Lo tuyo sigue aquí.</Text>
@@ -253,7 +262,7 @@ export const DiscoverScreen = React.memo(function DiscoverScreen({ library, layo
             </View>
           ) : null}
 
-        {listened ? null : feed.shelves.map(shelf => <MusicShelf key={shelf.title} title={shelf.title} entries={shelf.entries} layout={layout} nav={nav} />)}
+        {known && !feed.reserve ? null : feed.shelves.map(shelf => <MusicShelf key={shelf.title} title={shelf.title} entries={shelf.entries} layout={layout} nav={nav} />)}
 
         {genreShelfTitles(genreShelves).map(({ key, title, caption, shelf }) => (
           <MusicShelf key={key} title={title} caption={caption} entries={shelf.entries} layout={layout} nav={nav} />
@@ -261,11 +270,11 @@ export const DiscoverScreen = React.memo(function DiscoverScreen({ library, layo
 
         <ArtistRadios artists={youtube.artists.slice(0, 8)} layout={layout} nav={nav} />
 
-        <ArtistRow title="Tus artistas" caption="Según lo que escuchas"
+        <ArtistRow title="Tus artistas" caption={listened ? 'Según lo que escuchas' : 'Los que has elegido'}
           artists={youtube.artists} layout={layout} nav={nav} />
 
         {youtube.because.length && youtube.becauseArtist ? <>
-          <SectionHeader title={`Porque escuchaste ${youtube.becauseArtist.name}`} caption="Canciones parecidas a las suyas" />
+          <SectionHeader title={`${youtube.becausePlayed ? 'Porque escuchaste' : 'Porque te gusta'} ${youtube.becauseArtist.name}`} caption="Canciones parecidas a las suyas" />
           <CoverShelf entries={youtube.because} size={layout.shelfArtSize} playable
             onSelect={entry => nav.play(entry, youtube.because)} onLongPress={nav.showTrackOptions} />
         </> : null}
@@ -276,16 +285,16 @@ export const DiscoverScreen = React.memo(function DiscoverScreen({ library, layo
             detail={album => [album.artist, album.releaseYear].filter(Boolean).join(' · ')} />
         </> : null}
 
-        {listened ? null : feed.releases.map(shelf => <MusicShelf key={'releases:' + shelf.title} title={shelf.title === 'Álbumes y singles' ? 'Nuevos lanzamientos' : shelf.title}
+        {known ? null : feed.releases.map(shelf => <MusicShelf key={'releases:' + shelf.title} title={shelf.title === 'Álbumes y singles' ? 'Nuevos lanzamientos' : shelf.title}
           caption={shelf.title === 'Álbumes y singles' ? 'Álbumes y singles recién salidos' : undefined}
           entries={shelf.entries} layout={layout} nav={nav} />)}
 
-        {listened ? null : feed.charts.map(shelf => <MusicShelf key={'charts:' + shelf.title} title={shelf.title} caption="Listas de éxitos"
+        {known ? null : feed.charts.map(shelf => <MusicShelf key={'charts:' + shelf.title} title={shelf.title} caption="Listas de éxitos"
           entries={shelf.entries} layout={layout} nav={nav} />)}
 
-        {listened || (beside && explores) ? null : <MoodGrid moods={moods} layout={layout} nav={nav} />}
+        {known || (beside && explores) ? null : <MoodGrid moods={moods} layout={layout} nav={nav} />}
 
-        <ArtistRow title="Artistas que te pueden gustar" caption="Parecidos a los que escuchas"
+        <ArtistRow title="Artistas que te pueden gustar" caption={listened ? 'Parecidos a los que escuchas' : 'Parecidos a los que has elegido'}
           artists={youtube.similar} layout={layout} nav={nav} />
 
         {again.length ? <>

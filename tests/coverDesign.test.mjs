@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
-import { coverFonts, coverIconLabels, coverIcons, coverLayouts, coverPalettes, coverVariants, defaultDesign, fontsOf, paletteColors, validDesign } from '../src/library/coverDesign.js';
+import { artistFaces } from '../src/theme/artistFaces.js';
+import { textWidth } from '../src/theme/artistLetters.js';
+import { coverFontGroups, coverFonts, coverIconLabels, coverIcons, coverLayouts, coverPalettes, coverVariants, defaultDesign, fontsOf, paletteColors, validDesign } from '../src/library/coverDesign.js';
 import { auraLights, blend, dotRows, posterLines, rolls, shapeTiles, tileShapes, titleSize, waveBars } from '../src/library/coverShapes.js';
 
 const nativeModules = {
@@ -78,6 +80,24 @@ test('every type face is a different one, and Android offers only those it can d
   assert.ok(faceStyle('bold', 100, true).lineHeight < faceStyle('bold', 100).lineHeight, 'the lines of a poster are closer');
 });
 
+test('the faces of the artists are there to be chosen too, each one in one kind, and their letters are not cut', () => {
+  const groups = coverFontGroups.map(group => group.id);
+  assert.ok(coverFonts.every(font => groups.includes(font.group)));
+  assert.ok(groups.every(group => coverFonts.filter(font => font.group === group).length > 5));
+  assert.equal(new Set(coverFonts.map(font => font.id)).size, coverFonts.length);
+  assert.deepEqual(coverFonts.filter(font => font.group !== 'plain').map(font => font.id).sort(), Object.keys(artistFaces).sort());
+  assert.equal(coverFonts.find(font => font.id === 'PressStart2P').label, 'Press Start 2P');
+  for (const [id, { ascent, descent, up, down }] of Object.entries(artistFaces)) {
+    for (const tight of [false, true]) {
+      const { lineHeight, fontFamily } = faceStyle(id, 1, tight);
+      const baseline = (lineHeight - ascent - descent) / 2 + ascent;
+      assert.equal(fontFamily, 'Artist' + id);
+      assert.ok(baseline - up > -.011 && lineHeight - baseline - down > -.011, `${id}: ${lineHeight}`);
+      assert.ok(lineHeight < 2, `${id}: ${lineHeight}`);
+    }
+  }
+});
+
 test('a drawing is always the same for its number, another for the next one, and never leaves its place', () => {
   const roll = rolls(5);
   const again = rolls(5);
@@ -114,8 +134,9 @@ test('a title is as big as its style asks, and smaller only where it would be cu
   assert.ok(titleSize('Noches de estudio', 'mono', 88, 1, 11) < 11);
   assert.ok(titleSize('Noches de estudio', 'mono', 84, 2, 12) <= 12);
   for (const { id, letter } of coverFonts) {
-    const size = titleSize('x'.repeat(40), id, 84, 2, 12);
-    assert.ok(size > 2 && size * letter * 40 <= 84.001, `${id}: a word of forty letters goes in one line`);
+    const long = 'x'.repeat(40);
+    const size = titleSize(long, id, 84, 2, 12);
+    assert.ok(size > 1.2 && size * (artistFaces[id] ? textWidth(artistFaces[id], long) : letter * 40) <= 84.001, `${id}: a word of forty letters goes in one line`);
   }
   assert.equal(titleSize('', 'bold', 84, 2, 12), 12);
 });

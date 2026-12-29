@@ -3,15 +3,18 @@ import { playlistView } from '../library/playlistView.js';
 import { uniqueRecordings } from '../playback/recordingIdentity.js';
 import { catalogQuery } from './useCatalogResults.js';
 
-/** The album of a song of YouTube Music, as its page takes it. */
+/** Whether the catalogue of a song has a page for its album. */
+export const hasAlbumPage = track => Boolean(track.albumId) && (track.providerId === 'youtube' || track.providerId === 'deezer');
+
+/** The album of a song that has a page for it, as that page takes it. */
 export function albumOf(track) {
-  return { id: track.albumId, providerId: 'youtube', kind: 'album', title: track.album, artist: track.artist, creatorId: track.creatorId,
+  return { id: track.albumId, providerId: track.providerId, kind: 'album', title: track.album, artist: track.artist, creatorId: track.creatorId,
     artworkUrl: track.artworkUrl, artworkUrls: track.artworkUrls, artworkLargeUrls: track.artworkLargeUrls };
 }
 
 /** The page of the album of any song, or null if no catalog has it: a file of the listener's only knows its name. */
 export function albumPage(track) {
-  if (track.providerId === 'youtube' && track.albumId) return albumOf(track);
+  if (hasAlbumPage(track)) return albumOf(track);
   if (!track.releaseGroupId) return null;
   return { id: 'musicbrainz:release-group:' + track.releaseGroupId, mbid: track.releaseGroupId, kind: 'mb-album', title: track.album, artist: track.artist, artistId: track.artistId,
     artworkUrl: track.artworkUrl, artworkUrls: track.artworkUrls };

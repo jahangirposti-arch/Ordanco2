@@ -9,6 +9,7 @@ import { youtubeMusicProvider } from '../catalog/providers/youtubeMusic.js';
 import { useCatalogResults } from '../catalog/useCatalogResults.js';
 import { artistProfileQuery } from '../components/ArtistAvatar.js';
 import { AmbientLight } from '../components/AmbientLight.js';
+import { ArtistName } from '../components/ArtistName.js';
 import { CreatorAvatar } from '../components/Artwork.js';
 import { BackButton, GlassButton, TextTabs } from '../components/Controls.js';
 import { ImmersivePage, PictureTheme, TopActions, shadow, useEdgeToEdge } from '../components/ImmersivePage.js';
@@ -91,14 +92,15 @@ export function Portrait({ artist, lies, initial }) {
  */
 export function ArtistHeader({ artist, meta, listening, tracks, nav, immersive, children }) {
   const { color, styles } = useFolioTheme();
-  const { lying } = useLayout();
+  // Where the page is not in the colours of the picture, the name still is.
+  const picture = useMemo(() => ({ urls: [artist.thumbnailUrl ?? artist.artworkUrl].filter(Boolean) }), [artist.artworkUrl, artist.thumbnailUrl]);
+  const { lying, desk, contentWidth, sheetWidth } = useLayout();
   return (
     <>
-      <View style={ui.nameRow}>
-        <Text accessibilityRole="header" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={.6} maxFontSizeMultiplier={1.3}
-          style={[ui.name, immersive && lying && ui.tableName, { color: color.ink }, immersive && shadow]}>{artist.name}</Text>
+      <ArtistName name={artist.name} width={immersive && lying ? sheetWidth * .55 : contentWidth} large={immersive && lying && desk} picture={immersive ? undefined : picture}
+        plain={[ui.name, immersive && lying && desk && ui.tableName]} shade={immersive ? shadow : null}>
         {artist.verified ? <Feather accessibilityLabel="Verificado" name="check-circle" size={20} color={color.accent} /> : null}
-      </View>
+      </ArtistName>
       {meta || listening ? <View style={ui.facts}>
         {meta ? <Text style={[styles.buttonText, ui.fact, { color: color.soft }, immersive && shadow]}>{meta}</Text> : null}
         {listening ? <Text style={[styles.buttonText, ui.fact, { color: color.accent }, immersive && shadow]}>{listeningLine(listening)}</Text> : null}
@@ -128,7 +130,7 @@ function ArtistPage({ artist, layout, nav, actions, library, summary, section, o
   const { providerId } = artist;
   const device = providerId === 'local';
   const sections = providerId === 'audius' ? artistSections
-    : providerId === 'youtube' ? artistSections.filter(item => item.id !== 'about' || artist.bio) : null;
+    : providerId === 'youtube' || providerId === 'deezer' ? artistSections.filter(item => item.id !== 'about' || artist.bio) : null;
   const popular = useCatalogResults({ providerId, mode: 'creator', entityId: artist.id, enabled: !device });
   const tracks = device ? artist.tracks : popular.entries;
   const current = sections?.some(item => item.id === section) ? section : 'creator';
@@ -141,7 +143,8 @@ function ArtistPage({ artist, layout, nav, actions, library, summary, section, o
   const header = (
     <ArtistHeader artist={artist} meta={meta} listening={listening} tracks={tracks} nav={nav} immersive={immersive}>
       {providerId === 'youtube' ? <ArtistRadio artist={artist} nav={nav} /> : null}
-      {device ? null : <FollowAction artist={artist} followed={library.followedArtists.some(item => item.id === artist.id)} editable={actions.editable}
+      {/* An artist of the reserve is not followed: the main catalogue will have its own page of them. */}
+      {device || providerId === 'deezer' ? null : <FollowAction artist={artist} followed={library.followedArtists.some(item => item.id === artist.id)} editable={actions.editable}
         onFollow={() => actions.toggleArtist(artist)} />}
     </ArtistHeader>
   );
@@ -186,7 +189,6 @@ export function ArtistScreen({ entry, ...props }) {
 
 const ui = StyleSheet.create({
   portraitEmpty: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   name: { flexShrink: 1, fontFamily: fonts.display, fontSize: 46, lineHeight: 54, letterSpacing: -.8 },
   tableName: { fontSize: 64, lineHeight: 72, letterSpacing: -1.4 },
   facts: { gap: spacing.xs, marginTop: -spacing.sm },

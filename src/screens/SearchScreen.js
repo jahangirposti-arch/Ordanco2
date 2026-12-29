@@ -143,6 +143,7 @@ export const SearchScreen = React.memo(function SearchScreen({
   const youtubePages = youtube.request.data?.pages;
   const audiusPages = audius.request.data?.pages;
   const loadingLead = youtube.request.isFetchingNextPage;
+  const reserved = catalogEnabled && Boolean(youtubePages?.[0]?.reserve);
   const entries = useMemo(() => {
     if (radioMode) return term ? (enabled ? radio.entries : []) : radioBrowse.entries;
     if (!enabled || waiting) return [];
@@ -231,6 +232,7 @@ export const SearchScreen = React.memo(function SearchScreen({
       {/* What to look for is asked once there is something to look for. */}
       {onTable && !term ? <SegmentedControl items={exploreKinds} value={radioMode ? 'radio' : 'songs'} onChange={onKind} label="Qué explorar" />
         : keyboardOpen || term || kind !== 'songs' ? <SegmentedControl items={searchKinds} value={kind} onChange={onKind} label="Tipo de resultado" /> : null}
+      {reserved ? <Text accessibilityLiveRegion="polite" style={styles.muted}>El catálogo principal no responde ahora. Mientras, se busca en Deezer.</Text> : null}
       {radioMode && !term ? <Filters value={radioTag} onChange={setRadioTag} items={[{ id: '', label: 'Populares' }, ...radioGenres]} /> : null}
       {suggestions.length ? (
         <View style={styles.inlineActions}>

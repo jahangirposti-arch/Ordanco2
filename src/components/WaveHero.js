@@ -77,7 +77,7 @@ export function WaveHero({ fresh, cover, kind, empty, active, layout, nav }) {
   const playing = on && Boolean(now?.playing);
   const { label, text } = kinds[kind] ?? kinds.mixed;
   const stacked = layout.largeText || layout.contentWidth < 280;
-  const size = Math.round(stacked ? Math.min(layout.contentWidth * .8, 240) : Math.min(layout.contentWidth * .585, 280));
+  const size = Math.round(stacked ? Math.min(layout.contentWidth * .8, 240) : Math.min(layout.contentWidth * .585, layout.shortLandscape ? lyingRecord : 280));
   const copyWidth = stacked ? undefined : layout.contentWidth - size - spacing.sm;
   // The title is as large as its column lets it be.
   const title = stacked ? 48 : Math.min(48, Math.round(copyWidth * .33));
@@ -116,6 +116,9 @@ export function WaveHero({ fresh, cover, kind, empty, active, layout, nav }) {
     </View>
   );
 }
+
+// On a phone on its side the whole of it is seen, over the dock.
+const lyingRecord = 196;
 
 const ui = StyleSheet.create({
   hero: { justifyContent: 'center', marginBottom: spacing.lg },

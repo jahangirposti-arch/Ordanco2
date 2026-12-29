@@ -2,6 +2,8 @@
  * The drawings of a playlist cover, as plain numbers: where each piece goes and how big it is, on a square of side 1 or as a
  * share of its place. The same `variant` always gives the same drawing, whatever size it is drawn at.
  */
+import { artistFaces } from '../theme/artistFaces.js';
+import { textWidth } from '../theme/artistLetters.js';
 import { coverFonts } from './coverDesign.js';
 
 /** Numbers from 0 to 1 that look drawn by lot and are always the same for a `seed`. */
@@ -83,11 +85,15 @@ export function auraLights(variant) {
 
 /** The size at which a title fits in `lines` lines of `width` without cutting a word, up to `most`. */
 export function titleSize(text, font, width, lines, most) {
-  const longest = Math.max(1, ...text.split(/\s+/).map(word => word.length));
-  const letter = coverFonts.find(face => face.id === font)?.letter ?? .6;
-  // A line is seldom full where there are more.
-  const room = width * (lines > 1 ? lines * .82 : 1);
-  return Math.min(most, width / (longest * letter), room / (Math.max(1, text.length) * letter));
+  // Of the faces that come in a file it is known how wide each letter is.
+  const face = Object.hasOwn(artistFaces, font) ? artistFaces[font] : null;
+  const letter = coverFonts.find(({ id }) => id === font)?.letter ?? .6;
+  const wide = part => (face ? textWidth(face, part) : part.length * letter);
+  const longest = Math.max(letter, ...text.split(/\s+/).map(wide));
+  // One that filled its place to the last point would be cut by the half that a system rounds. And a line is seldom full where there are more.
+  const line = width * .975;
+  const room = lines > 1 ? width * lines * .82 : line;
+  return Math.min(most, line / longest, room / Math.max(letter, wide(text)));
 }
 
 /** The words of a title in up to four lines as even as they can be, each as short as its longest word allows. */

@@ -37,7 +37,7 @@ function nameLeft({ start, end }, duration, width, name) {
   return Math.max(0, Math.min(width - name, middle - name / 2));
 }
 
-/** The name of the chorus, small, over the part of the bar that is its. It is only read on the part that sounds or comes next. */
+/** The name of the chorus (or of what is played again most, `part.name`), small, over the part of the bar that is its. It is only read on the part that sounds or comes next. */
 function PartName({ part, duration, width, nameWidth, shown, held, emphasis }) {
   const { color, reduceMotion } = useFolioTheme();
   const seen = useDerivedValue(() => {
@@ -50,7 +50,7 @@ function PartName({ part, duration, width, nameWidth, shown, held, emphasis }) {
   }));
   return (
     <Animated.View style={[ui.name, place]} onLayout={event => nameWidth.set(event.nativeEvent.layout.width)}>
-      <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={[ui.nameText, { color: color.accent }]}>estribillo</Text>
+      <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={[ui.nameText, { color: color.accent }]}>{part.name ?? 'estribillo'}</Text>
     </Animated.View>
   );
 }
@@ -161,7 +161,7 @@ export function PlaybackTimeline({ currentTime, duration, canSeek, onSeek, revis
         accessibilityValue={duration > 0 ? { min: 0, max: Math.round(duration), now: Math.round(Math.max(0, Math.min(currentTime, duration))),
           text: formatTime(currentTime) + ' de ' + formatTime(duration) } : undefined}
         accessibilityActions={[...canSeek ? [{ name: 'increment', label: 'Avanzar 10 segundos' }, { name: 'decrement', label: 'Retroceder 10 segundos' }] : [],
-          ...starts.length ? [{ name: 'chorus', label: 'Ir al estribillo' }] : []]}
+          ...starts.length ? [{ name: 'chorus', label: sung[0].name ? 'Ir a ' + sung[0].name : 'Ir al estribillo' }] : []]}
         onAccessibilityAction={event => {
           const action = event.nativeEvent.actionName;
           if (action === 'chorus') onPart(starts.find(start => start > currentTime + 1) ?? starts[0]);

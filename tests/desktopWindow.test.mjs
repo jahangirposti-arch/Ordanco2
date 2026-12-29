@@ -1,10 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { shortcutGroups, shortcutOf } from '../src/app/shortcuts.js';
-import { deskGap, getDockMetrics, getLayoutMetrics, shelfGap, videoLayout } from '../src/theme/layout.js';
+import { deskColumns, deskControls, deskGap, getDockMetrics, getLayoutMetrics, shelfGap, videoLayout } from '../src/theme/layout.js';
 
 const sizes = [[420, 560], [760, 600], [1000, 700], [1160, 720], [1336, 860], [1600, 900], [1920, 1032], [2560, 1400], [3440, 1400]];
 const deskOf = (width, height, more = {}) => getLayoutMetrics({ width, height, desk: true, ...more });
+
+test('the columns of Now Playing are in the middle of the window, whatever is open, and its cover leaves room for the controls', () => {
+  for (const [width, height] of sizes) {
+    const layout = deskOf(width, height);
+    if (!layout.deskPlayer) continue;
+    assert.ok(deskControls < height, `${width}x${height}`);
+    for (const open of [{ lyrics: false, queue: false }, { lyrics: true, queue: false }, { lyrics: false, queue: true }, { lyrics: true, queue: layout.deskQueueWidth > 0 }]) {
+      const { start, centre, lyricsAt, queueAt, queueWidth } = deskColumns(layout, width, open);
+      const end = open.queue ? queueAt + queueWidth : open.lyrics ? lyricsAt + layout.deskPaneWidth : start + layout.playerPanelWidth;
+      assert.ok(start >= 0 && Math.abs(start - (width - end)) <= 1, `${width}: ${start} and ${width - end}`);
+      assert.equal(centre, start + layout.playerPanelWidth / 2);
+      if (!open.lyrics && !open.queue) assert.ok(Math.abs(centre - width / 2) <= .5);
+    }
+  }
+});
 
 test('the shelves of a window go from one side of the page to the other with whole covers', () => {
   for (const [width, height] of sizes) for (const panel of [false, true]) {

@@ -1,3 +1,5 @@
+import { picturesOfList, withCover } from './playlistPictures.js';
+
 /**
  * The pictures a backup of the library carries: the covers of the playlists and the profile photo, as base64 beside the
  * library itself. Pure, so what comes in a file is checked before anything is written.
@@ -6,6 +8,9 @@
 // Kept small enough for the file to be written, shared and read back in memory on any phone.
 export const imageLimit = 4 * 1024 * 1024;
 export const imagesLimit = 24 * 1024 * 1024;
+
+/** Every picture of the library that is a file of its own: those of a backup, and the covers without their words, which only this device has. */
+export const libraryPictures = library => [...new Set([...libraryImages(library), ...library.lists.flatMap(picturesOfList)])];
 
 const imageName = /^[A-Za-z0-9_-]{1,80}\.(jpg|jpeg|png|webp|heic)$/i;
 const base64 = /^[A-Za-z0-9+/]+={0,2}$/;
@@ -50,7 +55,7 @@ export function withRestoredImages(library, written) {
   const photo = written.find(item => item.owner === null)?.filename;
   return {
     ...library,
-    lists: library.lists.map(list => covers.has(list.id) ? { ...list, cover: covers.get(list.id) } : list),
+    lists: library.lists.map(list => covers.has(list.id) ? withCover(list, covers.get(list.id)) : list),
     profile: photo ? { ...library.profile, photo } : library.profile,
   };
 }

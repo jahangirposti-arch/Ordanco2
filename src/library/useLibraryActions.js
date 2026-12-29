@@ -7,6 +7,7 @@ import { deleteImportedFile, deletePlaylistCover, importMusic, pickPlaylistCover
 import { createLibraryId } from './createLibraryId.js';
 import { withoutRepeats } from './playlistDuplicates.js';
 import { folderName, forgetPlaylist, placePlaylist } from './playlistFolders.js';
+import { picturesOfList, withCover } from './playlistPictures.js';
 
 function referencedTracks(library) {
   const ids = new Set([...library.saved, ...library.lists.flatMap(list => list.ids)]);
@@ -102,12 +103,13 @@ export function useLibraryActions({ setLibrary, tracksById, editable, ready }) {
     if (!editable) return;
     setLibrary(library => {
       const list = library.lists.find(item => item.id === id);
-      if (list?.cover) deletePlaylistCover(list.cover);
+      if (list) picturesOfList(list).forEach(deletePlaylistCover);
       return referencedTracks({ ...library, lists: library.lists.filter(item => item.id !== id), folders: forgetPlaylist(library.folders, id) });
     });
   }, [editable, setLibrary]);
 
-  const updatePlaylist = useCallback((id, { title, description, sort, source }) => {
+  /** Changes what is given of a playlist. Without `letters` (null) its name is written in those that go with it. */
+  const updatePlaylist = useCallback((id, { title, description, letters, sort, source }) => {
     if (!editable) return;
     setLibrary(library => ({ ...library, lists: library.lists.map(list => {
       if (list.id !== id) return list;
@@ -118,6 +120,8 @@ export function useLibraryActions({ setLibrary, tracksById, editable, ready }) {
         if (text) next.description = text;
         else delete next.description;
       }
+      if (letters) next.letters = letters;
+      else if (letters === null) delete next.letters;
       if (sort === 'added') delete next.sort;
       else if (sort) next.sort = sort;
       if (source) next.source = source;
@@ -131,7 +135,7 @@ export function useLibraryActions({ setLibrary, tracksById, editable, ready }) {
     setLibrary(library => {
       const list = library.lists.find(item => item.id === id);
       if (!list) return library;
-      const { cover: _cover, source: _source, ...rest } = list;
+      const { source: _source, ...rest } = withCover(list);
       return { ...library, lists: [...library.lists, { ...rest, id: copy, title: `${list.title} (copia)`.slice(0, 60), ids: [...list.ids] }] };
     });
     return copy;
@@ -156,20 +160,21 @@ export function useLibraryActions({ setLibrary, tracksById, editable, ready }) {
     if (!filename) return false;
     setLibrary(library => ({ ...library, lists: library.lists.map(list => {
       if (list.id !== id) return list;
-      if (list.cover) deletePlaylistCover(list.cover);
-      return { ...list, cover: filename };
+      picturesOfList(list).forEach(deletePlaylistCover);
+      return withCover(list, filename);
     }) }));
     return true;
   }, [editable, setLibrary]);
 
-  /** An image file, designed in the app or already chosen, becomes the playlist's own cover; the one it had is deleted. */
-  const applyCover = useCallback(async (id, uri, extension) => {
+  /** An image file, designed in the app or already chosen, becomes the playlist's own cover; the one it had is deleted. `bare` is the file of the same cover without its words. */
+  const applyCover = useCallback(async (id, uri, extension, bare) => {
     if (!editable || !uri) return false;
     const filename = await savePlaylistCoverImage(id, uri, extension);
+    const scene = bare ? await savePlaylistCoverImage(id, bare, undefined, 's').catch(() => null) : null;
     setLibrary(library => ({ ...library, lists: library.lists.map(list => {
       if (list.id !== id) return list;
-      if (list.cover) deletePlaylistCover(list.cover);
-      return { ...list, cover: filename };
+      picturesOfList(list).forEach(deletePlaylistCover);
+      return withCover(list, filename, scene);
     }) }));
     return true;
   }, [editable, setLibrary]);
@@ -185,9 +190,8 @@ export function useLibraryActions({ setLibrary, tracksById, editable, ready }) {
     if (!editable) return;
     setLibrary(library => ({ ...library, lists: library.lists.map(list => {
       if (list.id !== id || !list.cover) return list;
-      deletePlaylistCover(list.cover);
-      const { cover: _cover, ...rest } = list;
-      return rest;
+      picturesOfList(list).forEach(deletePlaylistCover);
+      return withCover(list);
     }) }));
   }, [editable, setLibrary]);
 

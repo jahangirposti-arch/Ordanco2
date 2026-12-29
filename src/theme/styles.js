@@ -241,9 +241,8 @@ function createStyles(color) { return StyleSheet.create({
 
   // Dock
   dockLayer: { zIndex: 2 },
-  dock: { alignSelf: 'center', width: '100%', maxWidth: 664, paddingBottom: spacing.xs, gap: spacing.xs },
+  dock: { alignSelf: 'center', width: '100%', paddingBottom: spacing.xs, gap: spacing.xs },
   dockInline: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  dockFade: { position: 'absolute', top: -spacing.xl, bottom: 0, left: 0, right: 0 },
   dockNotice: { alignSelf: 'center', borderRadius: corner.round, backgroundColor: color.elevated, borderWidth: StyleSheet.hairlineWidth, borderColor: color.lineStrong,
     paddingHorizontal: spacing.lg, paddingVertical: spacing.xs },
   dockNoticeText: { ...type.footnote, fontWeight: '600', color: color.ink, textAlign: 'center' },

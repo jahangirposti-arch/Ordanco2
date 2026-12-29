@@ -13,21 +13,23 @@ import { usePictureTheme } from '../theme/pictureTone.js';
 import { alpha, fonts, spacing, touch } from '../theme/tokens.js';
 import { useLayout } from '../theme/useLayout.js';
 import { AliveCover } from './AliveCover.js';
+import { AlbumTitle } from './AlbumTitle.js';
 import { ArtistAvatar } from './ArtistAvatar.js';
 import { GlassButton } from './Controls.js';
 import { GlideGradient, glide } from './glide.js';
 import { PressableScale } from './motion.js';
 import { PictureShade } from './PictureShade.js';
+import { PlaylistTitle } from './PlaylistTitle.js';
 import { SlidingList } from './SlidingList.js';
 
 /**
  * The page of an artist, an album or a playlist on phones: its picture fills the top of the screen and dissolves into
- * a page of its own colour, dark in every theme. In the window of a computer it is the same page, lying down: the picture fills
- * the end of its head, and dissolves towards the title too (`lying`). Tablets, landscape and opaque surfaces (accessibility) get a plain
- * header in the app's theme instead, drawn by each screen.
+ * a page of its own colour, dark in every theme. In the window of a computer, and on a phone on its side, it is the same page, lying
+ * down: the picture fills the end of its head, and dissolves towards the title too (`lying`). Tablets, large text on its side and opaque
+ * surfaces (accessibility) get a plain header in the app's theme instead, drawn by each screen.
  */
 export function isEdgeToEdge(layout, solidSurfaces) {
-  return (!layout.wide || Boolean(layout.onTable)) && !layout.shortLandscape && !solidSurfaces;
+  return (!layout.wide || Boolean(layout.onTable)) && (!layout.shortLandscape || (Boolean(layout.lying) && !layout.desk)) && !solidSurfaces;
 }
 
 export function useEdgeToEdge(layout) {
@@ -59,15 +61,23 @@ export function usePane() {
   return useNativeGlass() ? undefined : alpha(color.ink, .13);
 }
 
-/** The title, the artist (with a small portrait when `artist` says who it is), what there is to know and the buttons of an album or a playlist, under its cover, or beside it on a computer. */
-export function CoverHeading({ title, subtitle, onSubtitle, artist, meta, children }) {
+/**
+ * The title, the artist (with a small portrait when `artist` says who it is), what there is to know and the buttons of an album or a playlist, under its cover, or beside it on a computer.
+ * That of an album is written in letters that go with what it is about (`album`, for AlbumTitle.js), and that of a playlist of the listener in its own (`playlist`, its
+ * `list` and its `tracks`, for PlaylistTitle.js).
+ */
+export function CoverHeading({ title, album = undefined, playlist = undefined, subtitle, onSubtitle, artist, meta, children }) {
   const { color, styles } = useFolioTheme();
-  const { lying, sheetWidth } = useLayout();
+  const { lying, desk, sheetWidth, contentWidth } = useLayout();
   const { name, note } = splitTitle(title);
+  const table = lying && desk;
+  const plain = [ui.title, name.length > 20 && ui.longTitle, lying && ui.start, table && ui.tableTitle, table && (name.length > 20 || sheetWidth < tightSheet) && ui.longTableTitle];
+  const drawn = { name, centered: !lying, large: table, width: lying ? sheetWidth * .5 : contentWidth, plain, lines: 3, shade: shadow };
   return (
     <>
-      <Text accessibilityRole="header" accessibilityLabel={title} numberOfLines={3} adjustsFontSizeToFit minimumFontScale={.6} maxFontSizeMultiplier={1.3}
-        style={[ui.title, name.length > 20 && ui.longTitle, lying && ui.tableTitle, lying && (name.length > 20 || sheetWidth < tightSheet) && ui.longTableTitle, shadow, { color: color.ink }]}>{name}</Text>
+      {album ? <AlbumTitle album={album} {...drawn} /> : playlist ? <PlaylistTitle {...playlist} {...drawn} />
+        : <Text accessibilityRole="header" accessibilityLabel={title} numberOfLines={3} adjustsFontSizeToFit minimumFontScale={.6} maxFontSizeMultiplier={1.3}
+          style={[plain, shadow, { color: color.ink }]}>{name}</Text>}
       {note ? <Text style={[styles.muted, shadow, ui.note, lying && ui.start]} numberOfLines={2}>{note}</Text> : null}
       {subtitle ? onSubtitle ? (
         <PressableScale accessibilityRole="button" accessibilityLabel={`Ver artista ${subtitle}`} onPress={onSubtitle} hitSlop={8} style={[ui.subtitle, lying && ui.start]}>
@@ -111,7 +121,8 @@ function Picture({ children, height, width, melt, fade, shaded, top, offset, hea
   });
   return (
     <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[ui.picture, width ? { left: 'auto', width } : null, { height }, stretch]}>
-      {shown ? children : null}
+      {/* At its side the picture starts a point later than what dissolves it: the half point that a screen rounds would leave a thread of it there. */}
+      {shown ? width ? <View style={ui.inside}><View style={ui.back}>{children}</View></View> : children : null}
       {/* The shade ends where the picture does: under the side that dissolves, or its own edge would be seen. */}
       {shaded ? <PictureShade top={top} /> : null}
       {width ? <GlideGradient colors={[color.paper, alpha(color.paper, .7), alpha(color.paper, 0)]} locations={[0, .4, 1]} start={across.start} end={across.end}
@@ -320,6 +331,8 @@ const ui = StyleSheet.create({
   head: { justifyContent: 'flex-end', paddingBottom: spacing.sm },
   tableHead: { paddingBottom: spacing.xl },
   beside: { position: 'absolute', left: 0, top: 0, bottom: 0 },
+  inside: { position: 'absolute', left: 1, right: 0, top: 0, bottom: 0, overflow: 'hidden' },
+  back: { marginLeft: -1 },
   heading: { gap: spacing.md },
   underCover: { paddingBottom: spacing.sm },
   // A hair over the heading's foot, so no seam shows between the two.

@@ -38,7 +38,8 @@ test('migrates legacy favorites, playlists and imported files while preserving o
     volume: 1, playerVolume: true, highContrast: false, reduceTransparency: false, largeLyrics: false, bigControls: false, longNotices: false,
     announceSongs: false,
     wave: 'mixed',
-    livingCovers: true,
+    livingCovers: true, tastes: [],
+    nightstand: true, nightCover: true,
     deskPanel: 'queue',
   });
   assert.deepEqual(library.hidden, []);

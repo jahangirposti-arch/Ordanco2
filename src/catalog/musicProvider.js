@@ -19,6 +19,7 @@ import {
   prepareAudiusPlayback,
   resolveAudiusStream,
 } from './providers/audius.js';
+import { deezerProvider } from './providers/deezer.js';
 import { radioProvider } from './providers/radio.js';
 import { youtubeMusicProvider } from './providers/youtubeMusic.js';
 import { remoteCatalogId, remotePlaceholder } from './remoteCatalog.js';
@@ -148,6 +149,7 @@ const providers = new Map([
   [audiusProvider.id, audiusProvider],
   [radioProvider.id, radioProvider],
   [youtubeMusicProvider.id, youtubeMusicProvider],
+  [deezerProvider.id, deezerProvider],
   [localMusicProvider.id, localMusicProvider],
 ]);
 
@@ -174,7 +176,7 @@ export function getMusicProvider(track) {
   if (!track) return null;
   const catalogId = remoteCatalogId(track.id);
   if (catalogId) return getMusicProviderById(catalogId);
-  if (typeof track.id === 'string' && /^(?:audius|commons|archive|fma|jamendo|radio|youtube):/.test(track.id)) return null;
+  if (typeof track.id === 'string' && /^(?:audius|commons|archive|deezer|fma|jamendo|radio|youtube):/.test(track.id)) return null;
   return track.providerId ? getMusicProviderById(track.providerId) : localMusicProvider;
 }
 

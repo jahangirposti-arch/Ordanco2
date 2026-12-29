@@ -15,16 +15,18 @@ const deskPanel = { from: 1160, width: 320, wideFrom: 1680, wide: 372 };
 const deskScrollbar = 12;
 // How tall the picture is there at the head of a page, which it shares with the title: of its window, of the width of the page, and at most.
 const deskPicture = { ofWindow: .46, ofPage: .5, least: 240, most: 440 };
+// On a phone on its side it ends where the dock starts.
+const phonePicture = .8;
 // The shelves there are of whole covers, of about this size, from one side of the page to the other. The gap is spacing.md.
 const deskTile = 184;
 export const shelfGap = 12;
 // A window this much wider than tall, or more, has their picture lying at the end of the page; a taller one has it on top, as a phone.
 const lyingFrom = .62;
-/** How far a sideways shelf of a page goes out of its content: up to where the page itself ends. @param {{ desk: boolean, pageEdge: number, gutter: number }} layout */
-export const shelfEdge = ({ desk, pageEdge, gutter }) => (desk ? pageEdge : gutter);
+/** How far a sideways shelf of a page goes out of its content: up to where the page itself ends. @param {{ desk: boolean, pageEdge: number, margin: number }} layout */
+export const shelfEdge = ({ desk, pageEdge, margin }) => (desk ? pageEdge : margin);
 
-/** How tall the picture of an album, a playlist or an artist is over their page, in a window of a computer of that height. @param {{ sheetWidth: number }} layout @param {number} height */
-export const sheetPicture = ({ sheetWidth }, height) => Math.round(Math.max(deskPicture.least, Math.min(deskPicture.most, height * deskPicture.ofWindow, sheetWidth * deskPicture.ofPage)));
+/** How tall the picture of an album, a playlist or an artist is where it lies beside their title: in a window of a computer of that height, or on a phone on its side. @param {{ sheetWidth: number, desk: boolean }} layout @param {number} height */
+export const sheetPicture = ({ sheetWidth, desk }, height) => Math.round(!desk ? Math.min(height * phonePicture, sheetWidth * deskPicture.ofPage) : Math.max(deskPicture.least, Math.min(deskPicture.most, height * deskPicture.ofWindow, sheetWidth * deskPicture.ofPage)));
 const maxPlayerWidth = 960;
 const maxPlayerPanelWidth = 440;
 const playerColumnGap = 24;
@@ -40,6 +42,8 @@ export const paneHeader = { top: 22, cover: 56, radius: 10, gap: 12 };
 const smallestCover = 140;
 // Now Playing in the window of a computer: the song in a column, what opens beside it, and the space between the two.
 export const deskGap = 64;
+// Where the cover fills that window, this much of its foot is for the title and the controls.
+export const deskControls = 380;
 const deskColumn = { narrowest: 300, widest: 480 };
 const deskPane = 660;
 // A window this wide has the queue in a third column.
@@ -70,13 +74,18 @@ export function getDockMetrics(layout, { keyboardOpen, hasAccessory, height }) {
   const floating = regularPhone && visible && !layout.shortLandscape;
   const inline = regularPhone && layout.shortLandscape && hasAccessory && layout.contentWidth >= 520;
   const bar = Boolean(layout.desk) && layout.wide;
+  // On its side too it floats, in the shape it has there: the page goes on under it, to the foot of the screen.
+  const lying = regularPhone && visible && layout.shortLandscape;
+  // On a tablet, with the tabs at the side, only the mini player floats at the foot; without it there is nothing, and the page has it all.
+  const aside = layout.wide && !layout.desk && !layout.largeText && visible;
   return {
     visible,
     floating,
     inline,
     bar,
+    over: floating || lying || aside || bar,
     compact: layout.shortLandscape,
-    bottomInset: bar ? hasAccessory ? Math.max(height, 76) : 0 : floating && !keyboardOpen ? Math.max(height, hasAccessory ? 132 : 66) : 0,
+    bottomInset: bar ? hasAccessory ? Math.max(height, 76) : 0 : keyboardOpen ? 0 : lying ? Math.max(height, 66) : floating ? Math.max(height, hasAccessory ? 132 : 66) : aside ? height : 0,
     // The mini player's own buttons besides play: where it sounds and the next song.
     showTools: layout.contentWidth >= 290 && !layout.largeText && !inline,
   };
@@ -145,14 +154,19 @@ export function getLayoutMetrics({ width, height, fontScale = 1, isIPhone = fals
   // What there is at the end of the page: the edge of the table and, with it, what sounds.
   const sheetEnd = !desk || !wide ? 0 : panelWidth ? panelWidth + deskMargin * 2 : deskMargin;
   const gutter = availableWidth < 380 ? 16 : availableWidth < 640 ? 20 : desk ? 28 : 32;
-  const contentWidth = Math.max(0, Math.min(desk ? maxDeskWidth : maxContentWidth, availableWidth - sideNavWidth - sheetEnd - gutter * 2 - (desk ? deskScrollbar : 0)));
+  // On its side, a phone has its camera or its buttons at one end. The page goes under them, up to the edges of the glass, and what there is in
+  // it keeps clear of them by as much on both sides, so that it stays in the middle.
+  const clear = desk ? 0 : wide ? right : Math.max(left, right);
+  const margin = gutter + clear;
+  const pageWidth = desk ? availableWidth - sideNavWidth - sheetEnd : width - (wide ? sideNavWidth + left : 0);
+  const contentWidth = Math.max(0, Math.min(desk ? maxDeskWidth : maxContentWidth, pageWidth - margin * 2 - (desk ? deskScrollbar : 0)));
 
   // The page is at most so wide, its margins included, in the middle of the place it has: from what it shows to the edge of that place there may be
   // more than its margin.
   const scrollbar = desk ? deskScrollbar : 0;
-  const sheetWidth = desk ? availableWidth - sideNavWidth - sheetEnd : availableWidth;
-  const frameWidth = contentWidth + gutter * 2 + scrollbar;
-  const pageEdge = gutter + Math.max(0, Math.ceil(((desk ? sheetWidth : availableWidth - sideNavWidth) - scrollbar - frameWidth) / 2));
+  const sheetWidth = pageWidth;
+  const frameWidth = contentWidth + margin * 2 + scrollbar;
+  const pageEdge = margin + Math.max(0, Math.ceil((sheetWidth - scrollbar - frameWidth) / 2));
 
   const detailArtSize = Math.floor(Math.min(largeText ? 126 : 156, contentWidth * (largeText ? .66 : .34)));
   const shelfWidth = Math.max(0, contentWidth - 12);
@@ -187,14 +201,28 @@ export function getLayoutMetrics({ width, height, fontScale = 1, isIPhone = fals
   const stagedPlayer = !splitPlayer && !largeText && !shortLandscape && availableHeight >= aroundCover(tightPlayer, playerExtra) + smallestCover;
 
   return {
-    // How wide the page is, from the library to what sounds; how wide its content may be, with its margins; and how far that is from its edges.
-    sheetWidth, frameWidth, pageEdge,
-    desk, onTable: desk && wide, lying: desk && (wide || availableWidth > availableHeight * lyingFrom), windowWidth: availableWidth, fitsPanel, panelWidth, sheetEnd, shelfCount, deskPlayer, deskQueueWidth,
+    // How wide the page is, from the library to what sounds; how wide its content may be, with its margins; what each margin is; and how far the content is from the edges of the page.
+    sheetWidth, frameWidth, margin, pageEdge,
+    desk, onTable: desk && wide, lying: desk ? wide || availableWidth > availableHeight * lyingFrom : shortLandscape && !wide && !largeText, windowWidth: availableWidth, fitsPanel, panelWidth, sheetEnd, shelfCount, deskPlayer, deskQueueWidth,
     deskVideoWidth: deskPlayer && deskVideoWidth >= deskVideo.narrowest ? deskVideoWidth : 0,
     deskPaneWidth: deskPlayer ? Math.min(deskPane, deskWidth - deskGap - deskSongWidth - (deskQueueWidth ? deskGap + deskQueueWidth : 0)) : 0,
     isIPhone, wide, shortLandscape, largeText, sideNavWidth, gutter, contentWidth, detailArtSize,
     shelfArtSize, splitPlayer, playerWidth, playerArtSize, playerPanelWidth, compactPlayer, compactFramedPlayer, compactControls, stagedPlayer,
   };
+}
+
+/**
+ * Where each column of Now Playing starts in the window of a computer: the song, the lyrics and the queue, those that are open in the middle
+ * of it. `centre` is that of the song.
+ * @param {{ playerPanelWidth: number, deskPaneWidth: number, deskQueueWidth: number }} layout @param {number} width
+ * @param {{ lyrics: boolean, queue: boolean }} open
+ */
+export function deskColumns({ playerPanelWidth: song, deskPaneWidth: side, deskQueueWidth: third }, width, { lyrics, queue }) {
+  const queueWidth = lyrics && third > 0 ? third : side;
+  const taken = song + (lyrics ? deskGap + side : 0) + (queue ? deskGap + queueWidth : 0);
+  const start = Math.round((width - taken) / 2);
+  const lyricsAt = start + song + deskGap;
+  return { start, centre: start + song / 2, lyricsAt, queueAt: lyricsAt + (lyrics ? side + deskGap : 0), queueWidth };
 }
 
 /**

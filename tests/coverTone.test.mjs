@@ -16,7 +16,7 @@ const hooks = registerHooks({
     return next(specifier, context);
   },
 });
-const { averageColor, contrast, mainColor, tonedPalette, toneOn } = await import('../src/theme/coverTone.js');
+const { averageColor, between, contrast, letterColors, mainColor, pictureColors, rgbOf, tonedPalette, toneOn } = await import('../src/theme/coverTone.js');
 const { deskTone } = await import('../src/theme/deskTone.js');
 const { palettes } = await import('../src/theme/tokens.js');
 hooks.deregister();
@@ -109,4 +109,23 @@ test('the listener sees their figures with an artist only once they have listene
   assert.equal(listeningLine({ rank: 8, plays: 10, hours: 0, minutes: 22 }), 'Tu nº 8, con 10 escuchas y 22 min');
   assert.equal(listeningLine({ rank: 1, plays: 1, hours: 2, minutes: 122 }), 'Tu nº 1, con 1 escucha y 2 h');
   assert.equal(listeningLine({ rank: 3, plays: 2, hours: 0, minutes: 0 }), 'Tu nº 3, con 2 escuchas');
+});
+
+test('the colours of a name are those of the picture, and can be read on the page', () => {
+  const hueOf = hex => { const [r, g, b] = rgbOf(hex); const max = Math.max(r, g, b), range = max - Math.min(r, g, b); return ((max === r ? (g - b) / range + 6 : max === g ? (b - r) / range + 2 : (r - g) / range + 4) % 6) * 60; };
+  const apart = (a, b) => { const d = Math.abs(hueOf(a) - hueOf(b)); return Math.min(d, 360 - d); };
+  for (const [main, other] of [['#a5673f', '#5b7fa8'], ['#35608c', null], ['#c7a92b', '#8c2f2f'], ['#5a3a80', null]]) {
+    const paper = tonedPalette(rgbOf(main)).paper;
+    for (const ground of [paper, '#f6f1e9']) {
+      const { bright, second, deep } = letterColors(rgbOf(main), other && rgbOf(other), ground);
+      assert.ok(contrast(bright, ground) >= 4.4 && contrast(second, ground) >= 4.4, [main, ground, bright, second].join(' '));
+      assert.ok(contrast(deep, ground) >= 1.8);
+      assert.ok(apart(bright, main) < 4 && apart(deep, main) < 5, 'the main colour keeps its hue');
+      assert.ok(apart(second, other ?? main) < 8, 'and the second is the other one of the picture, or a shade of the only one');
+      assert.equal(new Set([bright, second, deep]).size, 3);
+    }
+  }
+  assert.equal(new Set(Object.values(letterColors([.5, .5, .5], null, '#262626')).map(hex => rgbOf(hex)[0] - rgbOf(hex)[2])).size, 1, 'a picture without colour keeps its greys');
+  assert.equal(between('#000000', '#ffffff', .5), '#808080');
+  assert.equal(between('#102030', '#ffffff', 0), '#102030');
 });

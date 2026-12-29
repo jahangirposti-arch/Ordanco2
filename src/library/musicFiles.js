@@ -147,10 +147,10 @@ export async function pickPlaylistCover(playlistId) {
   return image ? savePlaylistCoverImage(playlistId, image.uri, image.extension) : null;
 }
 
-/** Keep an image (drawn in the app, or chosen by the listener) as a playlist's cover. Returns its file name. */
-export async function savePlaylistCoverImage(playlistId, uri, extension = /\.png$/i.test(uri) ? 'png' : 'jpg') {
+/** Keep an image (drawn in the app, or chosen by the listener) as a playlist's cover. Returns its file name, which ends in `mark`. */
+export async function savePlaylistCoverImage(playlistId, uri, extension = /\.png$/i.test(uri) ? 'png' : 'jpg', mark = '') {
   const safeId = String(playlistId).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48) || 'playlist';
-  const filename = `${safeId}-${Date.now().toString(36)}.${extension}`;
+  const filename = `${safeId}-${Date.now().toString(36)}${mark}.${extension}`;
   await FileSystem.makeDirectoryAsync(coverDirectory, { intermediates: true });
   await FileSystem.copyAsync({ from: uri, to: coverDirectory + filename });
   return filename;

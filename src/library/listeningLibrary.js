@@ -3,6 +3,7 @@ import { isSwipeAction } from './swipeActions.js';
 import { addListeningDay, normalizeListeningDays, rankedArtists } from './listeningStats.js';
 import { cleanYouTubeCredit } from '../services/youtubeCredit.js';
 import { normalizeFolders } from './playlistFolders.js';
+import { withCover } from './playlistPictures.js';
 import { isPlaylistSort } from './playlistView.js';
 import { keepCover } from './videoThumbnails.js';
 
@@ -75,10 +76,10 @@ import { keepCover } from './videoThumbnails.js';
  *   normalizeVolume: boolean, crossfade: number, pinned: string[], swipeRight: string, swipeLeft: string,
  *   welcomed: boolean, lastBackupAt: number, volume: number, playerVolume: boolean, highContrast: boolean, reduceTransparency: boolean,
  *   largeLyrics: boolean, bigControls: boolean, longNotices: boolean, announceSongs: boolean, wave: import('./wave.js').WaveKind,
- *   livingCovers: boolean, deskPanel: 'queue' | 'lyrics' | 'off'}} Preferences
+ *   livingCovers: boolean, deskPanel: 'queue' | 'lyrics' | 'off', tastes: string[], nightstand: boolean, nightCover: boolean}} Preferences
  */
 /** @typedef {{name: string, photo?: string}} Profile */
-/** @typedef {{id: string, title: string, ids: string[], description?: string, cover?: string, sort?: string, source?: string}} Playlist */
+/** @typedef {{id: string, title: string, ids: string[], description?: string, cover?: string, scene?: string, letters?: string, sort?: string, source?: string}} Playlist */
 /** @typedef {{id: string, filename: string, title?: string, artist?: string, album?: string, metadataRead?: boolean, coverFormat?: string}} ImportedTrack */
 /** @typedef {import('./playlistFolders.js').PlaylistFolder} PlaylistFolder */
 /** @typedef {{saved: string[], lists: Playlist[], folders: PlaylistFolder[], imports: ImportedTrack[], onlineTracks: FolioTrack[], savedAlbums: SavedAlbum[], followedArtists: ArtistProfile[], searchHistory: string[], history: HistoryEntry[], hidden: string[], totals: ListeningTotals, listeningDays: Record<string,{seconds:number,plays:number}>, preferences: Preferences, profile: Profile}} Library */
@@ -120,7 +121,7 @@ export const initialLibrary = Object.freeze({
     normalizeVolume: true, crossfade: 0, pinned: [], swipeRight: 'queue', swipeLeft: 'favorite',
     welcomed: false, lastBackupAt: 0, volume: 1, playerVolume: true, highContrast: false, reduceTransparency: false,
     largeLyrics: false, bigControls: false, longNotices: false, announceSongs: false, wave: 'mixed',
-    livingCovers: true, deskPanel: 'queue',
+    livingCovers: true, deskPanel: 'queue', tastes: [], nightstand: true, nightCover: true,
   }),
   profile: Object.freeze({ name: '' }),
 });
@@ -290,9 +291,20 @@ export function updatePreferences(library, patch = {}) {
     // Whether the covers move, and what the panel beside the page shows on a computer (DeskPanel).
     livingCovers: typeof patch.livingCovers === 'boolean' ? patch.livingCovers : preferences.livingCovers,
     deskPanel: patch.deskPanel === 'queue' || patch.deskPanel === 'lyrics' || patch.deskPanel === 'off' ? patch.deskPanel : preferences.deskPanel,
+    // Whether the phone becomes a clock when it lies charging (useNightstand), and whether the cover is beside it.
+    nightstand: typeof patch.nightstand === 'boolean' ? patch.nightstand : preferences.nightstand,
+    nightCover: typeof patch.nightCover === 'boolean' ? patch.nightCover : preferences.nightCover,
+    // The artists picked in the welcome whose page is still to be found: then they are followed (followTastes).
+    tastes: Array.isArray(patch.tastes) ? tasteNames(patch.tastes) : preferences.tastes,
   };
   const keys = /** @type {(keyof Preferences)[]} */ (Object.keys(next));
   return keys.every(key => next[key] === library.preferences[key]) ? library : { ...library, preferences: next };
+}
+
+/** @param {unknown[]} value @returns {string[]} */
+function tasteNames(value) {
+  const names = value.map(name => label(name, 100)).filter(Boolean);
+  return names.filter((name, index) => names.findIndex(other => other.toLowerCase() === name.toLowerCase()) === index).slice(0, 60);
 }
 
 const coverFilename = /^[A-Za-z0-9_-]{1,80}\.(?:jpg|jpeg|png|webp|heic)$/i;
@@ -315,6 +327,10 @@ function normalizePlaylist(list) {
   const description = label(list.description, 300);
   if (description) playlist.description = description;
   if (typeof list.cover === 'string' && coverFilename.test(list.cover)) playlist.cover = list.cover;
+  // The cover without its words, when it was designed in the app (playlistPictures.js).
+  if (playlist.cover && typeof list.scene === 'string' && coverFilename.test(list.scene)) playlist.scene = list.scene;
+  // The type face its name is written in, when it was chosen (theme/playlistLetters.js).
+  if (typeof list.letters === 'string' && /^[A-Za-z0-9]{2,40}$/.test(list.letters)) playlist.letters = list.letters;
   if (isPlaylistSort(list.sort)) playlist.sort = list.sort;
   // Where an imported playlist came from, to bring its new songs (playlistUpdate.js).
   const source = label(list.source, 300);
@@ -477,6 +493,24 @@ export function toggleFollowedArtist(library, artist) {
   return { ...library, followedArtists: toggleEntry(library.followedArtists, artist) };
 }
 
+/**
+ * The artists picked in the welcome that were looked for: they are followed from now on, and one that nobody has is let go.
+ * @param {Library} library @param {{ name: string, artist: ArtistProfile | null }[]} found
+ */
+export function followTastes(library, found) {
+  const looked = new Set(found.map(({ name }) => name));
+  const followed = new Set(library.followedArtists.map(({ id }) => id));
+  /** @type {ArtistProfile[]} */
+  const added = [];
+  for (const { artist } of found) {
+    if (!artist || followed.has(artist.id) || !followableArtist(artist.id)) continue;
+    followed.add(artist.id);
+    added.push(artist);
+  }
+  const next = updatePreferences(library, { tastes: library.preferences.tastes.filter(name => !looked.has(name)) });
+  return added.length ? { ...next, followedArtists: [...added, ...next.followedArtists] } : next;
+}
+
 /** @param {Library} library @param {string} query */
 export function recordSearch(library, query) {
   if (!library.preferences.historyEnabled || isPrivateSession(library)) return library;
@@ -607,8 +641,8 @@ export function createLibraryBackup(library, now = Date.now(), images = null) {
     ...(images ? { images } : {}),
     library: {
       saved: [...library.saved],
-      lists: library.lists.map(({ id, title, ids, description, sort, source }) => ({ id, title, ids: [...ids], ...(description ? { description } : {}),
-        ...(sort ? { sort } : {}), ...(source ? { source } : {}) })),
+      lists: library.lists.map(({ id, title, ids, description, letters, sort, source }) => ({ id, title, ids: [...ids], ...(description ? { description } : {}),
+        ...(letters ? { letters } : {}), ...(sort ? { sort } : {}), ...(source ? { source } : {}) })),
       folders: library.folders.map(folder => ({ ...folder, ids: [...folder.ids] })),
       onlineTracks: library.onlineTracks.map(track => trackSnapshot(track) ?? providerReference(track)),
       savedAlbums: library.savedAlbums.map(album => ({ ...album })),
@@ -641,11 +675,11 @@ export function restoreLibraryBackup(current, raw) {
     throw new Error('Este archivo no es una copia de la biblioteca de Ondarco.');
   }
   const restored = normalizeLibrary({ ...backup.library, imports: [] }, true);
-  const covers = new Map(current.lists.filter(list => list.cover).map(list => [list.id, list.cover]));
+  const own = new Map(current.lists.filter(list => list.cover).map(list => [list.id, list]));
   return {
     ...restored,
     imports: current.imports,
-    lists: restored.lists.map(list => covers.has(list.id) ? { ...list, cover: covers.get(list.id) } : list),
+    lists: restored.lists.map(list => withCover(list, own.get(list.id)?.cover, own.get(list.id)?.scene)),
     profile: current.profile.photo ? { ...restored.profile, photo: current.profile.photo } : restored.profile,
   };
 }

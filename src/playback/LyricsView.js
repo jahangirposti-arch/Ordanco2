@@ -49,11 +49,17 @@ function loadLyrics(track, signal) {
 // A connection that drops is tried once more; a server that does not answer in time is not waited for twice.
 const retryLyrics = (failures, error) => failures < 1 && error?.name !== 'AbortError';
 
+/** How the lyrics of a song are asked for: once, and kept for the session. The search tells its versions apart by their `duration`. */
+export const lyricsOptions = (track, duration) => ({ queryKey: [lyricsQuery, track.id], staleTime: Infinity, gcTime: 30 * 60_000, retry: retryLyrics,
+  queryFn: ({ signal }) => loadLyrics({ title: track.title, artist: track.artist, duration, id: track.id, externalId: track.externalId }, signal) });
+
 /** The lyrics of a song. One request per song, made only once they are asked for (`enabled`), and kept for the session. */
 export function useLyrics(track, audio, enabled = true) {
   const duration = track.duration ?? (audio.status.duration > 0 ? Math.round(audio.status.duration) : undefined);
-  return useQuery({ queryKey: [lyricsQuery, track.id], enabled, staleTime: Infinity, gcTime: 30 * 60_000, retry: retryLyrics,
-    queryFn: ({ signal }) => loadLyrics({ title: track.title, artist: track.artist, duration, id: track.id, externalId: track.externalId }, signal) });
+  const lyrics = useQuery({ ...lyricsOptions(track, duration), enabled });
+  const { data } = lyrics;
+  // Half a minute from somewhere in the song (services/reserveAudio.js) cannot be followed line by line: its words are read as they are.
+  return audio.format?.excerpt && data?.lines.length ? { ...lyrics, data: { ...data, lines: noWords, plain: data.plain ?? data.lines.map(line => line.text).join('\n') } } : lyrics;
 }
 
 /** Mounted, it keeps the screen on. */

@@ -8,6 +8,7 @@ const longAside = 22;
 /**
  * A title and what it carries after it: "Runaway (Live From Coachella)" → `{ name: 'Runaway', note: 'Live From Coachella' }`.
  * Brackets that are part of the name ("Runaway (U & I)") and leading ones ("(I Can't Get No) Satisfaction") stay.
+ * @param {string | null | undefined} title
  */
 export function splitTitle(title) {
   let name = String(title ?? '').trim();

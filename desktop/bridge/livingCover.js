@@ -24,6 +24,7 @@ uniform float level;
 uniform float seed;
 uniform float glint;
 uniform vec2 pointer;
+uniform vec3 shape;
 in vec2 at;
 out vec4 ink;
 
@@ -68,7 +69,7 @@ void main() {
   float band = (at.x + at.y * .34) - mix(-.5, 1.9, turn / .3);
   colour += life * step(turn, .3) * .13 * exp(-band * band * 34.) * (1. - colour);
 
-  float specks = dust(at, 5., .018) * .8 + dust(at + 3.7, 9., .031) * .55;
+  float specks = (dust(at * shape.xy, 5., .018) * .8 + dust(at * shape.xy + 3.7, 9., .031) * .55) * shape.z;
   colour += life * specks * (.1 + .4 * level + .3 * bass) * mix(vec3(1.), clamp(own * 1.8, 0., 1.), .45);
 
   // Under the pointer it shines.
@@ -77,12 +78,14 @@ void main() {
   ink = vec4(colour, 1.);
 }`;
 
-const names = ['cover', 'soft', 'time', 'life', 'bass', 'level', 'seed', 'glint', 'pointer'];
-// It is drawn this many times a second at most: it moves slowly, and there are more things to draw.
-const pace = 1000 / 48;
+const names = ['cover', 'soft', 'time', 'life', 'bass', 'level', 'seed', 'glint', 'pointer', 'shape'];
 // Something may be over it, or it may be out of the page: it looks again every so often, and rests meanwhile.
 const looking = 1000;
-const sharpest = 1200;
+// It is drawn at most `rate` times a second, as it moves slowly and there are more things to draw, and its picture is at most `sharp` pixels wide.
+// `dust` is how fine the specks in it are, and `shine` how much they show.
+const usual = { sharp: 1200, rate: 48, dust: 1, shine: 1 };
+// A window that is being resized gets the picture in its new shape when it has been this long.
+const settling = 300;
 const softness = 40;
 
 /** Something always the same for a picture, from 0 to 1, so that each one goes its own way. */
@@ -98,8 +101,8 @@ async function pictureOf(address, signal) {
   return createImageBitmap(await response.blob());
 }
 
-/** One picture out of those a cover is made of, each in its place. @param {{ address: string | string[], x?: number, y?: number, width?: number, height?: number, zoom?: number }[]} parts from 0 to 1 */
-async function compose(parts, size, signal) {
+/** One picture out of those a cover is made of, each in its place, in the shape of `room` and at most `sharp` pixels wide. @param {{ address: string | string[], x?: number, y?: number, width?: number, height?: number, zoom?: number, aim?: number }[]} parts from 0 to 1 */
+async function compose(parts, room, sharp, signal) {
   const bitmaps = await Promise.all(parts.map(async ({ address }) => {
     const choices = [address].flat();
     for (const [at, choice] of choices.entries()) {
@@ -107,17 +110,21 @@ async function compose(parts, size, signal) {
     }
     throw new Error('Sin imagen');
   }));
-  const side = Math.min(sharpest, Math.max(size, parts.length === 1 ? Math.min(bitmaps[0].width, bitmaps[0].height) : size));
-  const sheet = new OffscreenCanvas(side, side);
+  // As large as it is seen, or more where the picture has more to give.
+  const detail = parts.length === 1 ? Math.max(1, Math.min(bitmaps[0].width / room.wide, bitmaps[0].height / room.tall)) : 1;
+  const scaled = Math.min(detail, sharp / Math.max(room.wide, room.tall));
+  const across = Math.max(1, Math.round(room.wide * scaled));
+  const down = Math.max(1, Math.round(room.tall * scaled));
+  const sheet = new OffscreenCanvas(across, down);
   const pen = sheet.getContext('2d');
   pen.imageSmoothingQuality = 'high';
-  parts.forEach(({ x = 0, y = 0, width = 1, height = 1, zoom = 1 }, at) => {
+  parts.forEach(({ x = 0, y = 0, width = 1, height = 1, zoom = 1, aim = .5 }, at) => {
     const bitmap = bitmaps[at];
-    const wide = width * side;
-    const tall = height * side;
+    const wide = width * across;
+    const tall = height * down;
     // It covers its place, as the picture under it does.
     const scale = Math.max(wide / bitmap.width, tall / bitmap.height) * zoom;
-    pen.drawImage(bitmap, (bitmap.width - wide / scale) / 2, (bitmap.height - tall / scale) / 2, wide / scale, tall / scale, x * side, y * side, wide, tall);
+    pen.drawImage(bitmap, (bitmap.width - wide / scale) / 2, (bitmap.height - tall / scale) * aim, wide / scale, tall / scale, x * across, y * down, wide, tall);
     bitmap.close();
   });
   const haze = new OffscreenCanvas(softness, softness);
@@ -128,7 +135,9 @@ async function compose(parts, size, signal) {
 }
 
 export class LivingCover {
-  constructor() {
+  /** @param {{ sharp: number, rate: number, dust: number, shine: number }} [quality] */
+  constructor(quality = usual) {
+    this.quality = quality;
     const canvas = document.createElement('canvas');
     canvas.className = 'ondarco-living';
     canvas.setAttribute('aria-hidden', 'true');
@@ -196,8 +205,10 @@ export class LivingCover {
     this.parts = parts;
     this.loading?.abort();
     const { signal } = this.loading = new AbortController();
-    const size = Math.round(this.canvas.clientWidth * devicePixelRatio) || 480;
-    compose(parts, size, signal).then(({ sheet, haze }) => {
+    const { clientWidth, clientHeight } = this.canvas;
+    const wide = Math.round(clientWidth * devicePixelRatio) || 480;
+    const room = { wide, tall: Math.round(clientHeight * devicePixelRatio) || wide };
+    compose(parts, room, this.quality.sharp, signal).then(({ sheet, haze }) => {
       const { gl } = this;
       if (signal.aborted || !gl) return;
       [sheet, haze].forEach((picture, at) => {
@@ -210,8 +221,12 @@ export class LivingCover {
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, at ? gl.LINEAR : gl.LINEAR_MIPMAP_LINEAR);
         if (!at) gl.generateMipmap(gl.TEXTURE_2D);
       });
-      this.seed = seedOf(name);
-      this.time = this.seed * 40;
+      this.aspect = room.wide / room.tall;
+      if (this.name !== name) {
+        this.name = name;
+        this.seed = seedOf(name);
+        this.time = this.seed * 40;
+      }
       this.drawn = true;
       this.wake();
     }).catch(() => {
@@ -265,7 +280,7 @@ export class LivingCover {
     this.request = 0;
     const { gl, canvas, pointer } = this;
     if (!gl || !canvas.isConnected) return;
-    if (this.last && now - this.last < pace) {
+    if (this.last && now - this.last < 1000 / this.quality.rate) {
       this.request = requestAnimationFrame(this.frame);
       return;
     }
@@ -290,10 +305,15 @@ export class LivingCover {
     this.time += seconds * (.35 + .65 * this.life);
     const resting = !wanted && this.life < .004 && this.glint < .004;
     if (resting) { this.life = 0; this.glint = 0; }
-    const side = Math.round(canvas.clientWidth * devicePixelRatio);
-    if (!side) return;
-    if (canvas.width !== side) { canvas.width = side; canvas.height = side; }
-    gl.viewport(0, 0, side, side);
+    const { clientWidth, clientHeight } = canvas;
+    // No more points than its picture has.
+    const points = Math.min(devicePixelRatio, this.quality.sharp / Math.max(clientWidth, clientHeight, 1));
+    const wide = Math.round(clientWidth * points);
+    const tall = Math.round(clientHeight * points);
+    if (!wide || !tall) return;
+    if (canvas.width !== wide || canvas.height !== tall) { canvas.width = wide; canvas.height = tall; }
+    if (Math.abs(wide / tall / this.aspect - 1) > .01) this.refit ||= setTimeout(() => this.reshape(), settling);
+    gl.viewport(0, 0, wide, tall);
     const { bass, level } = this.withMusic ? pulse(now) : { bass: 0, level: 0 };
     const { places } = this;
     gl.uniform1f(places.time, this.time);
@@ -303,9 +323,20 @@ export class LivingCover {
     gl.uniform1f(places.seed, this.seed);
     gl.uniform1f(places.glint, this.glint);
     gl.uniform2f(places.pointer, pointer.x, pointer.y);
+    const { dust, shine } = this.quality;
+    gl.uniform3f(places.shape, dust * Math.max(1, wide / tall), dust * Math.max(1, tall / wide), shine);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     canvas.dataset.shown = '';
     if (!resting) this.request = requestAnimationFrame(this.frame);
+  }
+
+  /** The same picture again, in the shape its place has now. */
+  reshape() {
+    this.refit = 0;
+    const { parts, asked } = this;
+    if (!asked) return;
+    this.asked = '';
+    this.show(parts, asked);
   }
 
   /** Nothing is left of it: the picture under it is seen again. */
@@ -322,6 +353,7 @@ export class LivingCover {
     this.live(false);
     this.loading?.abort();
     clearTimeout(this.rest);
+    clearTimeout(this.refit);
     cancelAnimationFrame(this.request);
     this.request = 0;
     this.gl?.getExtension('WEBGL_lose_context')?.loseContext();

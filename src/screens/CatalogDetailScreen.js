@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { showAlert } from '../components/AppAlert.js';
 import Feather from '@expo/vector-icons/Feather';
@@ -7,7 +7,9 @@ import { useQuery } from '@tanstack/react-query';
 import { getBrowseShelves } from '../services/youtubeMusic.js';
 import { MusicShelf } from '../components/MusicShelves.js';
 import { ShelfSkeleton } from '../components/Skeletons.js';
+import { splitTitle } from '../catalog/cleanTitle.js';
 import { useCatalogResults } from '../catalog/useCatalogResults.js';
+import { AlbumTitle } from '../components/AlbumTitle.js';
 import { AliveCover } from '../components/AliveCover.js';
 import { AmbientLight } from '../components/AmbientLight.js';
 import { Artwork, ArtworkCollage, artworkSource, artworkTone } from '../components/Artwork.js';
@@ -27,13 +29,15 @@ function count(value, singular, plural) {
 
 /**
  * A centred hero on phones and a side-by-side hero on tablets, shared by albums, mixes and genres. In the window of a computer
- * the buttons (`children`) are beside the cover too, and the light of it is over the page (`light`).
+ * the buttons (`children`) are beside the cover too, and the light of it is over the page (`light`). The title of an album is in letters that
+ * go with what it is about (`album`, for AlbumTitle.js).
  */
-function Hero({ layout, cover, light, overline, title, subtitle, onSubtitle, meta, description, children }) {
+function Hero({ layout, cover, light, album = undefined, overline, title, subtitle, onSubtitle, meta, description, children }) {
   const { styles, color } = useFolioTheme();
   const [expanded, setExpanded] = useState(false);
   const wide = layout.wide;
   const beside = layout.desk && wide;
+  const { name, note } = splitTitle(title);
   return (
     <>
     {beside ? <AmbientLight track={light} layout={layout} /> : null}
@@ -41,7 +45,9 @@ function Hero({ layout, cover, light, overline, title, subtitle, onSubtitle, met
       <View style={[elevation(2, color), ui.coverShadow]}>{cover}</View>
       <View style={[ui.heroCopy, wide && ui.heroCopyWide]}>
         {overline ? <Text style={styles.overline}>{overline}</Text> : null}
-        <Text accessibilityRole="header" style={[styles.title, !wide && ui.centered]}>{title}</Text>
+        {album ? <AlbumTitle album={album} name={name} centered={!wide} width={Math.min(600, layout.contentWidth * (wide ? .6 : 1))} picture={artworkTone(light)} plain={[styles.title, !wide && ui.centered]} lines={4} />
+          : <Text accessibilityRole="header" style={[styles.title, !wide && ui.centered]}>{title}</Text>}
+        {album && note ? <Text style={[styles.muted, !wide && ui.centered]}>{note}</Text> : null}
         {subtitle ? onSubtitle ? (
           <Pressable accessibilityRole="button" accessibilityLabel={'Ver artista ' + subtitle} onPress={onSubtitle} hitSlop={6}
             style={({ pressed }) => [ui.subtitleLink, pressed && styles.pressed]}>
@@ -97,6 +103,8 @@ function CollectionDetail({ entry, layout, nav, actions, library, immersive, fra
   const complete = device || (!remote.request.hasNextPage && !remote.request.isPending);
   const total = entry.trackCount ?? tracks.length;
   const duration = complete ? totalDuration(tracks) : null;
+  const songs = useMemo(() => tracks.map(track => track.title), [tracks]);
+  const about = album ? { title: entry.title, artist: entry.artist ?? tracks[0]?.artist, year, songs, ready: device || !remote.request.isPending, own: device } : undefined;
   const creator = entry.creatorId ? { creatorId: entry.creatorId, artist: entry.artist, providerId }
     : tracks.find(track => track.creatorId && track.artist === entry.artist);
   const size = heroSize(layout);
@@ -132,7 +140,7 @@ function CollectionDetail({ entry, layout, nav, actions, library, immersive, fra
       <PictureTheme enabled {...artworkTone(art)}>
         <CoverPage layout={layout} alive={{ track: art }} onBack={nav.goBack} frame={frame} bottomInset={bottomInset} title={entry.title}
           cover={size => <Artwork track={art} size={size} radius={0} highResolution />}
-          heading={<CoverHeading title={entry.title} subtitle={entry.artist} onSubtitle={openCreator} meta={[kind, ...facts].filter(Boolean).join(' · ')}
+          heading={<CoverHeading title={entry.title} album={about} subtitle={entry.artist} onSubtitle={openCreator} meta={[kind, ...facts].filter(Boolean).join(' · ')}
             artist={creator && entry.artist ? { id: creator.creatorId, name: entry.artist, providerId: creator.providerId ?? providerId } : undefined}>{layout.onTable ? <Description most={2}>{entry.description}</Description> : null}{buttons}</CoverHeading>}
           actions={<TopActions>{options}</TopActions>}>
           {layout.onTable ? null : <Description>{entry.description}</Description>}
@@ -144,7 +152,7 @@ function CollectionDetail({ entry, layout, nav, actions, library, immersive, fra
   return (
     <>
       <PlainBar nav={nav} options={options} />
-      <Hero layout={layout} cover={<AliveCover track={entry} size={size}><Artwork track={entry} size={size} /></AliveCover>} light={entry} overline={kind} title={entry.title}
+      <Hero layout={layout} cover={<AliveCover track={entry} size={size}><Artwork track={entry} size={size} /></AliveCover>} light={entry} album={about} overline={kind} title={entry.title}
         subtitle={entry.artist} onSubtitle={openCreator} meta={facts.filter(Boolean).join(' · ')} description={entry.description}>{buttons}</Hero>
       {list}
     </>

@@ -9,3 +9,8 @@ export function isImmersive({ track, ambient, solidSurfaces, layout, videoMode =
   return Boolean(track) && track.kind !== 'station' && !videoMode && ambient !== false && !solidSurfaces
     && !layout.splitPlayer && !layout.wide && !layout.shortLandscape && Boolean(artworkSource(track, 120));
 }
+
+/** Whether it fills the window of a computer (WholeCover): the same songs, where the window has its columns (DeskPlayer). */
+export function fillsWindow({ track, ambient, solidSurfaces, layout, videoMode = false }) {
+  return Boolean(track) && track.kind !== 'station' && !videoMode && ambient !== false && !solidSurfaces && layout.deskPlayer && Boolean(artworkSource(track, 120));
+}

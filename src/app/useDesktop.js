@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { searchFieldId } from '../components/SearchField.js';
+import { takenKey } from '../playback/discoverKeys.js';
 import { playbackSeconds } from '../playback/usePlaybackTime.js';
 import { shortcutOf } from './shortcuts.js';
 import { useCoverInk } from './windowInk.js';
@@ -53,7 +54,7 @@ export function useLevel({ previewVolume }, { value: level, onChange }) {
 /**
  * The app as a program of a computer: its keys, the buttons it has in the taskbar and by the clock, and its colours in the
  * frame of the window. `sound` is its volume (useLevel), `does` what a key can ask for besides the music, by the names of
- * shortcuts.js, and `covered` whether the player is over the app. On a phone it does nothing.
+ * shortcuts.js, and `covered` whether the player, or Descubrir, is over the app. On a phone it does nothing.
  */
 export function useDesktop({ audio, sound, colours, covered, does }) {
   const { track, session, status, canNext, canSeek, seekTo, togglePlayback, skip } = audio;
@@ -74,6 +75,7 @@ export function useDesktop({ audio, sound, colours, covered, does }) {
       does.within(type);
       return;
     }
+    if (takenKey(type)) return;
     if (type === 'toggle') { if (track) togglePlayback(); return; }
     if (type === 'next') { if (canNext) skip(1); return; }
     if (type === 'previous') { if (track) skip(-1); return; }

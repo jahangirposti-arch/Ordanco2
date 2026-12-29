@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { dehydrate, hydrate } from '@tanstack/react-query';
+import { albumCoverQuery } from '../services/albumCover.js';
+import { albumGenreQuery } from '../services/deezerService.js';
 import { lyricsQuery } from '../services/syncedLyrics.js';
 
 /**
@@ -13,7 +15,7 @@ const maxAge = 6 * 3600_000;
 const maxSize = 1_500_000;
 const saveDelay = 3000;
 const kept = new Set(['ytm-home', 'ytm-releases', 'ytm-charts', 'ytm-moods', 'ytm-browse',
-  'youtube-home-artists', 'youtube-home-radio', 'youtube-home-because', 'listened-artist', 'listened-album', 'music-catalog', lyricsQuery]);
+  'youtube-home-artists', 'youtube-home-radio', 'youtube-home-because', 'listened-artist', 'listened-album', 'music-catalog', lyricsQuery, albumGenreQuery, albumCoverQuery]);
 
 const fresh = (query, now) => now - query.state.dataUpdatedAt < maxAge;
 

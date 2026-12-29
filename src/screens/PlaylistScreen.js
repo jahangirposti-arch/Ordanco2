@@ -12,11 +12,13 @@ import { glide } from '../components/glide.js';
 import { CoverHeading, CoverPage, PictureTheme, TopActions, useEdgeToEdge } from '../components/ImmersivePage.js';
 import { PendingReference } from '../components/MusicRows.js';
 import { PageAction, PageActions, SmartShuffle } from '../components/PageActions.js';
+import { PlaylistTitle } from '../components/PlaylistTitle.js';
 import { SlidingList } from '../components/SlidingList.js';
 import { ImportProgress } from '../library/ImportProgress.js';
 import { repeatedPositions } from '../library/playlistDuplicates.js';
 import { PlaylistSuggestions } from '../library/PlaylistSuggestions.js';
 import { PlaylistCover, playlistArt, playlistTone } from '../library/PlaylistCover.js';
+import { withoutWords } from '../library/playlistPictures.js';
 import { heroSize } from './heroSize.js';
 import { shareMessage, totalDuration } from '../library/playlistText.js';
 import { playlistView, sortTitle } from '../library/playlistView.js';
@@ -96,7 +98,9 @@ function PlaylistPage({ list, tracksById, layout, actions, nav, editable, frame,
   const duration = totalDuration(ordered);
   const beside = layout.desk && layout.wide;
   const coverSize = heroSize(layout, 240);
-  const art = playlistArt(list, tracksById);
+  // Its name is written over the foot of the picture: one with words of its own would say it twice.
+  const pictured = immersive ? withoutWords(list) : list;
+  const art = playlistArt(pictured, tracksById);
   const count = list.ids.length;
   const meta = [`${count} ${count === 1 ? 'canción' : 'canciones'}`, duration].filter(Boolean).join(' · ');
   // The same song twice is shown once: the menu offers to take the copies out.
@@ -135,7 +139,7 @@ function PlaylistPage({ list, tracksById, layout, actions, nav, editable, frame,
     onCoverDesigned: () => onFeedback('Portada guardada.'),
   };
   const openMenu = () => nav.showEntryMenu(list, { page: true, songs: tracks, sheet, more: [
-    { icon: 'create-outline', label: 'Editar nombre y descripción', disabled: !editable, onPress: () => nav.showDialog('details', { playlistId: list.id }) },
+    { icon: 'create-outline', label: 'Editar nombre, letra y descripción', disabled: !editable, onPress: () => nav.showDialog('details', { playlistId: list.id }) },
     { icon: 'color-palette-outline', label: 'Diseñar portada', disabled: !editable, onPress: () => nav.showDialog('cover', { playlistId: list.id, ...sheet }) },
     { icon: 'checkmark-done-outline', label: 'Seleccionar canciones', disabled: !tracks.length, onPress: () => nav.startPicking(null, tracks) },
   ] });
@@ -173,7 +177,8 @@ function PlaylistPage({ list, tracksById, layout, actions, nav, editable, frame,
         </Pressable>
         <View style={[ui.heroCopy, layout.wide && ui.heroCopyWide]}>
           <Text style={styles.overline}>Playlist</Text>
-          <Text accessibilityRole="header" style={[styles.title, !layout.wide && ui.centered]}>{list.title}</Text>
+          <PlaylistTitle list={list} tracks={ordered} centered={!layout.wide} width={Math.min(560, layout.contentWidth * (layout.wide ? .6 : 1))} picture={playlistTone(list, tracksById)}
+            plain={[styles.title, !layout.wide && ui.centered]} lines={4} />
           {list.description ? <Text style={[styles.intro, ui.description, !layout.wide && ui.centered]}>{list.description}</Text> : null}
           <Text style={[styles.muted, !layout.wide && ui.centered]}>{meta}</Text>
           {beside ? <View style={ui.actionsBeside}>{buttons}</View> : null}
@@ -221,8 +226,8 @@ function PlaylistPage({ list, tracksById, layout, actions, nav, editable, frame,
       <View {...sortable} style={styles.grow}>
       <CoverPage layout={layout} alive={art} onBack={query ? () => setQuery('') : onBack} backLabel={query ? 'Dejar de buscar' : 'Biblioteca'} compact={searching} frame={frame} bottomInset={bottomInset}
         title={list.title}
-        cover={size => <PlaylistCover list={list} tracksById={tracksById} size={size} radius={0} />}
-        heading={<CoverHeading title={list.title} meta={['Playlist', meta].join(' · ')}>
+        cover={size => <PlaylistCover list={pictured} tracksById={tracksById} size={size} radius={0} />}
+        heading={<CoverHeading title={list.title} playlist={{ list, tracks: ordered }} meta={['Playlist', meta].join(' · ')}>
           {list.description && layout.onTable ? <Text style={[styles.intro, ui.description]} numberOfLines={3}>{list.description}</Text> : null}{buttons}</CoverHeading>}
         actions={<TopActions>{options}</TopActions>}
         list={reordering ? undefined : { data: tracks, view: query, keyExtractor: trackKey, renderItem, empty, footer }}>

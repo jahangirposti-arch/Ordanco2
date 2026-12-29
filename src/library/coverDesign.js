@@ -1,3 +1,6 @@
+import { artistFaces } from '../theme/artistFaces.js';
+import { textWidth } from '../theme/artistLetters.js';
+
 /**
  * The choices of "Diseñar portada": how a playlist cover is laid out, its colours, an icon and a type face. Plain data,
  * so the designer and its tests share it; the cover itself is drawn by CoverDesigner and saved as an image.
@@ -67,12 +70,11 @@ export const coverIconLabels = Object.freeze({
   smile: 'sonrisa', feather: 'pluma', compass: 'brújula',
 });
 
-/**
- * Type faces of the title (drawn by coverFaces.js). `letter` is how wide one of its letters is and `line` how tall a line of it
- * has to be, as shares of its size. Those of `apple` come with the iPhone, and Android has nothing of the kind.
- * @type {ReadonlyArray<{ id: string, label: string, letter: number, line?: number, apple?: boolean }>}
- */
-export const coverFonts = Object.freeze([
+/** @typedef {{ id: string, label: string, letter: number, line?: number, apple?: boolean, group: string }} CoverFont */
+
+// Those of the system and of the app itself.
+/** @type {ReadonlyArray<Omit<CoverFont, 'group'>>} */
+const plainFonts = [
   { id: 'display', label: 'Titular', letter: .47 },
   { id: 'italic', label: 'Itálica', letter: .45 },
   { id: 'bold', label: 'Negrita', letter: .6 },
@@ -83,7 +85,7 @@ export const coverFonts = Object.freeze([
   { id: 'modern', label: 'Moderna', letter: .63, apple: true },
   { id: 'poster', label: 'Cartel', letter: .56, apple: true },
   { id: 'impact', label: 'Impacto', letter: .55, apple: true },
-  { id: 'industrial', label: 'Industrial', letter: .5, apple: true },
+  { id: 'industrial', label: 'Industrial', letter: .55, apple: true },
   { id: 'ultra', label: 'Ultra', letter: .82, apple: true },
   { id: 'editorial', label: 'Editorial', letter: .62 },
   { id: 'magazine', label: 'Revista', letter: .58, apple: true },
@@ -94,7 +96,44 @@ export const coverFonts = Object.freeze([
   { id: 'marker', label: 'Rotulador', letter: .56, line: 1.2 },
   { id: 'hand', label: 'A mano', letter: .56, line: 1.4, apple: true },
   { id: 'chalk', label: 'Tiza', letter: .7, line: 1.3, apple: true },
+];
+
+/** The faces the names of the artists are written with (theme/artistFaces.js), by what they look like. */
+const drawnFonts = /** @type {Record<string, string[]>} */ ({
+  poster: ['BebasNeue', 'AbrilFatface', 'AlfaSlabOne', 'GravitasOne', 'Shrikhand', 'MattoneBlack', 'CommunePochoir', 'BlackoutTwoAM', 'BlackoutSunrise', 'FugazOne', 'Righteous', 'RubikMonoOne', 'Notable',
+    'SixCaps', 'BlackOpsOne', 'StalinistOne', 'Plaster', 'Syncopate', 'Asset', 'Sancreek', 'Rye', 'Ewert'],
+  volume: ['Bungee', 'BungeeInline', 'BungeeShade', 'LondrinaSolid', 'RampartOne', 'Rock3D', 'RubikIso', 'RubikVinyl', 'RubikGemstones', 'ZenTokyoZoo', 'Danfo', 'FascinateInline', 'Monofett', 'FasterOne', 'Kablammo', 'MoiraiOne'],
+  lights: ['Monoton', 'Beon', 'KumarOneOutline', 'Codystar', 'CirrusCumulus', 'Tourney', 'Megrim', 'Limelight', 'Audiowide', 'Michroma', 'PressStart2P', 'Sixtyfour'],
+  dark: ['MetalMania', 'NewRocker', 'UnifrakturCook', 'Jacquard24', 'JacquardaBastarda9', 'AstlochBold', 'Fruktur', 'Blaka', 'Trickster', 'SinistreBold', 'RunicInline', 'MiltonianTattoo', 'Eater', 'Butcherman', 'Nosifer',
+    'RubikBeastly', 'RubikBurned', 'RubikGlitch', 'RubikWetPaint'],
+  hand: ['PermanentMarker', 'RockSalt', 'Knewave', 'SedgwickAveDisplay', 'Yellowtail', 'Ballet', 'SomeTimeLater', 'SpecialElite', 'Barrio'],
+  fun: ['Bangers', 'Chango', 'CherryBombOne', 'Modak', 'Oi', 'GajrajOne', 'Chokokutai', 'Hanalei'],
+  elegant: ['CinzelDecorative', 'Italiana', 'PoiretOne', 'YesevaOne', 'BluuNextBoldItalic', 'MaziusExtraItalic', 'RibesBlack'],
+});
+
+/** How the type faces are put together to be chosen. */
+export const coverFontGroups = Object.freeze([
+  { id: 'plain', label: 'Básicas' }, { id: 'poster', label: 'Cartel' }, { id: 'volume', label: 'Con relieve' }, { id: 'lights', label: 'Neón y píxel' }, { id: 'dark', label: 'Rock y góticas' },
+  { id: 'hand', label: 'A mano' }, { id: 'fun', label: 'Divertidas' }, { id: 'elegant', label: 'Elegantes' },
 ]);
+
+const sample = 'Noches de estudio';
+
+/** One of the drawn faces, with its own measures: a system puts the line it asks for in the middle of the one it is given, and nothing is to be cut. @param {string} id @param {string} group @returns {CoverFont} */
+function drawnFont(id, group) {
+  const { ascent, descent, up, accents, down } = artistFaces[id];
+  const top = Math.max(up, Math.min(accents, 1.05));
+  return { id, group, label: id.replace(/([a-z])([A-Z0-9])/g, '$1 $2'), letter: textWidth(artistFaces[id], sample) / sample.length,
+    line: Math.round(100 * Math.max(1.06, 2 * top - ascent + descent, 2 * down + ascent - descent)) / 100 };
+}
+
+/**
+ * Type faces of the title (drawn by coverFaces.js). `letter` is how wide one of its letters is and `line` how tall a line of it
+ * has to be, as shares of its size. Those of `apple` come with the iPhone, and Android has nothing of the kind.
+ * @type {readonly CoverFont[]}
+ */
+export const coverFonts = Object.freeze([...plainFonts.map(font => ({ ...font, group: 'plain' })),
+  ...Object.entries(drawnFonts).flatMap(([group, ids]) => ids.map(id => drawnFont(id, group)))]);
 
 /** The type faces that a phone has. @param {string} os */
 export const fontsOf = os => coverFonts.filter(font => os !== 'android' || !font.apple);

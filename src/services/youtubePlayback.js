@@ -1,9 +1,10 @@
 import { Platform } from 'react-native';
 import appConfig from '../../app.json';
 import { getVideoMatch, rememberMusicEntities, removeVideoMatch, saveVideoMatch } from '../library/deviceLibrary.js';
+import { deezerProvider } from '../catalog/providers/deezer.js';
 import { getRecording } from './musicBrainzService.js';
 import { getYouTubeAudio } from './youtubeAudio.js';
-import { isVideoId, youtubeVideoId } from './youtubeData.js';
+import { isVideoId, isYouTubeRecording, youtubeVideoId } from './youtubeData.js';
 import { findOnYouTubeMusic } from './youtubeMusic.js';
 
 // A kept link the native player could not open is forgotten, so the next attempt asks YouTube again.
@@ -22,7 +23,7 @@ const alternatives = new Map();
 /** Forget a video the embedded player refused, so the next attempt uses the following match. */
 export async function rejectYouTubeVideo(track, videoId) {
   if (isVideoId(videoId)) unplayable.add(videoId);
-  if (!youtubeVideoId(track)) await removeVideoMatch(recordingMbid(track)).catch(() => {});
+  if (isYouTubeRecording(track)) await removeVideoMatch(recordingMbid(track)).catch(() => {});
 }
 
 /** The uploads of a recording on YouTube Music, best first: its songs, then its music videos. No key, no quota. */
@@ -31,10 +32,21 @@ async function matchRecording(recording, signal) {
   return signal?.aborted ? [] : found;
 }
 
+/** The upload of a song of Deezer, which is looked for once in each session. */
+async function matchDeezerSong(track, signal) {
+  if (!alternatives.has(track.id)) {
+    const found = await matchRecording(track.title && track.artist ? track : await deezerProvider.getTrack(track.id, signal), signal);
+    if (signal?.aborted) return null;
+    alternatives.set(track.id, found);
+  }
+  return alternatives.get(track.id).find(id => !unplayable.has(id)) ?? null;
+}
+
 export async function resolveYouTubeRecording(track, signal) {
   // A YouTube Music song is its own video: there is nothing to match.
   const direct = youtubeVideoId(track);
   if (direct) return unplayable.has(direct) ? null : direct;
+  if (!isYouTubeRecording(track)) return matchDeezerSong(track, signal);
   const mbid = recordingMbid(track);
   const previous = await getVideoMatch(mbid);
   if (signal?.aborted) return null;

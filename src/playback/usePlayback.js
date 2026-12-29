@@ -8,7 +8,8 @@ import { getRemoteTracks, getMusicProvider, localMusicProvider, PlaybackUnavaila
 import { canAdvanceQueue, canContinueQueue, initialPlaybackQueue, normalizePlaybackQueue, playbackQueueReducer } from './playbackQueue.js';
 import { getMusicEntities, rememberMusicEntities } from '../library/deviceLibrary.js';
 import { keepCover } from '../library/videoThumbnails.js';
-import { isYouTubeRecording, playsFromYouTube } from '../services/youtubeData.js';
+import { orReserve } from '../services/reserveAudio.js';
+import { isMatchedSong, isYouTubeRecording, playsFromYouTube } from '../services/youtubeData.js';
 import { forgetAudioLink, prepareYouTubeAudio, resolveYouTubeAudio } from '../services/youtubePlayback.js';
 import { clearAnimatedArtwork, showAnimatedArtwork } from './animatedArtwork.js';
 import { sampleVideoListening } from './videoListening.js';
@@ -188,24 +189,25 @@ function createDecks(players) {
   };
 }
 
-/** What the native player loads, apart from the details the app reads: format, fallback link and loudness. */
+/** What the native player loads, apart from the details the app reads: format, fallback link, loudness and, when it is not from the main catalogue, where it is from. */
 function splitSource(source) {
   if (!source || typeof source !== 'object') return { nativeSource: source };
-  const { format, lossless, fallbackUri, fallbackFormat, client, loudnessDb, loudness, cached, unchecked, ...rest } = source;
-  const described = [format, lossless, fallbackUri, fallbackFormat, client, loudnessDb, loudness, cached, unchecked].some(value => value !== undefined);
-  return { nativeSource: described ? rest : source, format, lossless, fallbackUri, fallbackFormat, client,
+  const { format, lossless, fallbackUri, fallbackFormat, client, loudnessDb, loudness, cached, unchecked, reserve, ...rest } = source;
+  const described = [format, lossless, fallbackUri, fallbackFormat, client, loudnessDb, loudness, cached, unchecked, reserve].some(value => value !== undefined);
+  return { nativeSource: described ? rest : source, format, lossless, fallbackUri, fallbackFormat, client, reserve,
     loudnessDb: Number.isFinite(loudnessDb) ? loudnessDb : undefined, loudness, untried: cached === true || unchecked === true };
 }
 
 /** The audio of a track, as `splitSource` describes it, with the track it was resolved for. */
-async function resolveSource(track, signal, { localTracks, audioQuality }) {
-  const youtube = isYouTubeRecording(track);
-  const isLocal = !youtube && getMusicProvider(track) === localMusicProvider;
+export async function resolveSource(track, signal, { localTracks, audioQuality }) {
+  const matched = isMatchedSong(track);
+  const isLocal = !matched && getMusicProvider(track) === localMusicProvider;
   // Native asset handles can change after an app update. Resolve local history by its stable ID.
   const playbackTrack = isLocal ? localTracks.find(entry => entry.id === track.id) : track;
   if (!playbackTrack) throw new PlaybackUnavailableError('missing_source');
-  const source = youtube ? await resolveYouTubeAudio(playbackTrack, signal, { light: audioQuality === 'light' })
-    : await resolvePlayback(playbackTrack, signal, { quality: audioQuality });
+  const ask = () => (matched ? resolveYouTubeAudio(playbackTrack, signal, { light: audioQuality === 'light' })
+    : resolvePlayback(playbackTrack, signal, { quality: audioQuality }));
+  const source = await (playsFromYouTube(playbackTrack) ? orReserve(playbackTrack, signal, ask, { localTracks }) : ask());
   if (source == null) throw new Error(nativeError);
   return { ...splitSource(source), isLocal, playbackTrack };
 }
@@ -380,6 +382,8 @@ export function usePlayback({
   resumeAt,
   // Where the lock screen finds the cover of a song.
   coverAddress = trackArtwork,
+  // Told when a song sounds from the reserve, and from where.
+  onReserve,
 }) {
   // The audio engine runs exactly as it is written: the React Compiler leaves it alone.
   'use no memo';
@@ -470,8 +474,8 @@ export function usePlayback({
   useEffect(() => previewVolume(volume), [previewVolume, volume]);
 
   useEffect(() => {
-    options.current = { localTracks, knownTracks, onEvent, openVideo, autoplay, audioQuality, recommendNext, normalizeVolume, crossfade, resumeAt, coverAddress };
-  }, [localTracks, knownTracks, onEvent, openVideo, autoplay, audioQuality, recommendNext, normalizeVolume, crossfade, resumeAt, coverAddress]);
+    options.current = { localTracks, knownTracks, onEvent, openVideo, autoplay, audioQuality, recommendNext, normalizeVolume, crossfade, resumeAt, coverAddress, onReserve };
+  }, [localTracks, knownTracks, onEvent, openVideo, autoplay, audioQuality, recommendNext, normalizeVolume, crossfade, resumeAt, coverAddress, onReserve]);
 
   /** Move one deck's volume from `from` to `to` over `ms`, replacing any ramp already running on it. */
   const ramp = useCallback((index, from, to, ms, done) => {
@@ -825,14 +829,16 @@ export function usePlayback({
           setDeck(standby.deck);
           clock.refresh();
         }
-        const { nativeSource, format, lossless, fallbackUri, fallbackFormat, client: sourceClient, loudnessDb, loudness, untried, isLocal, playbackTrack } = resolved;
+        const { nativeSource, format, lossless, fallbackUri, fallbackFormat, client: sourceClient, loudnessDb, loudness, untried, isLocal, playbackTrack, reserve } = resolved;
         const selectedTrack = isLocal ? playbackTrack : queue.current.current;
+        // Half a minute of a song has nothing at the second the whole one was left.
+        const from = reserve?.excerpt ? 0 : seconds;
         const active = {
-          revision, track: selectedTrack, position: seconds, duration: validSeconds(selectedTrack.duration), sampleAt: 0, samplePosition: seconds,
+          revision, track: selectedTrack, position: from, duration: validSeconds(selectedTrack.duration), sampleAt: 0, samplePosition: from,
           unreported: 0, started: false, ended: false, playing: false,
           id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, eventIndex: 0,
           priorStatus: standby ? null : nativeStatusRef.current,
-          format: format ? { label: format, lossless: lossless === true } : null, client: sourceClient,
+          format: format ? { label: format, lossless: lossless === true, ...(reserve?.excerpt ? { excerpt: true } : {}) } : null, client: sourceClient,
           clearDeadline: () => { clearTimeout(deadline); clearTimeout(alternateTimer); },
           loudnessDb,
           gain: normalizedGain(loudnessDb, options.current.normalizeVolume !== false),
@@ -892,8 +898,9 @@ export function usePlayback({
           // iOS 26: the cover moves on the Lock Screen, as in Apple Music.
           showAnimatedArtwork(selectedTrack);
         }
-        updatePhase(revision, 'preparing', seconds);
-        if (seconds === 0) player.play();
+        updatePhase(revision, 'preparing', from);
+        if (from === 0) player.play();
+        if (reserve) options.current.onReserve?.(reserve);
       } catch (error) {
         if (!isCurrent() || controller.signal.aborted) return;
         clearTimeout(deadline);
