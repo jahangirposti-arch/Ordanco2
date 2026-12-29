@@ -21,7 +21,7 @@ import { PlaylistSuggestions } from '../library/PlaylistSuggestions.js';
 import { PlaylistCover, playlistArt, playlistTone } from '../library/PlaylistCover.js';
 import { withoutWords } from '../library/playlistPictures.js';
 import { heroSize } from './heroSize.js';
-import { shareMessage, totalDuration } from '../library/playlistText.js';
+import { totalDuration } from '../library/playlistText.js';
 import { placeInList, playlistView, sortTitle } from '../library/playlistView.js';
 import { uniqueRecordings } from '../playback/recordingIdentity.js';
 import { usePrepareFirst } from '../playback/usePrepareFirst.js';
@@ -118,7 +118,6 @@ function PlaylistPage({ list, tracksById, layout, actions, nav, editable, frame,
 
   // What its sheet of options can do here and nowhere else, besides what it does from any cover (useEntryMenus.js).
   const sheet = {
-    onShare: () => nav.shareText(shareMessage(list.title, ordered, list.description), list.title),
     onEnqueue: () => nav.enqueueAll(tracks),
     onPick: () => nav.startPicking(null, tracks),
     onDuplicate: () => {

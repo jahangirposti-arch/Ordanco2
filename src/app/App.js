@@ -13,6 +13,7 @@ import { fonts, strongPalette } from '../theme/tokens.js';
 import { startYouTubeSession } from '../services/youtubeSession.js';
 import { ErrorBoundary } from './ErrorBoundary.js';
 import { Listener } from './Listener.js';
+import { useOpening } from './useOpening.js';
 import { keepQueries, restoreQueries } from './queryPersistence.js';
 
 // The brand faces, bundled with the app (SIL Open Font License, see assets/fonts).
@@ -23,10 +24,13 @@ const displayFonts = {
 };
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 120000, gcTime: 900000, retry: 1 } } });
+// The library is read while the rest gets ready. A read that fails is told by the app, which can try again.
+const storedLibrary = loadDeviceLibrary();
 // What YouTube Music answered last time, and the YouTube identity and links, are read back before anything asks
-// YouTube again. A slow read never holds the app for more than a moment.
+// YouTube again, and the app opens with its library, its theme and the song you left. A slow read never holds it for more than
+// a moment.
 const restored = Promise.race([
-  Promise.all([restoreQueries(queryClient), startYouTubeSession()]),
+  Promise.all([restoreQueries(queryClient), startYouTubeSession(), storedLibrary.catch(() => {})]),
   new Promise(resolve => setTimeout(resolve, 1500)),
 ]);
 
@@ -56,6 +60,7 @@ export default function App() {
   const { scheme, reduceMotion, systemReduceMotion, systemReduceTransparency, systemHighContrast, solidSurfaces, highContrast, screenReaderEnabled } = useAppearance(preferences.theme, preferences);
   const ambient = preferences.ambientPlayer !== false;
   const { bigControls = false, largeLyrics = false, livingCovers = true, nightTheme = 'dark' } = preferences;
+  useOpening(ready, preferences.theme, nightTheme);
   useEffect(() => { setLivingCovers(livingCovers && !reduceMotion); }, [livingCovers, reduceMotion]);
   const theme = useMemo(() => {
     const color = highContrast ? strongPalette(palettes[scheme]) : palettes[scheme];
@@ -67,7 +72,7 @@ export default function App() {
   useEffect(() => {
     if (ready) return;
     const controller = new AbortController();
-    loadDeviceLibrary().then(stored => {
+    (attempt ? loadDeviceLibrary() : storedLibrary).then(stored => {
       if (controller.signal.aborted) return;
       setLibrary(stored);
       setStorageError(false);

@@ -184,11 +184,11 @@ function AccountPage({ library, setLibrary, sync }) {
     if (previous) deleteProfilePhoto(previous);
   }
 
-  async function shareData() {
+  async function exportData() {
     try {
       await Share.share({ title: 'Mis datos de ' + appName, message: JSON.stringify(exportListeningData(library), null, 2) });
     } catch {
-      setMessage('No se pudo abrir el menú de compartir.');
+      setMessage('No se pudieron exportar tus datos.');
     }
   }
 
@@ -236,8 +236,8 @@ function AccountPage({ library, setLibrary, sync }) {
         <SettingRow key="restore" icon="upload" label="Restaurar una copia" onPress={restoreBackup} />
       </ListGroup>
       <View style={ui.gap} />
-      <ListGroup footer="Tus datos de escucha en formato JSON, para leerlos o compartirlos.">
-        <SettingRow key="export" icon="share" label="Exportar mis datos" onPress={shareData} />
+      <ListGroup footer="Tus datos de escucha en formato JSON, para leerlos o guardarlos.">
+        <SettingRow key="export" icon="file-text" label="Exportar mis datos" onPress={exportData} />
       </ListGroup>
       {message ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{message}</Text> : null}
     </>

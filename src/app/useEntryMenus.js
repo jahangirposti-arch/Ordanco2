@@ -8,8 +8,6 @@ import { showMenu } from '../components/GlassMenu.js';
 import { selection, success } from '../components/haptics.js';
 import { isArtistEntry } from '../components/MusicShelves.js';
 import { artistCatalog } from '../library/listeningStats.js';
-import { shareMessage } from '../library/playlistText.js';
-import { musicBrainzLinks } from '../services/musicBrainzService.js';
 
 const preparing = 'Preparando las canciones…';
 // Songs that arrive sooner than this are not worth a notice.
@@ -19,13 +17,6 @@ const patience = 450;
 const isOwnPlaylist = entry => Array.isArray(entry?.ids);
 /** A mix of the app's, or an album made of files of the device: it carries its songs. */
 const carriesSongs = entry => Boolean(entry?.tracks?.length);
-
-/** Where an entry can be seen by someone else. */
-function linkOf(entry) {
-  if (entry.kind === 'mb-album') return musicBrainzLinks.releaseGroup(entry.mbid);
-  if (entry.kind === 'mb-artist') return musicBrainzLinks.artist(entry.mbid);
-  return entry.audiusUrl ?? entry.creditUrl ?? entry.youtubeUrl;
-}
 
 /** The songs of an artist that are listened to the most. */
 async function artistSongs(artist, queryClient) {
@@ -44,7 +35,7 @@ async function artistSongs(artist, queryClient) {
  * options that only that page has.
  */
 export function useEntryMenus({ library, actions, savedIndex, setPreference, onFeedback, queueSong, saveSong, enqueueAll, play, shufflePlay, playRadio,
-  shareText, showDialog, openCreator }) {
+  showDialog, openCreator }) {
   const queryClient = useQueryClient();
   const { editable, tracksById } = actions;
   const { savedAlbums, followedArtists } = library;
@@ -72,7 +63,6 @@ export function useEntryMenus({ library, actions, savedIndex, setPreference, onF
 
   const showSongMenu = useCallback((track, { canPick = false, list } = {}) => {
     const saved = Boolean(savedIndex.find(track));
-    const link = linkOf(track);
     showMenu(`Opciones de ${track.title}`, [
       { icon: 'return-down-forward', label: 'A continuación', hint: 'Suena después de esta canción', onPress: () => queueSong(track, true) },
       { icon: 'list', label: 'Añadir a la cola', onPress: () => queueSong(track, false) },
@@ -86,15 +76,13 @@ export function useEntryMenus({ library, actions, savedIndex, setPreference, onF
           onFeedback('');
         } });
       } },
-      link && { icon: 'share-outline', label: 'Compartir', onPress: () => shareText(`${track.title} — ${track.artist ?? ''}\n${link}`, track.title) },
       { icon: 'ellipsis-horizontal', label: 'Más opciones', onPress: () => showDialog('actions', { track, canPick }) },
     ]);
-  }, [actions, editable, onFeedback, queueSong, savedIndex, saveSong, shareText, showDialog]);
+  }, [actions, editable, onFeedback, queueSong, savedIndex, saveSong, showDialog]);
 
   /** What the sheet of a playlist can do from anywhere; its page adds what needs its songs in sight. */
   const playlistSheet = useCallback(list => ({
     playlistId: list.id,
-    onShare: () => shareText(shareMessage(list.title, list.ids.map(id => tracksById.get(id)).filter(entry => entry?.title), list.description), list.title),
     onEnqueue: () => withSongs(async () => collectionSongs(list, { queryClient, tracksById }), enqueueAll),
     onDuplicate: () => { if (actions.duplicatePlaylist(list.id)) onFeedback('Playlist duplicada.'); },
     onMoved: folder => onFeedback(folder ? `«${list.title}» está ahora en «${folder.title}».` : `«${list.title}» ya no está en ninguna carpeta.`),
@@ -106,7 +94,7 @@ export function useEntryMenus({ library, actions, savedIndex, setPreference, onF
     onCover: () => actions.chooseCover(list.id).catch(() => onFeedback('No se pudo usar esa imagen.')),
     onRemoveCover: list.cover ? () => actions.removeCover(list.id) : null,
     onCoverDesigned: () => onFeedback('Portada guardada.'),
-  }), [actions, enqueueAll, onFeedback, queryClient, shareText, tracksById, withSongs]);
+  }), [actions, enqueueAll, onFeedback, queryClient, tracksById, withSongs]);
 
   /** What the sheet of a folder is opened with. Its playlists stay in the library, so `onDeleted` is only for its own page. */
   const folderSheet = useCallback((folder, onDeleted) => ({
@@ -132,8 +120,6 @@ export function useEntryMenus({ library, actions, savedIndex, setPreference, onF
     const saved = savedAlbums.some(item => item.id === entry.id);
     const savable = !own && !mix && (entry.kind === 'mb-album' || entry.providerId === 'youtube' || saved || (entry.kind === 'album' && (entry.providerId ?? 'audius') === 'audius'));
     const find = async () => (songs?.length ? songs : collectionSongs(entry, { queryClient, tracksById }));
-    const link = linkOf(entry);
-    const menu = playlistSheet(entry.ids ? entry : { ...entry, ids: [] });
     showMenu(`Opciones de ${entry.title}`, [
       !page && { icon: 'play', label: 'Reproducir', onPress: () => withSongs(find, found => play(found[0], found)) },
       !page && { icon: 'shuffle', label: 'Aleatorio', onPress: () => withSongs(find, shufflePlay) },
@@ -143,20 +129,17 @@ export function useEntryMenus({ library, actions, savedIndex, setPreference, onF
         disabled: !editable, onPress: () => { actions.toggleAlbum(entry); success(); onFeedback(saved ? 'Fuera de tu biblioteca.' : 'Guardado en tu biblioteca.'); } },
       mix && !page && { icon: 'add-circle-outline', label: 'Guardar como playlist', disabled: !editable, onPress: () => saveMix(entry) },
       (own || saved) && pinItem(entry),
-      own ? { icon: 'share-outline', label: 'Compartir', disabled: !entry.ids.length, onPress: () => showDialog('share', { playlistId: entry.id, onText: menu.onShare }) }
-        : link && { icon: 'share-outline', label: 'Compartir', onPress: () => shareText([[entry.title, entry.artist].filter(Boolean).join(' — '), link].join('\n'), entry.title) },
       page && !own && entry.creatorId && openCreator && { icon: 'person-outline', label: 'Ir al artista', onPress: () => openCreator({
         id: entry.creatorId, name: entry.artist, providerId: entry.providerId ?? 'audius' }) },
-      own && { icon: 'ellipsis-horizontal', label: 'Más opciones', onPress: () => showDialog('playlist', { ...menu, ...sheet }) },
+      own && { icon: 'ellipsis-horizontal', label: 'Más opciones', onPress: () => showDialog('playlist', { ...playlistSheet(entry), ...sheet }) },
     ]);
-  }, [actions, editable, enqueueAll, onFeedback, openCreator, pinItem, play, playlistSheet, queryClient, savedAlbums, saveMix, shareText, showDialog, shufflePlay,
+  }, [actions, editable, enqueueAll, onFeedback, openCreator, pinItem, play, playlistSheet, queryClient, savedAlbums, saveMix, showDialog, shufflePlay,
     tracksById, withSongs]);
 
   const showArtistMenu = useCallback((artist, { page = false, songs, more = [] } = {}) => {
     const followed = followedArtists.some(item => item.id === artist.id);
     const providerId = artistCatalog(artist);
     const catalog = artist.kind !== 'mb-artist';
-    const link = linkOf(artist);
     const find = async () => songs?.length ? songs : artistSongs(artist, queryClient);
     showMenu(`Opciones de ${artist.name}`, [
       catalog && !page && { icon: 'play', label: 'Reproducir', hint: 'Sus canciones más escuchadas', onPress: () => withSongs(find, found => play(found[0], found)) },
@@ -167,9 +150,8 @@ export function useEntryMenus({ library, actions, savedIndex, setPreference, onF
       artist.providerId !== 'local' && providerId !== 'deezer' && !page && { icon: followed ? 'checkmark-circle' : 'person-add-outline', label: followed ? 'Dejar de seguir' : 'Seguir', active: followed,
         disabled: !editable, onPress: () => { actions.toggleArtist(artist); success(); onFeedback(followed ? `Ya no sigues a ${artist.name}.` : `Sigues a ${artist.name}.`); } },
       followed && pinItem(artist),
-      link && { icon: 'share-outline', label: 'Compartir', onPress: () => shareText(`${artist.name}\n${link}`, artist.name) },
     ]);
-  }, [actions, editable, enqueueAll, followedArtists, onFeedback, pinItem, play, playRadio, queryClient, shareText, shufflePlay, withSongs]);
+  }, [actions, editable, enqueueAll, followedArtists, onFeedback, pinItem, play, playRadio, queryClient, shufflePlay, withSongs]);
 
   const showEntryMenu = useCallback((entry, context) => {
     if (isArtistEntry(entry) || (entry.name && !entry.title)) showArtistMenu(entry, context);

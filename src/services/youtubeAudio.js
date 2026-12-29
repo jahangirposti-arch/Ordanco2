@@ -40,7 +40,7 @@ export const audioClients = Object.freeze([
 
 /** The audio could not be extracted. The visible YouTube player may still play the upload. */
 export class YouTubeAudioUnavailable extends Error {
-  constructor(message, { videoGone = false, details = [], throttled = false, reached = throttled } = {}) {
+  constructor(message, { videoGone = false, details = [], throttled = false, reached = throttled, unreachable = false } = {}) {
     super(message);
     this.name = 'YouTubeAudioUnavailable';
     // YouTube is slowing this connection down: the app pauses its audio requests for a few minutes.
@@ -49,6 +49,8 @@ export class YouTubeAudioUnavailable extends Error {
     this.videoGone = videoGone;
     // YouTube answered, whatever it said: its visible player should open too.
     this.reached = reached;
+    // Nobody answered at all: there is no connection, and the visible player would not open either.
+    this.unreachable = unreachable;
     // What each client answered, shown on the fallback player so a failure can be diagnosed.
     this.details = details;
   }
@@ -221,7 +223,7 @@ async function askClient(client, videoId, fetchImpl, signal) {
     } catch (error) {
       if (signal?.aborted) throw error;
       return { client, data: null, failure: error?.name === 'AbortError' ? 'sin respuesta en 10 s' : short(error?.message || 'error de red'),
-        throttled: error?.message === 'HTTP 429' };
+        throttled: error?.message === 'HTTP 429', silent: !/^HTTP \d/.test(error?.message ?? '') && error?.name !== 'SyntaxError' };
     }
     const received = data?.responseContext?.visitorData;
     if (typeof received === 'string' && received) setVisitor(received);
@@ -598,5 +600,6 @@ async function askForAudio(videoId, { platform, light = false, fetchImpl = fetch
     const minutes = pauses[Math.min(pause.strikes, pauses.length - 1)];
     pause = { until: Date.now() + minutes * 60_000, strikes: pause.strikes + 1 };
   }
-  throw new YouTubeAudioUnavailable('No llegó el audio (' + details.join(' · ') + ').', { videoGone: gone > 0, details, throttled, reached: answered.some(entry => entry.data) });
+  throw new YouTubeAudioUnavailable('No llegó el audio (' + details.join(' · ') + ').', { videoGone: gone > 0, details, throttled, reached: answered.some(entry => entry.data),
+    unreachable: answered.length > 0 && answered.every(entry => entry.silent) });
 }

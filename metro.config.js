@@ -18,7 +18,6 @@ const packages = {
   'expo-file-system/legacy': bridge('legacyFileSystem'),
   'expo-keep-awake': bridge('keepAwake'),
   'expo-network': bridge('network'),
-  'expo-sharing': bridge('sharing'),
   'expo-sqlite': bridge('sqlite'),
   'react-native-view-shot': bridge('capture'),
   'react-native-webview': bridge('webview'),

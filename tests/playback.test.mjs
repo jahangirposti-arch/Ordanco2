@@ -5,6 +5,7 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import * as remoteCatalog from '../src/catalog/remoteCatalog.js';
 import * as reducer from '../src/playback/playbackQueue.js';
+import * as savedSession from '../src/playback/savedSession.js';
 import * as youtubeData from '../src/services/youtubeData.js';
 import * as videoListening from '../src/playback/videoListening.js';
 
@@ -30,7 +31,7 @@ const initialStatus = {
 };
 
 // Drive the hook's effects with deterministic storage, lifecycle and native-player events.
-function createHarness({ saved = null, getTracks = async () => [], resolve, sourceError, onEvent, openVideo,
+function createHarness({ saved = null, savedSongs = null, getTracks = async () => [], recall = async () => [], knownTracks = [], resolve, sourceError, onEvent, openVideo,
   entities = [], getRecording = async () => null, now = Date.now, platform = 'android', youtubeAudio, crossfade = 0, volume, forgotten = [], reserve } = {}) {
   // Android stops every timer of JavaScript while the app is not on the screen: `awake` false does the same.
   let awake = true;
@@ -155,9 +156,9 @@ function createHarness({ saved = null, getTracks = async () => [], resolve, sour
     'react-native': { AppState: appState, Platform: { OS: platform } },
     react,
     '@react-native-async-storage/async-storage': {
-      getItem: async () => saved,
-      setItem: async (_, value) => { saved = value; },
-      removeItem: async () => { saved = null; },
+      getItem: async key => (key === savedSession.sessionSongsKey ? savedSongs : saved),
+      setItem: async (key, value) => { if (key === savedSession.sessionSongsKey) savedSongs = value; else saved = value; },
+      removeItem: async key => { if (key === savedSession.sessionSongsKey) savedSongs = null; else saved = null; },
     },
     '../catalog/remoteCatalog.js': remoteCatalog,
     '../library/deviceLibrary.js': {
@@ -175,8 +176,9 @@ function createHarness({ saved = null, getTracks = async () => [], resolve, sour
     './animatedArtwork.js': { showAnimatedArtwork() {}, clearAnimatedArtwork() {} },
     './videoListening.js': videoListening,
     './playbackQueue.js': reducer,
+    './savedSession.js': savedSession,
     '../catalog/musicProvider.js': {
-      audiusProvider, getRemoteTracks: getTracks,
+      audiusProvider, getRemoteTracks: getTracks, recallTracks: recall,
       localMusicProvider,
       getMusicProvider: track => remoteCatalog.remoteCatalogId(track.id) ? {} : localMusicProvider,
       PlaybackUnavailableError: class extends Error {
@@ -195,7 +197,7 @@ function createHarness({ saved = null, getTracks = async () => [], resolve, sour
   runInNewContext(playbackCode, {
     exports, require: name => dependencies[name], Date: { now }, AbortController, ...timers,
   }, { filename: 'usePlayback.js' });
-  const props = { localTracks: [local], libraryReady: true, onEvent, openVideo, crossfade, volume };
+  const props = { localTracks: [local], knownTracks, libraryReady: true, onEvent, openVideo, crossfade, volume };
   async function settle(rounds = 20) {
     for (let attempt = 0; attempt < rounds; attempt++) {
       if (dirty) {
@@ -214,6 +216,8 @@ function createHarness({ saved = null, getTracks = async () => [], resolve, sour
     get playback() { return rendered; },
     module: exports,
     get saved() { return saved; },
+    /** The songs whose details are kept with the session. */
+    get savedSongs() { return savedSongs; },
     /** The app draws the hook again with other options. */
     setProps(next) { Object.assign(props, next); dirty = true; },
     replacements, standbyReplacements, lockScreen, settle,
@@ -316,6 +320,29 @@ test('MusicBrainz plays the YouTube audio through Expo Audio, keeps playing in t
   await restored.settle();
   assert.equal(restored.playback.status.playing, true);
   assert.equal(restored.replacements.filter(Boolean).at(-1).uri, source.uri);
+});
+
+test('without a connection the song says so and can be tried again: it does not go to a video that would not open either', async t => {
+  const track = { id: 'youtube:dQw4w9WgXcQ', providerId: 'youtube', title: 'Una', artist: 'Alguien', duration: 180 };
+  let connected = false;
+  const app = createHarness({ openVideo: () => assert.fail('there is nothing to see'), resolve: async () => {
+    if (!connected) throw Object.assign(new Error('No llegó el audio'), { name: 'YouTubeAudioUnavailable', unreachable: true });
+    return { uri: 'https://rr1.googlevideo.com/ok', format: 'AAC' };
+  } });
+  t.after(app.cleanup);
+  await app.settle();
+  app.playback.dispatchQueue({ type: 'play', track, seconds: 40 });
+  await app.settle();
+  assert.equal(app.playback.videoMode, false);
+  assert.equal(app.playback.status.playing, false);
+  assert.match(app.playback.playbackNotice, /Comprueba tu conexión/);
+  assert.equal(app.playback.playIcon, 'rotate-ccw');
+  connected = true;
+  app.playback.togglePlayback();
+  await app.settle();
+  assert.equal(app.playback.status.playing, true);
+  assert.equal(app.playback.status.currentTime, 40);
+  assert.equal(app.playback.playbackNotice, '');
 });
 
 test('a YouTube recording without a match reports why, and a withheld audio hands over to the visible player', async t => {
@@ -523,6 +550,84 @@ test('Restores an Audius session offline and refreshes metadata without loading 
   assert.equal(harness.saved, null);
 });
 
+// Songs of a playlist that is not in the library, which only the catalogue knows.
+const playlist = Array.from({ length: 30 }, (_, index) => ({ id: 'youtube:list' + String(index).padStart(7, '0'), providerId: 'youtube',
+  title: 'Canción ' + index, artist: 'Artista', duration: 180, artworkUrl: 'https://art.example/' + index + '.jpg' }));
+const silent = () => new Promise(() => {});
+
+test('the song you left is there when the app opens, whole and with its queue, although the network does not answer', async t => {
+  const app = createHarness({ getTracks: silent });
+  t.after(app.cleanup);
+  await app.settle();
+  app.playback.play(playlist[0], playlist);
+  await app.settle();
+  app.status({ currentTime: 33 });
+  await app.settle();
+  app.fireState('background');
+  await app.settle();
+
+  let asked = 0;
+  const opened = createHarness({ saved: app.saved, savedSongs: app.savedSongs, getTracks: () => { asked++; return silent(); } });
+  t.after(opened.cleanup);
+  await opened.settle();
+  assert.equal(opened.playback.ready, true);
+  assert.equal(opened.playback.restored, true);
+  assert.deepEqual([opened.playback.track.title, opened.playback.track.artworkUrl], [playlist[0].title, playlist[0].artworkUrl]);
+  assert.equal(opened.playback.status.currentTime, 33);
+  assert.deepEqual(Array.from(opened.playback.session.upNext, track => track.title), playlist.slice(1).map(track => track.title));
+  assert.equal(asked, 0, 'there is nothing to ask');
+});
+
+test('a session kept without its details shows at once, loses none of its songs and has them the next time', async t => {
+  const ids = playlist.map(track => track.id);
+  const saved = JSON.stringify({ current: ids[0], history: [], heard: [ids[0]], order: ids, upNext: ids.slice(1), shuffle: false, seconds: 5, duration: 180 });
+  let answer;
+  const app = createHarness({ saved, getTracks: asked => {
+    assert.deepEqual(Array.from(asked), ids, 'the song that is there goes first, then the ones that follow it');
+    return new Promise(resolve => { answer = resolve; });
+  } });
+  t.after(app.cleanup);
+  await app.settle();
+  assert.equal(app.playback.track.id, ids[0]);
+  assert.equal(app.playback.track.metadataPending, true);
+  assert.equal(app.playback.session.upNext.length, 29);
+  answer(playlist);
+  await app.settle();
+  assert.equal(app.playback.track.title, playlist[0].title);
+  assert.equal(app.playback.status.currentTime, 5);
+  assert.equal(app.playback.session.upNext.length, 29);
+  app.fireState('background');
+  await app.settle();
+
+  const again = createHarness({ saved: app.saved, savedSongs: app.savedSongs, getTracks: () => assert.fail('they are already here') });
+  t.after(again.cleanup);
+  await again.settle();
+  assert.equal(again.playback.track.title, playlist[0].title);
+  assert.ok(again.playback.session.upNext.every(track => track.title.startsWith('Canción')));
+});
+
+test('the songs of the session are erased with it, and with "Reanudar al abrir" off the app opens empty', async t => {
+  const app = createHarness();
+  t.after(app.cleanup);
+  await app.settle();
+  app.playback.play(playlist[0], playlist);
+  await app.settle();
+  app.fireState('background');
+  await app.settle();
+  assert.equal(JSON.parse(app.savedSongs).length, 30);
+
+  const empty = createHarness({ saved: app.saved, savedSongs: app.savedSongs });
+  empty.setProps({ restoreSession: false });
+  t.after(empty.cleanup);
+  await empty.settle();
+  assert.equal(empty.playback.track, null);
+  assert.equal(empty.playback.ready, true);
+
+  app.playback.clearSession();
+  await app.settle();
+  assert.deepEqual([app.saved, app.savedSongs], [null, null]);
+});
+
 test('A new queue selection rejects out-of-order authorizations and plays at its requested position', async t => {
   let oldSignal;
   let resolveEarlier;
@@ -627,7 +732,7 @@ test('restores heard IDs after going back and excludes them from the next automa
   assert.equal(stored.current, local.id);
   assert.ok(!harness.saved.includes(remote.title));
 
-  const restored = createHarness({ saved: harness.saved, getTracks: async () => [remote] });
+  const restored = createHarness({ saved: harness.saved, savedSongs: harness.savedSongs, getTracks: async () => [remote] });
   t.after(restored.cleanup);
   await restored.settle();
   const session = restored.playback.session;
@@ -924,6 +1029,7 @@ test('what is heard in a private session is not in what the app finds when it op
   app.fireState('background');
   await app.settle();
   const before = app.saved;
+  const songsBefore = app.savedSongs;
   assert.equal(JSON.parse(before).current, pair[0].id);
 
   privately = true;
@@ -933,6 +1039,7 @@ test('what is heard in a private session is not in what the app finds when it op
   app.fireState('background');
   await app.settle();
   assert.equal(app.saved, before, 'the player is found as it was before the session');
+  assert.equal(app.savedSongs, songsBefore);
   assert.equal(app.playback.track.id, pair[1].id);
 
   privately = false;

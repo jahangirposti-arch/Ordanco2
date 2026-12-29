@@ -2,6 +2,7 @@ import { askDeezer } from '../../services/deezerService.js';
 import { isSameRecording } from '../../services/recordingMatch.js';
 import { isSameSong } from '../../services/youtubeMusic.js';
 import { hasAlternateVersionLabel } from '../recordingVersions.js';
+import { remotePlaceholder } from '../remoteCatalog.js';
 
 /**
  * Deezer as a catalogue: the reserve of YouTube Music, which answers in its place when that one does not (youtubeMusic.js).
@@ -139,9 +140,15 @@ export const deezerProvider = Object.freeze({
   },
   relatedArtists: async (id, signal, offset) => plural('creators', await page(`artist/${lastNumber(id)}/related`, artistOf, offset, { signal })),
   getTrack: async (id, signal) => songOf(await askDeezer('track/' + lastNumber(id), { signal })),
-  async getTracks(ids, signal) {
-    const found = await Promise.allSettled(ids.filter(id => songIds.test(id)).slice(0, 12).map(id => deezerProvider.getTrack(id, signal)));
-    return found.flatMap(result => (result.status === 'fulfilled' && result.value ? [result.value] : []));
+  /** A few at a time. With `all`, the ones that have not been answered are pending. */
+  async getTracks(ids, signal, { all: every = false } = {}) {
+    const songs = ids.filter(id => songIds.test(id));
+    const found = await Promise.allSettled(songs.slice(0, 12).map(id => deezerProvider.getTrack(id, signal)));
+    return songs.flatMap((id, index) => {
+      const result = found[index];
+      if (result?.status === 'fulfilled') return result.value ? [result.value] : [];
+      return every ? [remotePlaceholder(id, true)] : [];
+    });
   },
   async resolvePlayback(track, signal) {
     const excerpt = await deezerExcerpt(track, { signal });

@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, net, protocol, screen, session, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, protocol, screen, session, shell } from 'electron';
 import { createDatabases } from './database.js';
 import { createDisc, discPages, discPolicy } from './disc.js';
 import { answerEmbed, embedOrigin, embedPage, embedScheme } from './embed.js';
@@ -255,11 +255,6 @@ function answerWindow() {
     return true;
   });
   handle('copyText', text => clipboard.writeText(String(text)));
-  handle('copyImage', uri => {
-    const image = nativeImage.createFromPath(files.pathOf(uri));
-    if (image.isEmpty()) throw new Error('No se pudo leer la imagen.');
-    clipboard.writeImage(image);
-  });
   handle('nowPlaying', state => taskbar.update(state));
   handle('appearance', ({ ink, paper }) => {
     if (!isColour(ink) || !isColour(paper)) return;

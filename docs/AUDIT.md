@@ -201,3 +201,26 @@ Measured on Windows with 2,004 songs, 60 playlists and 716 songs queued, the sam
 **Change**: `NowPlayingBoard` (in `patches/expo-audio+58.0.12.patch`) stands between the app and `MPNowPlayingInfoCenter`. On an iPhone with an island it holds the song's data while the app is active and hands it over, with the position up to date, when it stops being so. `modules/folio-now-playing` writes through it too. iPads, iPhones without an island, CarPlay, Android and Windows are as before.
 
 **Not verified**: there is no Mac here, so the Swift has not been compiled or run. The build on GitHub compiles it; point 8 of section J is what to try.
+
+## M. Reopening, no connection, the opening screen, and no sharing
+
+**Reported**: after closing the app completely, the mini player took several seconds to come back.
+
+**Cause**: the saved session kept only the ids of the songs. Those outside the library were asked of YouTube again, one request each and twelve at most at a time, and the mini player waited for the answer.
+
+**Change**: `src/playback/savedSession.js` keeps the details of up to 400 songs of the session beside it, under a key of its own, so nothing saved before changes. The session and the library are read as the app starts, and the first frame already has the song. What is missing is asked with the app open, a hundred songs in one request (`getSongs`); a song that no longer exists makes YouTube refuse the whole request, which is then split in halves.
+
+| Windows, development build | Before | After |
+|---|---:|---:|
+| Mini player after opening | 5.1 to 5.5 s | With the first page, about 0.4 s |
+| Requests to restore 100 songs | 12 at most, for 12 songs | None, or 1 |
+
+**No connection**: play used to open the video window, as if YouTube had kept the audio back. When nobody answers at all, the app now says that it could not connect and offers to try again.
+
+**Opening screen**: `modules/folio-opening` paints the screen with the logo in the chosen theme. On iOS it colours the view that expo-splash-screen lays over the app; what the system shows before the app runs cannot be changed by any app and only follows the light or dark of the phone. On Android 12 and later the system keeps a style for each theme. Older versions follow the phone. `tests/opening.test.mjs` keeps the colours of the code, the Android styles and `app.json` the same.
+
+**Sharing removed**, as the owner asked: links, texts, QR codes and pictures of songs, lyrics, playlists, artists, the profile and the year, and with them `expo-sharing`. Syncing with the PC and its code, the backup, exporting one's own data and importing playlists stay. Links to playlists made by earlier versions still open.
+
+**Requests to YouTube**, counted over ten songs in a row on Windows: one for the audio of each song and one more, for the most played part, when its lyrics do not say where the chorus is.
+
+**Not verified**: the Swift and the Kotlin of the opening screen have not been compiled or run, as there is no Mac or Android SDK here. The JavaScript bundles of iOS and Android are built without errors, and the colours and sizes that the configuration generates for Android were checked. On the phone: open the app with each theme, with the phone in light and in dark; close it completely with a song on pause and open it again; press play in airplane mode.

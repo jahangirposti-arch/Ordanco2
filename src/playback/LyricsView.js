@@ -15,7 +15,6 @@ import { getLyrics } from '../services/youtubeMusic.js';
 import { findLyrics, getSyncedLyrics, lineAt, lyricsQuery } from '../services/syncedLyrics.js';
 import { useFolioTheme } from '../theme/appearance.js';
 import { durations, motion, spacing } from '../theme/tokens.js';
-import { LyricPicker } from './LyricCard.js';
 import { breakBeats, playFrom, withIntro } from './lyricLines.js';
 import { usePlaybackTime } from './usePlaybackTime.js';
 
@@ -70,12 +69,12 @@ function StayAwake() {
 
 /**
  * The song's lyrics. Timed lyrics follow the audio line by line, and word by word when they are timed too: tapping a line
- * plays from there. Without timing, the plain lyrics are shown as text. `picking` chooses lines to share as a picture instead.
+ * plays from there. Without timing, the plain lyrics are shown as text.
  *
  * Inside the player the controls lie over the last `covered` points of the view, until `away` (a shared value from 0 to 1)
  * takes them off the screen for the `full` lyrics, which keep it on. They are `small` in the panel of a computer, which is always there.
  */
-export function LyricsView({ track, audio, bottomInset = 0, padding, picking = false, covered = 0, away, full = false, small = false }) {
+export function LyricsView({ track, audio, bottomInset = 0, padding, covered = 0, away, full = false, small = false }) {
   const { styles, reduceMotion, largeLyrics } = useFolioTheme();
   // The lyrics take the skeleton's place in a fade, not at once.
   const arrival = reduceMotion ? undefined : FadeIn.duration(durations.base);
@@ -86,7 +85,6 @@ export function LyricsView({ track, audio, bottomInset = 0, padding, picking = f
   if (lyrics.isPending) return <LyricsSkeleton frame={frame} />;
   if (lyrics.isError) return <View style={frame}><ActionButton icon="refresh-cw" onPress={() => lyrics.refetch()}>No se pudo cargar la letra. Reintentar</ActionButton></View>;
   if (!lyrics.data) return <View style={[frame, Platform.OS === 'web' && ui.middle]}><Text style={styles.intro}>No hay letra para esta canción.</Text></View>;
-  if (picking) return <PickLines lyrics={lyrics.data} track={track} audio={audio} frame={frame} bottomInset={bottomInset} />;
   if (lyrics.data.lines.length) {
     return <Animated.View entering={arrival} style={styles.grow}>
       {(full || !covered) && !small ? <StayAwake /> : null}
@@ -125,16 +123,6 @@ export function useSungLine(lines, audio, ahead = lead) {
     return () => clearTimeout(timer);
   }, [currentTime, lines, playing, rate, ahead]);
   return index;
-}
-
-/** Starts from the line being sung; the breaks between verses are left out. */
-function PickLines({ lyrics, track, audio, frame, bottomInset }) {
-  const { currentTime } = usePlaybackTime(audio);
-  const [start] = useState(() => lineAt(lyrics.lines, (currentTime || 0) + lead));
-  const timed = lyrics.lines.length > 0;
-  const lines = timed ? lyrics.lines.map(line => line.text) : String(lyrics.plain).split('\n');
-  const sung = timed && start >= 0 ? lines.slice(0, start + 1).filter(line => line.trim()).length - 1 : -1;
-  return <LyricPicker track={track} lines={lines.map(line => line.trim()).filter(Boolean)} start={sung} frame={frame} bottomInset={bottomInset} />;
 }
 
 /** An instrumental break: three dots that light up one after another as it goes by, and breathe while they do. */

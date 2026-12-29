@@ -5,8 +5,9 @@ import { getYouTubeAudio } from '../../services/youtubeAudio.js';
 import { youtubeVideoId } from '../../services/youtubeData.js';
 import { cleanYouTubeCredit } from '../../services/youtubeCredit.js';
 import { catalogHealth } from '../../services/youtubeHealth.js';
-import { findSameSong, getArtistPage, getArtistRadio, getCollectionPage, getRadio, getSong, matchWords, searchMusic, searchYouTubePage } from '../../services/youtubeMusic.js';
+import { findSameSong, getArtistPage, getArtistRadio, getCollectionPage, getRadio, getSong, getSongs, matchWords, searchMusic, searchYouTubePage, songsPerRequest } from '../../services/youtubeMusic.js';
 import { withReserve } from '../reserve.js';
+import { remotePlaceholder } from '../remoteCatalog.js';
 import { isDeezerOffset, searchDeezer } from './deezer.js';
 
 /**
@@ -210,17 +211,41 @@ export const youtubeMusicProvider = Object.freeze({
     const song = await findSameSong(track, { signal });
     return song ? (await remembered([song]))[0] : song;
   },
-  async getTracks(ids, signal) {
+  /** Those of these songs that the device remembers. */
+  async recall(ids) {
     await loadKnown();
-    const found = ids.map(id => known.get(id)).filter(Boolean);
-    const missing = ids.filter(id => !known.has(id) && youtubeVideoId({ id })).slice(0, 12);
+    return ids.flatMap(id => known.get(id) ?? []);
+  },
+  /** With `all`, every song: the ones there was no time for are pending, and those that are not in the answer do not exist. */
+  async getTracks(ids, signal, { all = false } = {}) {
+    const found = await youtubeMusicProvider.recall(ids);
+    let missing = ids.filter(id => !known.has(id) && youtubeVideoId({ id }));
     const fetched = [];
-    for (let index = 0; index < missing.length; index += 4) {
-      const batch = await Promise.allSettled(missing.slice(index, index + 4).map(id => getSong(youtubeVideoId({ id }), { signal })));
-      for (const result of batch) if (result.status === 'fulfilled' && result.value) fetched.push(result.value);
-      if (signal?.aborted) break;
+    for (let start = 0, total = missing.length; all && start < total; start += songsPerRequest) {
+      const videoIds = missing.slice(start, start + songsPerRequest).map(id => youtubeVideoId({ id }));
+      try {
+        fetched.push(...await getSongs(videoIds, { signal }));
+      } catch (error) {
+        // What has arrived is not thrown away for what has not.
+        if (!fetched.length) throw error;
+        break;
+      }
     }
-    return [...found, ...rememberYouTubeTracks(fetched)];
+    const got = new Set(fetched.map(song => song.id));
+    missing = missing.filter(id => !got.has(id));
+    // One by one, a few: the videos that are not in the catalogue of songs only answer like this.
+    const answered = new Set();
+    for (let index = 0; index < Math.min(12, missing.length) && !signal?.aborted; index += 4) {
+      const group = missing.slice(index, index + 4);
+      const batch = await Promise.allSettled(group.map(id => getSong(youtubeVideoId({ id }), { signal })));
+      batch.forEach((result, at) => {
+        if (result.status !== 'fulfilled') return;
+        if (result.value) fetched.push(result.value);
+        answered.add(group[at]);
+      });
+    }
+    const songs = [...found, ...rememberYouTubeTracks(fetched)];
+    return all ? [...songs, ...missing.filter(id => !answered.has(id)).map(id => remotePlaceholder(id, true))] : songs;
   },
   async getTrack(id, signal) {
     return (await youtubeMusicProvider.getTracks([id], signal))[0] ?? null;

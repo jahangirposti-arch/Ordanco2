@@ -29,7 +29,7 @@ const hooks = registerHooks({
     return next(specifier, context);
   },
 });
-const { rememberYouTubeTracks } = await import('../src/catalog/providers/youtubeMusic.js');
+const { rememberYouTubeTracks, youtubeMusicProvider } = await import('../src/catalog/providers/youtubeMusic.js');
 hooks.deregister();
 
 test('a song remembered before the stored cache loads is kept as the newest, and the cache stays within its limit', async t => {
@@ -55,4 +55,40 @@ test('a song known by its album is given back with that cover when a radio bring
   assert.deepEqual([again.artworkUrl, again.thumbnailUrl], [cover, cover]);
   assert.equal(other, station, 'what is not a song of YouTube goes through untouched');
   assert.equal(rememberYouTubeTracks([{ ...song, artworkUrl: still, thumbnailUrl: still }])[0].artworkUrl, cover);
+});
+
+test('the songs of a queue come from the device or all together; the ones there was no time for are not given up for lost', async t => {
+  const [remembered] = rememberYouTubeTracks([{ id: 'youtube:remembered1', title: 'Recordada', artist: 'Artista' }]);
+  const missing = Array.from({ length: 130 }, (_, index) => 'youtube:queue' + String(index).padStart(6, '0'));
+  assert.deepEqual(await youtubeMusicProvider.recall([remembered.id, missing[0]]), [remembered]);
+
+  const text = value => ({ runs: [{ text: value }] });
+  const panel = videoId => ({ playlistPanelVideoRenderer: { videoId, title: text('Canción'), longBylineText: text('Artista'), lengthText: text('3:00') } });
+  const endpoints = [];
+  let connected = true;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const { videoIds, videoId } = JSON.parse(options.body);
+    endpoints.push(/v1\/([\w/]+)/.exec(url)[1]);
+    if (!connected) throw new TypeError('Network request failed');
+    if (videoIds) {
+      // The connection goes after the first hundred. One of them is not a song of the catalogue, and another one does not exist.
+      connected = videoIds.length < 100;
+      return Response.json({ queueDatas: videoIds.filter(id => !['queue000003', 'queue000004'].includes(id)).map(id => ({ content: panel(id) })) });
+    }
+    return Response.json(videoId === 'queue000003' ? { contents: [panel(videoId)] } : {});
+  });
+  const songs = await youtubeMusicProvider.getTracks([remembered.id, ...missing], undefined, { all: true });
+  assert.equal(songs.filter(song => song.title === 'Canción').length, 98);
+  assert.equal(songs.filter(song => song.metadataPending).length, 32, 'those two and the thirty that were left');
+  assert.equal(songs[0], remembered);
+
+  connected = true;
+  const rest = await youtubeMusicProvider.getTracks(missing.slice(0, 10), undefined, { all: true });
+  assert.ok(rest.every(song => song.title === 'Canción'));
+  assert.deepEqual(rest.map(song => song.id).sort(), missing.slice(0, 10).filter(id => id !== missing[4]).sort(), 'the one that does not exist is no longer waited for');
+
+  // For the library, which has its details already, it goes on asking for a few and says nothing of the rest.
+  endpoints.length = 0;
+  assert.equal((await youtubeMusicProvider.getTracks(missing.slice(100))).length, 0);
+  assert.deepEqual(endpoints, Array(12).fill('next'));
 });

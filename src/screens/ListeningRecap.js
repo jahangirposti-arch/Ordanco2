@@ -2,17 +2,14 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
-import * as Sharing from 'expo-sharing';
 import Animated, { Extrapolation, interpolate, useAnimatedReaction, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { captureRef } from 'react-native-view-shot';
 import { scheduleOnRN } from 'react-native-worklets';
 import { covering } from '../app/covering.js';
 import { artworkTone, pictureSource } from '../components/Artwork.js';
-import { ActionButton, GlassButton } from '../components/Controls.js';
+import { GlassButton } from '../components/Controls.js';
 import { GlideGradient, glide } from '../components/glide.js';
-import { selection, success } from '../components/haptics.js';
-import { usePane } from '../components/ImmersivePage.js';
+import { selection } from '../components/haptics.js';
 import { PictureShade } from '../components/PictureShade.js';
 import { FolioTheme, GlassPressable, useFolioTheme } from '../theme/appearance.js';
 import { modalOrientations } from '../theme/layout.js';
@@ -20,9 +17,7 @@ import { OnDark } from '../theme/OnDark.js';
 import { usePictureTheme } from '../theme/pictureTone.js';
 import { heroColor } from '../theme/styles.js';
 import { alpha, spacing, touch } from '../theme/tokens.js';
-import { Big, Kicker, RecapPage, useRecap } from './RecapPages.js';
-import { fitting } from './recapFigures.js';
-import { posterSize, RecapPoster } from './RecapPoster.js';
+import { RecapPage, useRecap } from './RecapPages.js';
 
 // How much of an upright screen the picture of a chapter takes, and of one on its side.
 const pictured = { tall: .56, wide: .6 };
@@ -108,47 +103,7 @@ function Next({ label, onPress }) {
   );
 }
 
-const addressOf = file => (file.startsWith('file:') ? file : 'file://' + file);
-
-/** The year as a picture, to be sent as such, or in words. */
-function SharePage({ recap: { name, totals, seconds, artist, otherArtists, song, otherSongs }, room: { roomy, across, down }, onShare }) {
-  const pane = usePane();
-  const { color } = useFolioTheme();
-  const poster = useRef(null);
-  const [ready, setReady] = useState(!song);
-  const [state, setState] = useState('idle');
-  const width = Math.round(Math.min(roomy ? across * .42 : across, down * (roomy ? .96 : .66) * posterSize.width / posterSize.height));
-  const words = `Así suena tu ${totals.year}`;
-  const send = async () => {
-    setState('busy');
-    try {
-      const file = await captureRef(poster, { format: 'png', result: 'tmpfile', ...posterSize });
-      success();
-      await Sharing.shareAsync(addressOf(file), { mimeType: 'image/png', UTI: 'public.png', dialogTitle: words });
-      setState('idle');
-    } catch {
-      setState('failed');
-    }
-  };
-  return (
-    <View style={[ui.share, roomy && ui.beside]}>
-      <View style={ui.lifted}><View style={ui.sleeve}>
-        <RecapPoster posterRef={poster} width={width} year={totals.year} name={name} seconds={seconds} artists={artist ? [artist, ...otherArtists] : []} songs={song ? [song, ...otherSongs] : []} onReady={() => setReady(true)} />
-      </View></View>
-      <View style={[ui.words, roomy && ui.grow]}>
-        <Kicker>Tu {totals.year} en una imagen</Kicker>
-        <Big lines={roomy ? 3 : 1} size={fitting(words, { width: roomy ? across - width - spacing.xxxl : across, most: roomy ? Math.min(96, down * .24) : 56, least: 34, lines: roomy ? 2 : 1 })}>{words}</Big>
-        <View style={ui.actions}>
-          <ActionButton icon="share" strong disabled={!ready || state === 'busy'} onPress={send}>Compartir imagen</ActionButton>
-          <ActionButton label="Compartir como texto" onPress={onShare} style={pane && { backgroundColor: pane }}>Como texto</ActionButton>
-        </View>
-        {state === 'failed' ? <Text accessibilityRole="alert" style={[ui.failed, { color: color.ink }]}>No se pudo crear la imagen. Inténtalo de nuevo.</Text> : null}
-      </View>
-    </View>
-  );
-}
-
-function Story({ onClose, onPlay, onArtist, onShare, ...told }) {
+function Story({ onClose, onPlay, onArtist, ...told }) {
   const recap = useRecap(told);
   const { chapters } = recap;
   const { solidSurfaces, reduceMotion } = useFolioTheme();
@@ -212,8 +167,7 @@ function Story({ onClose, onPlay, onArtist, onShare, ...told }) {
           initialScrollIndex={turned.at} getItemLayout={(_, position) => ({ length: width, offset: width * position, index: position })} onScroll={onScroll} scrollEventThrottle={16} style={ui.pager}
           renderItem={({ item, index: position }) => (
             <Chapter width={width} height={height} position={position} here={position === at} lifts={lifts} low={Boolean(item.picture) && !roomy} frame={{ ...frame, paddingBottom: position === last ? base + spacing.sm : foot + spacing.xl }}>
-              {item.id === 'share' ? <SharePage recap={recap} room={room} onShare={onShare} />
-                : <RecapPage id={item.id} recap={recap} room={room} shown={position <= seen} onTouch={selection} onPlay={onPlay} onArtist={onArtist} />}
+              <RecapPage id={item.id} recap={recap} room={room} shown={position <= seen} onTouch={selection} onPlay={onPlay} onArtist={onArtist} />
             </Chapter>
           )} />
 
@@ -234,9 +188,8 @@ function Story({ onClose, onPlay, onArtist, onShare, ...told }) {
 
 /**
  * "Tu resumen", the listener's year as a story in a few chapters that take the whole screen, each in the colours of its picture. They
- * follow the finger, and the marks at the head and the button at the foot go to them too. The songs sound without leaving it, and the
- * last chapter is a picture to be sent. What the chapters say is in RecapPages; in the window of a computer they are passed with the
- * wheel and the keys (ListeningRecap.web.js).
+ * follow the finger, and the marks at the head and the button at the foot go to them too. The songs sound without leaving it.
+ * What the chapters say is in RecapPages; in the window of a computer they are passed with the wheel and the keys (ListeningRecap.web.js).
  */
 export function ListeningRecap({ visible, onClose, onArtist, ...recap }) {
   const { reduceMotion } = useFolioTheme();
@@ -263,7 +216,6 @@ export function ListeningRecap({ visible, onClose, onArtist, ...recap }) {
 
 const ui = StyleSheet.create({
   root: { flex: 1, overflow: 'hidden' },
-  grow: { flex: 1, minWidth: 0 },
   picture: { position: 'absolute', top: 0, right: 0, overflow: 'hidden' },
   light: { ...StyleSheet.absoluteFill, opacity: .8, transform: [{ scale: 1.3 }] },
   pager: { flex: 1 },
@@ -281,11 +233,4 @@ const ui = StyleSheet.create({
   next: { minHeight: touch.min, minWidth: 176 },
   nextInside: { gap: spacing.sm, paddingHorizontal: 18 },
   nextText: { fontSize: 15, lineHeight: 20, fontWeight: '700' },
-  share: { gap: spacing.xl },
-  beside: { flexDirection: 'row', alignItems: 'center', gap: spacing.xxxl },
-  words: { gap: spacing.md },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xs },
-  lifted: { alignSelf: 'center', borderRadius: 18, borderCurve: 'continuous', boxShadow: '0 12px 36px rgba(0, 0, 0, .34)' },
-  sleeve: { borderRadius: 18, borderCurve: 'continuous', overflow: 'hidden' },
-  failed: { fontSize: 15, lineHeight: 21, fontWeight: '500' },
 });

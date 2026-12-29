@@ -6,7 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { AmbientLight } from '../components/AmbientLight.js';
 import { ArtistWall } from '../components/ArtistWall.js';
 import { Artwork, artworkTone, CreatorAvatar } from '../components/Artwork.js';
-import { ActionButton, ButtonCapsule, EmptyState, IconButton, RoundAction, SectionHeader, TextTabs } from '../components/Controls.js';
+import { ActionButton, ButtonCapsule, EmptyState, IconButton, SectionHeader, TextTabs } from '../components/Controls.js';
 import { Columns, columnsFor, InColumns } from '../components/Columns.js';
 import { CoverTile } from '../components/CoverShelf.js';
 import { ListeningHalo } from '../components/ListeningHalo.js';
@@ -277,10 +277,7 @@ export const ProfileScreen = React.memo(function ProfileScreen({ library, summar
     [numberFormat.format(summary.plays), summary.plays === 1 ? 'reproducción' : 'reproducciones'],
     [numberFormat.format(summary.topArtists.length), summary.topArtists.length === 1 ? 'artista' : 'artistas'],
   ] : null;
-  const facts = figures?.map(([value, label]) => `${value} ${label}`).join(' · ') ?? null;
   const [recapOpen, setRecapOpen] = useState(false);
-  const share = () => nav.shareText([`${name} en Ondarco`, facts, topArtists[0] ? `Mi artista más escuchado: ${topArtists[0].name}` : null,
-    topTracks[0] ? `Mi canción más escuchada: ${topTracks[0].title} — ${topTracks[0].artist}` : null].filter(Boolean).join('\n'), name);
 
   const songsCount = count => `${numberFormat.format(count)} ${count === 1 ? 'canción' : 'canciones'}`;
   const last = library.history.reduce((latest, entry) => Math.max(latest, entry.lastPlayedAt ?? 0), 0);
@@ -297,11 +294,8 @@ export const ProfileScreen = React.memo(function ProfileScreen({ library, summar
   const ring = <ListeningHalo size={halo} profile={library.profile} days={library.listeningDays} now={now} track={heroTrack} wordsBelow={layout.largeText} onEdit={() => nav.openSettings('account')} />;
   const who = (
     <Who name={name} figures={figures} beside={beside} listed={beside && !layout.shortLandscape} width={three ? three.side : beside ? layout.contentWidth - halo - spacing.xxl : layout.contentWidth}>
-      {summary.plays ? <View style={ui.actions}>
-        {three ? <ActionButton hug icon="share" label="Compartir tu resumen de escucha" onPress={share}>Compartir</ActionButton> : <>
-          <ActionButton hug icon="star" strong onPress={() => setRecapOpen(true)}>Tu resumen</ActionButton>
-          <RoundAction icon="share" label="Compartir tu resumen de escucha" onPress={share} />
-        </>}
+      {summary.plays && !three ? <View style={ui.actions}>
+        <ActionButton hug icon="star" strong onPress={() => setRecapOpen(true)}>Tu resumen</ActionButton>
       </View> : null}
     </Who>
   );
@@ -343,7 +337,7 @@ export const ProfileScreen = React.memo(function ProfileScreen({ library, summar
 
       <ListeningRecap visible={recapOpen} onClose={() => setRecapOpen(false)} name={library.profile.name} summary={summary}
         days={library.listeningDays} topArtists={topArtists} topTracks={topTracks} songs={ranked} topGenre={ranks.genres[0]?.name} now={now} lying={layout.shortLandscape}
-        onPlay={song => nav.play(song, topTracks.length ? topTracks : [song])} onArtist={openArtist} onShare={share} />
+        onPlay={song => nav.play(song, topTracks.length ? topTracks : [song])} onArtist={openArtist} />
     </>
   );
 });

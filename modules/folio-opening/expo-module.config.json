@@ -1,0 +1,10 @@
+{
+  "platforms": ["ios", "android"],
+  "apple": {
+    "modules": ["FolioOpeningModule"],
+    "appDelegateSubscribers": ["FolioOpeningAppDelegateSubscriber"]
+  },
+  "android": {
+    "modules": ["fm.folio.opening.FolioOpeningModule"]
+  }
+}

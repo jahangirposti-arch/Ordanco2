@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The themes that follow the phone, while it is dark. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+  <style name="FolioOpening.SystemDark" parent="FolioOpening.Dark" tools:targetApi="31" />
+  <style name="FolioOpening.SystemAmoled" parent="FolioOpening.Amoled" tools:targetApi="31" />
+  <style name="FolioOpening.SystemSilver" parent="FolioOpening.Silver" tools:targetApi="31" />
+</resources>

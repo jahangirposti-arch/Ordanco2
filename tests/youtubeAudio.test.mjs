@@ -208,6 +208,14 @@ test('a gone upload is reported as such, while a withheld or mismatched answer o
     error => error.videoGone === true);
 });
 
+test('an audio nobody answers about is told from one that is withheld', async () => {
+  const ask = answer => getYouTubeAudio(videoId, { platform: 'ios', fetchImpl: async () => answer(), clients: audioClients });
+  await assert.rejects(ask(() => { throw new TypeError('Network request failed'); }), error => error.unreachable === true && !error.reached && !error.videoGone);
+  for (const answer of [() => new Response('', { status: 403 }), () => new Response('<html>'), () => Response.json({ playabilityStatus: { status: 'LOGIN_REQUIRED' } })]) {
+    await assert.rejects(ask(answer), error => error.name === 'YouTubeAudioUnavailable' && error.unreachable === false);
+  }
+});
+
 test('a working link from the first client plays without asking the other clients at all', async () => {
   const { fetchImpl, requests } = youtube({ players: { VISIONOS: playable([aac]), ANDROID_VR: playable([aac]), IOS: playable([aac]) },
     streams: { [aac.url]: 206 } });

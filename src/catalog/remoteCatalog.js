@@ -32,7 +32,7 @@ export function remotePlaceholder(id, pending) {
   const waiting = pending && providerId !== 'retired';
   const station = providerId === 'radio';
   return {
-    id, providerId, artist: name,
+    id, providerId: providerId ?? undefined, artist: name,
     ...(station ? { live: true, kind: 'station' } : {}),
     title: station ? (waiting ? 'Emisora de radio' : 'Emisora no disponible') : waiting ? `Pista de ${name}` : 'Pista no disponible',
     metadataPending: waiting,

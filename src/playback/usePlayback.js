@@ -3,27 +3,27 @@ import { isRunningInExpoGo } from 'expo';
 import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
-import { remoteCatalogId, remotePlaceholder, restoredTrack } from '../catalog/remoteCatalog.js';
-import { getRemoteTracks, getMusicProvider, localMusicProvider, PlaybackUnavailableError, resolvePlayback } from '../catalog/musicProvider.js';
-import { canAdvanceQueue, canContinueQueue, initialPlaybackQueue, normalizePlaybackQueue, playbackQueueReducer } from './playbackQueue.js';
+import { getRemoteTracks, getMusicProvider, localMusicProvider, PlaybackUnavailableError, recallTracks, resolvePlayback } from '../catalog/musicProvider.js';
+import { canAdvanceQueue, canContinueQueue, initialPlaybackQueue, playbackQueueReducer } from './playbackQueue.js';
 import { getMusicEntities, rememberMusicEntities } from '../library/deviceLibrary.js';
-import { keepCover } from '../library/videoThumbnails.js';
 import { orReserve } from '../services/reserveAudio.js';
 import { after, beat, every } from '../services/steadyTimer.js';
 import { isMatchedSong, isYouTubeRecording, playsFromYouTube } from '../services/youtubeData.js';
 import { forgetAudioLink, prepareYouTubeAudio, resolveYouTubeAudio } from '../services/youtubePlayback.js';
 import { clearAnimatedArtwork, showAnimatedArtwork } from './animatedArtwork.js';
+import { packSession, readSongs, refreshMetadata, sessionKey, sessionSongsKey, songsToAsk, songsToKeep, unpackSession } from './savedSession.js';
 import { sampleVideoListening } from './videoListening.js';
 import { getRecording } from '../services/musicBrainzService.js';
 
-const storageKey = 'folio.playback.v1';
 const saveInterval = 8000;
 const listenInterval = 8;
 const loadDeadline = 20000;
 const alternateSourceDelay = 6000;
-const metadataDeadline = 4500;
+// The songs nobody on the device knew are asked for with the app already open: nothing waits for them.
+const metadataDeadline = 15000;
 const metadataRetry = 15000;
 const nativeError = 'No se pudo reproducir. Inténtalo de nuevo.';
+const connectionError = 'No se pudo conectar para cargar la canción. Comprueba tu conexión e inténtalo de nuevo.';
 const emptyPhase = { revision: 0, name: 'idle', message: '', seconds: 0, format: null };
 const webPlayPermission = /user (agent|didn't interact)|user gesture|not allowed|notallowederror/i;
 const customMediaControls = Platform.OS !== 'android' || !isRunningInExpoGo();
@@ -252,100 +252,24 @@ function validSeconds(value) {
   return Number.isFinite(value) && value > 0 ? value : 0;
 }
 
-/** What is kept of the session. The songs of a private one (`unseen`) are not among those that were heard. */
-function packSession(session, seconds, duration, ended, unseen) {
-  const { current, order, shuffle, upNext } = session;
-  const [history, heard] = [session.history, session.heard].map(tracks => (unseen.size ? tracks.filter(track => !unseen.has(track.id)) : tracks));
-  if (!current && !history.length && !order.length && !upNext.length && !shuffle) return null;
-  const toId = track => track.id;
-  return JSON.stringify({
-    current: current ? toId(current) : null,
-    history: history.slice(-100).map(toId),
-    heard: heard.map(toId),
-    order: order.map(toId),
-    upNext: upNext.map(toId),
-    // Which songs of the queue were put there by hand, or recommended, for its sections (queueSections).
-    marks: Object.fromEntries(['queued', 'recommended', 'blended'].map(mark => [mark, upNext.filter(track => track[mark]).map(toId)])),
-    shuffle,
-    seconds: ended ? 0 : seconds,
-    duration: current?.providerId === 'audius' || current?.live ? 0 : duration,
-  });
+const readSession = () => Promise.all([AsyncStorage.getItem(sessionKey), AsyncStorage.getItem(sessionSongsKey).catch(() => null)]);
+/** The session as it was when the app opened, read while the app gets ready, for the first player that asks for it. @type {ReturnType<typeof readSession> | null} */
+let early = readSession();
+early.catch(() => {});
+
+function takeSession() {
+  const read = early ?? readSession();
+  early = null;
+  return read;
 }
 
 async function fetchRestoredMetadata(ids, controller) {
   const timeout = setTimeout(() => controller.abort(), metadataDeadline);
   try {
-    return await getRemoteTracks(ids, controller.signal);
+    return await getRemoteTracks(ids, controller.signal, { all: true });
   } finally {
     clearTimeout(timeout);
   }
-}
-
-async function unpackSession(raw, localTracks, knownTracks, controller) {
-  const stored = JSON.parse(raw);
-  if (!stored || typeof stored !== 'object') return null;
-  const localById = new Map(localTracks.map(track => [track.id, track]));
-  const ids = [stored.current, ...['history', 'order', 'upNext', 'heard'].flatMap(key => Array.isArray(stored[key]) ? stored[key] : [])];
-  const videoIds = [...new Set(ids.filter(id => isYouTubeRecording({ id })))];
-  if (videoIds.length) {
-    for (const entry of await getMusicEntities(videoIds).catch(() => [])) localById.set(entry.id, entry);
-  }
-  const remoteIds = new Set(ids.filter(id => {
-    const provider = remoteCatalogId(id);
-    return provider && provider !== 'retired' && !isYouTubeRecording({ id });
-  }));
-  let remoteTracks = [];
-  let metadataPending = false;
-  if (remoteIds.size) {
-    try {
-      remoteTracks = await fetchRestoredMetadata([...remoteIds], controller);
-    } catch {
-      metadataPending = true;
-    }
-  }
-  const remoteById = new Map(remoteTracks.map(track => [track.id, track]));
-  const knownById = new Map();
-  for (const track of knownTracks) knownById.set(track.id, keepCover(track, knownById.get(track.id)));
-  const getTrack = id => {
-    if (typeof id !== 'string') return null;
-    return remoteIds.has(id) ? restoredTrack(id, remoteById.get(id), knownById.get(id), metadataPending) : localById.get(id) ?? null;
-  };
-  const getTracks = ids => Array.isArray(ids) ? ids.map(getTrack).filter(Boolean) : [];
-  const marked = Object.entries(stored.marks && typeof stored.marks === 'object' ? stored.marks : {})
-    .filter(([mark, ids]) => ['queued', 'recommended', 'blended'].includes(mark) && Array.isArray(ids)).map(([mark, ids]) => [mark, new Set(ids)]);
-  const withMarks = track => {
-    const own = marked.filter(([, ids]) => ids.has(track.id));
-    return own.length ? { ...track, ...Object.fromEntries(own.map(([mark]) => [mark, true])) } : track;
-  };
-  const current = getTrack(stored.current);
-  const duration = validSeconds(current?.duration) || validSeconds(stored.duration);
-  return {
-    session: {
-      current: current && duration ? { ...current, duration } : current,
-      history: getTracks(stored.history),
-      heard: Array.isArray(stored.heard) ? getTracks(stored.heard) : undefined,
-      order: getTracks(stored.order),
-      upNext: getTracks(stored.upNext).map(withMarks),
-      shuffle: stored.shuffle === true,
-    },
-    seconds: validSeconds(stored.seconds),
-  };
-}
-
-function refreshMetadata(session, tracks, ids) {
-  const byId = new Map(tracks.map(track => [track.id, track]));
-  const refresh = track => track?.metadataPending && ids.has(track.id)
-    ? byId.get(track.id) ?? remotePlaceholder(track.id, false)
-    : track;
-  const refreshed = normalizePlaybackQueue({
-    ...session,
-    current: refresh(session.current),
-    history: session.history.map(refresh),
-    heard: session.heard.map(refresh),
-    order: session.order.map(refresh),
-    upNext: session.upNext.map(refresh),
-  });
-  return { ...refreshed, repeat: session.repeat, revision: session.revision };
 }
 
 function metadataFor(track, coverAddress) {
@@ -448,7 +372,9 @@ export function usePlayback({
   const sleepRef = useRef(null);
   const pauseRef = useRef(() => {});
   const waitingForCatalog = finishedRevision === session.revision && (
-    session.upNext[0]?.metadataPending || ((session.upNext.length > 0 || autoplay) && session.heard.some(track => track.metadataPending))
+    session.upNext[0]?.metadataPending
+    // YouTube's songs are played by their id, whatever they are called: the music never stops for one that was already heard.
+    || ((session.upNext.length > 0 || autoplay) && session.heard.some(track => track.metadataPending && track.providerId !== 'youtube'))
   );
   const playbackRevision = session.revision;
   // A player reports as its time runs, so one that waits and is stopped meanwhile (from the Lock Screen, by a call) says
@@ -472,6 +398,11 @@ export function usePlayback({
   const mounted = useRef(false);
   const lastEnqueued = useRef(undefined);
   const storedVideoQueue = useRef(null);
+  // The songs whose details are kept with the session, those to look at again once there is a connection, and when the
+  // catalogues were last asked about them.
+  const keptSongs = useRef(new Set());
+  const toCheck = useRef(new Set());
+  const metadataAskedAt = useRef(0);
   // What calls off the next save, while there is one.
   const saveTimeout = useRef(null);
   const writes = useRef(Promise.resolve());
@@ -622,18 +553,26 @@ export function usePlayback({
     const ended = isObserved && active.ended;
     const payload = packSession(current, seconds, duration, ended, unseen.current);
     // In a private session what was kept stays as it was before it. An empty player leaves nothing to tell.
-    if (lastEnqueued.current === payload || (payload !== null && options.current.isPrivate())) return;
+    if (payload !== null && options.current.isPrivate()) return;
+    const songs = payload === null ? null : songsToKeep(current, unseen.current, options.current.knownTracks, keptSongs.current);
+    if (lastEnqueued.current === payload && !songs) return;
     lastEnqueued.current = payload;
+    if (songs || payload === null) keptSongs.current = new Set(songs?.map(track => track.id));
     writes.current = writes.current.then(async () => {
       try {
-        if (payload === null) await AsyncStorage.removeItem(storageKey);
-        else {
+        if (payload === null) {
+          await AsyncStorage.removeItem(sessionKey);
+          await AsyncStorage.removeItem(sessionSongsKey);
+        } else {
           if (storedVideoQueue.current !== current) {
             const videos = [...current.order, ...current.upNext, ...current.history, ...current.heard, current.current].filter(isYouTubeRecording);
             if (videos.length) await rememberMusicEntities([...new Map(videos.map(entry => [entry.id, entry])).values()]);
             storedVideoQueue.current = current;
           }
-          await AsyncStorage.setItem(storageKey, payload);
+          // What the songs are goes first, so that the session never comes back with one the device does not know. Without room
+          // for them the session is kept all the same.
+          if (songs) await AsyncStorage.setItem(sessionSongsKey, JSON.stringify(songs)).catch(() => {});
+          await AsyncStorage.setItem(sessionKey, payload);
         }
       } catch {
         if (lastEnqueued.current === payload) lastEnqueued.current = undefined;
@@ -733,14 +672,19 @@ export function usePlayback({
   useEffect(() => {
     if (!libraryReady || readyRef.current) return undefined;
     let active = true;
-    const controller = new AbortController();
-    AsyncStorage.getItem(storageKey).then(async raw => {
+    // Only what is on the device: the song you left is there as soon as the app is, with the network slow or gone.
+    takeSession().then(async ([raw, kept]) => {
       if (!active) return;
       lastEnqueued.current = raw;
+      const songs = readSongs(kept);
+      keptSongs.current = new Set(songs.map(track => track.id));
       // With "Reanudar al abrir" off, the app starts with an empty player.
       if (!raw || !restoreSession) return;
-      const restored = await unpackSession(raw, options.current.localTracks, options.current.knownTracks, controller);
-      if (active && restored) dispatchQueue({ type: 'restore', ...restored });
+      const { localTracks, knownTracks } = options.current;
+      const restored = await unpackSession(raw, { songs, localTracks, knownTracks, findRecordings: getMusicEntities, recall: recallTracks });
+      if (!active || !restored) return;
+      toCheck.current = new Set(restored.toCheck);
+      dispatchQueue({ type: 'restore', session: restored.session, seconds: restored.seconds });
     }).catch(() => {
       // A storage error or an invalid saved session still allows new playback.
     }).finally(() => {
@@ -749,10 +693,7 @@ export function usePlayback({
       setReady(true);
       saveSession();
     });
-    return () => {
-      active = false;
-      controller.abort();
-    };
+    return () => { active = false; };
   }, [dispatchQueue, libraryReady, saveSession, restoreSession]);
 
   useEffect(() => {
@@ -760,9 +701,8 @@ export function usePlayback({
   }, [autoplay, cancelRecommendation]);
 
   useEffect(() => {
-    const pendingTracks = [session.current, ...session.history, ...session.upNext, ...session.order, ...session.heard];
-    const ids = new Set(pendingTracks.filter(track => track?.metadataPending).map(track => track.id));
-    if (!ids.size) return undefined;
+    const ids = songsToAsk(session, toCheck.current);
+    if (!ids.length) return undefined;
     let disposed = false;
     let controller = null;
     let timer = null;
@@ -770,19 +710,31 @@ export function usePlayback({
       if (disposed || controller || (!waitingForCatalog && AppState.currentState && AppState.currentState !== 'active')) return;
       clearTimeout(timer);
       controller = new AbortController();
-      fetchRestoredMetadata([...ids], controller).then(tracks => {
-        if (!disposed) dispatchQueue({ type: 'refresh-metadata', tracks, ids });
+      metadataAskedAt.current = Date.now();
+      fetchRestoredMetadata(ids, controller).then(tracks => {
+        controller = null;
+        if (disposed) return;
+        toCheck.current = new Set();
+        dispatchQueue({ type: 'refresh-metadata', tracks, ids: new Set(ids) });
       }).catch(() => {
+        controller = null;
         if (!disposed) timer = setTimeout(retry, metadataRetry);
-      }).finally(() => { controller = null; });
+      });
     }
-    timer = setTimeout(retry, metadataRetry);
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'active') retry();
     });
+    // At once when the app opens; what could not be answered, a while later.
+    const wait = metadataAskedAt.current + metadataRetry - Date.now();
+    if (wait > 0) timer = setTimeout(retry, wait);
+    else retry();
     return () => {
       disposed = true;
-      controller?.abort();
+      if (controller) {
+        // The queue changed before the answer came: it is asked for again with the new one.
+        controller.abort();
+        metadataAskedAt.current = 0;
+      }
       clearTimeout(timer);
       subscription.remove();
     };
@@ -940,7 +892,8 @@ export function usePlayback({
         if (!isCurrent() || controller.signal.aborted) return;
         stopDeadline();
         stopAlternate();
-        if (playsFromYouTube(track) && error?.name === 'YouTubeAudioUnavailable') {
+        // Without a connection there is no video to go to: it is said, and the song can be tried again.
+        if (playsFromYouTube(track) && error?.name === 'YouTubeAudioUnavailable' && !error.unreachable) {
           fallBackToVideo(revision, seconds, error.message);
           return;
         }
@@ -948,7 +901,7 @@ export function usePlayback({
         player.pause();
         player.replace(null);
         player.clearLockScreenControls();
-        const message = error?.name === 'PlaybackUnavailableError' ? error.message : nativeError;
+        const message = error?.name === 'PlaybackUnavailableError' ? error.message : error?.unreachable ? connectionError : nativeError;
         updatePhase(revision, 'failed', seconds, message);
       }
     }

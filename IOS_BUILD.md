@@ -7,7 +7,7 @@ Ondarco is an Expo (React Native) app, so iOS uses Expo's own native build, not 
 | Step | Where | What happens |
 | --- | --- | --- |
 | 1 | [.github/workflows/build-ios.yml](.github/workflows/build-ios.yml) | Manual run on `macos-26-intel` (default) or `macos-26` (Apple Silicon, chosen in the run form) with the image's default stable Xcode, Node 24 and `npm ci` (which also applies [patches/expo-audio+58.0.12.patch](patches/expo-audio+58.0.12.patch)). Lint, typecheck and unit tests run first, on Linux: the Mac only starts if they pass. |
-| 2 | [scripts/build-unsigned-ipa.sh](scripts/build-unsigned-ipa.sh) | `expo prebuild --platform ios` generates `ios/` from [app.json](app.json), the config plugins and [modules/folio-audio-route](modules/folio-audio-route). `ios/` is generated every time and never committed. |
+| 2 | [scripts/build-unsigned-ipa.sh](scripts/build-unsigned-ipa.sh) | `expo prebuild --platform ios` generates `ios/` from [app.json](app.json), the config plugins and the native modules in [modules/](modules). `ios/` is generated every time and never committed. |
 | 3 | same | Entitlements audit, `pod install`, workspace and scheme detection. |
 | 4 | same | `xcodebuild` Release for `generic/platform=iOS`, `ARCHS=arm64`, with `CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""`. Hermes bytecode and assets are embedded (`main.jsbundle`), so no Metro server is needed. |
 | 5 | same | `Payload/Ondarco.app` → `Ondarco-<version>-<run>-unsigned.ipa`. Then it checks: executable and `Info.plist` present, arm64 only, iOS **device** platform (not simulator), JS bundle embedded, every framework has an arm64 slice, and no signature. |

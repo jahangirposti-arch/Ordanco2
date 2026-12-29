@@ -514,13 +514,32 @@ export async function getSong(videoId, options) {
   return songs.find(song => song.externalId === videoId) ?? null;
 }
 
+/** How many songs are asked for at once. */
+export const songsPerRequest = 100;
+
+/**
+ * One request for many songs. YouTube Music refuses all of them when a single one does not exist, so then each half is asked
+ * for on its own, until it is found; `left.splits` is how many times that is done.
+ */
+async function askSongs(ids, options, left) {
+  try {
+    return parseUpNext(await musicRequest('music/get_queue', { videoIds: ids }, options));
+  } catch (error) {
+    // It says 404 or, for the very same songs, 500.
+    if (error?.status !== 404 && error?.status !== 500) throw error;
+    if (ids.length === 1 || left.splits <= 0) return [];
+    left.splits--;
+    const half = Math.ceil(ids.length / 2);
+    return [...await askSongs(ids.slice(0, half), options, left), ...await askSongs(ids.slice(half), options, left)];
+  }
+}
+
 /** The details of many songs at once, in the order of `videoIds`; a song YouTube Music no longer has is left out. */
 export async function getSongs(videoIds, options) {
-  const ids = videoIds.filter(isVideoId);
+  const ids = [...new Set(videoIds.filter(isVideoId))];
   const songs = new Map();
-  for (let start = 0; start < ids.length; start += 100) {
-    const page = parseUpNext(await musicRequest('music/get_queue', { videoIds: ids.slice(start, start + 100) }, options));
-    for (const song of page) songs.set(song.externalId, song);
+  for (let start = 0; start < ids.length; start += songsPerRequest) {
+    for (const song of await askSongs(ids.slice(start, start + songsPerRequest), options, { splits: 40 })) songs.set(song.externalId, song);
   }
   return ids.map(id => songs.get(id)).filter(Boolean);
 }

@@ -1,15 +1,12 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { captureRef } from 'react-native-view-shot';
 import Animated, { FadeIn, FadeInLeft, FadeInRight } from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useWindowInk } from '../app/windowInk.js';
-import { windows } from '../app/windows.js';
 import { artworkTone, pictureSource } from '../components/Artwork.js';
-import { ActionButton } from '../components/Controls.js';
 import { glide } from '../components/glide.js';
 import { DeskKey, inTitle, keyRadius } from '../desk/DeskKey.js';
 import { useSteps } from '../desk/recapSteps.js';
@@ -17,9 +14,7 @@ import { FolioTheme, useFolioTheme } from '../theme/appearance.js';
 import { OnDark } from '../theme/OnDark.js';
 import { usePictureTheme } from '../theme/pictureTone.js';
 import { alpha, curves, durations, spacing, type } from '../theme/tokens.js';
-import { Big, Kicker, Line, RecapPage, useRecap } from './RecapPages.js';
-import { fitting } from './recapFigures.js';
-import { posterSize, RecapPoster } from './RecapPoster.js';
+import { RecapPage, useRecap } from './RecapPages.js';
 
 // From this width on the picture is beside the words; in a narrower window, over them.
 const roomyFrom = 860;
@@ -45,47 +40,6 @@ function Backdrop({ shown, picture, light, roomy, width, height }) {
   );
 }
 
-/** The year as a picture that is copied, to be pasted in a conversation, or saved. */
-function Share({ height, wide, roomy, scale, recap: { name, totals, seconds, artist, otherArtists, song, otherSongs }, onShare }) {
-  const { color } = useFolioTheme();
-  const { year } = totals;
-  const poster = useRef(null);
-  const [ready, setReady] = useState(!song);
-  const [busy, setBusy] = useState(false);
-  const [told, setTold] = useState('');
-  const width = Math.round(Math.min(wide * (roomy ? .42 : 1), height * posterSize.width / posterSize.height));
-  const besides = roomy ? wide - width - spacing.xxxl : wide;
-  const draw = () => captureRef(poster, { format: 'png', ...posterSize });
-  const send = async (task, said) => {
-    setBusy(true);
-    setTold('');
-    const done = await task().catch(() => null);
-    setTold(done === null ? 'No se pudo crear la imagen. Inténtalo de nuevo.' : done === false ? '' : said);
-    setBusy(false);
-  };
-  const copy = () => send(async () => { await windows.copyImage(await draw()); }, 'Imagen copiada. Pégala donde quieras.');
-  const save = () => send(async () => windows.saveAs(await draw(), `Mi ${year} en Ondarco.png`), 'Imagen guardada.');
-  return (
-    <View style={[ui.halves, !roomy && ui.stacked]}>
-      {/* The picture is drawn at the size it has on the screen, for it to be copied as it is seen. */}
-      <View style={[ui.sleeve, { width: Math.round(width * scale), zoom: 1 / scale }]}>
-        <RecapPoster posterRef={poster} width={Math.round(width * scale)} year={year} name={name} seconds={seconds} artists={artist ? [artist, ...otherArtists] : []} songs={song ? [song, ...otherSongs] : []} onReady={() => setReady(true)} />
-      </View>
-      <View style={[ui.words, roomy && ui.grow]}>
-        <Kicker>Tu {year} en una imagen</Kicker>
-        <Big size={fitting(`Así suena tu ${year}`, { width: besides, most: roomy ? Math.min(132, height * .24) : 56, least: 36 })}>Así suena tu {year}</Big>
-        <Line large>Cópiala y pégala en un chat, o guárdala en el ordenador.</Line>
-        <View style={ui.actions}>
-          <ActionButton icon="copy" strong disabled={!ready || busy} onPress={copy}>Copiar imagen</ActionButton>
-          <ActionButton icon="download" disabled={!ready || busy} onPress={save} style={{ backgroundColor: alpha(color.ink, .14) }}>Guardar imagen</ActionButton>
-          <ActionButton icon="type" style={{ backgroundColor: alpha(color.ink, .14) }} onPress={() => { onShare(); setTold('Texto copiado. Pégalo donde quieras.'); }}>Copiar como texto</ActionButton>
-        </View>
-        <Text accessibilityLiveRegion="polite" style={[ui.line, ui.told]}>{told}</Text>
-      </View>
-    </View>
-  );
-}
-
 /** The chapters of the story, over the page: where one is, and any of them at a press. In a narrow window only how many there are. */
 function Chapters({ chapters, at, named, onGo }) {
   const { color, styles } = useFolioTheme();
@@ -105,7 +59,7 @@ function Chapters({ chapters, at, named, onGo }) {
   );
 }
 
-function Story({ onClose, onPlay, onArtist, onShare, ...told }) {
+function Story({ onClose, onPlay, onArtist, ...told }) {
   const recap = useRecap(told);
   const { chapters } = recap;
   const { solidSurfaces, reduceMotion } = useFolioTheme();
@@ -151,8 +105,7 @@ function Story({ onClose, onPlay, onArtist, onShare, ...told }) {
 
         <Animated.View key={chapter.id} entering={(reduceMotion ? FadeIn.duration(durations.fast) : way > 0 ? FadeInRight.duration(380) : FadeInLeft.duration(380)).easing(curves.easeOut)} style={ui.stage}>
           <ScrollView style={[ui.scroller, { zoom: scale }]} contentContainerStyle={[ui.page, !roomy && Boolean(chapter.picture) && ui.low, { paddingHorizontal: side / scale }]}>
-            {chapter.id === 'share' ? <Share height={Math.round(down * (roomy ? .94 : .62))} wide={across} roomy={roomy} scale={scale} recap={recap} onShare={onShare} />
-              : <RecapPage id={chapter.id} recap={recap} room={room} onPlay={onPlay} onArtist={onArtist} />}
+            <RecapPage id={chapter.id} recap={recap} room={room} onPlay={onPlay} onArtist={onArtist} />
           </ScrollView>
         </Animated.View>
 
@@ -173,8 +126,7 @@ function Story({ onClose, onPlay, onArtist, onShare, ...told }) {
 /**
  * "Tu resumen" in the window of a computer: the listener's year as a story in a few chapters that take the whole window, each in the
  * colours of its picture. One goes through them with the wheel, the arrows, the button at the foot or the names above. The songs sound
- * without leaving it, and the last chapter is a picture to be pasted or saved. What the chapters say is in RecapPages; on a phone they
- * follow the finger (ListeningRecap.js).
+ * without leaving it. What the chapters say is in RecapPages; on a phone they follow the finger (ListeningRecap.js).
  */
 export function ListeningRecap({ visible, onClose, onArtist, ...recap }) {
   const { reduceMotion } = useFolioTheme();
@@ -187,7 +139,6 @@ export function ListeningRecap({ visible, onClose, onArtist, ...recap }) {
 
 const ui = StyleSheet.create({
   root: { flex: 1, overflow: 'hidden' },
-  grow: { flex: 1, minWidth: 0 },
   eases: /** @type {any} */ ({ transitionProperty: 'opacity', transitionDuration: '520ms', transitionTimingFunction: 'ease-in-out' }),
   gone: { opacity: 0 },
   picture: { position: 'absolute', top: 0, right: 0, overflow: 'hidden' },
@@ -207,14 +158,7 @@ const ui = StyleSheet.create({
   scroller: /** @type {any} */ ({ flex: 1, maskImage: `linear-gradient(to bottom, #000 calc(100% - ${dissolves}px), transparent)` }),
   page: { flexGrow: 1, justifyContent: 'center', paddingTop: spacing.sm, paddingBottom: dissolves },
   low: { justifyContent: 'flex-end' },
-  halves: { flexDirection: 'row', alignItems: 'center', gap: spacing.xxxl },
-  stacked: { flexDirection: 'column', alignItems: 'stretch', gap: spacing.xl },
-  words: { gap: spacing.md },
   kicker: { ...type.kicker, fontSize: 12, lineHeight: 16 },
-  line: { fontSize: 15, lineHeight: 21, fontWeight: '500' },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm, marginBottom: spacing.sm },
-  sleeve: { borderRadius: 18, borderCurve: 'continuous', overflow: 'hidden', alignSelf: 'center', boxShadow: '0 12px 36px rgba(0, 0, 0, .34)' },
-  told: { color: '#F6F2EB', minHeight: 21 },
   foot: { height: footer, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   next: { height: 42, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: 18, borderRadius: keyRadius + 2 },
   nextText: { fontSize: 15, lineHeight: 20, fontWeight: '700' },

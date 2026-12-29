@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { lastPress, menuGutter, menuPlace, notePress } from '../src/components/menuPlace.js';
-import { shareMessage, totalDuration } from '../src/library/playlistText.js';
+import { totalDuration } from '../src/library/playlistText.js';
 import { playsFrom } from '../src/playback/nowPlaying.js';
 import { ringTurn } from '../src/playback/ringTurn.js';
 import { recordingIndex } from '../src/playback/recordingIdentity.js';
@@ -65,16 +65,6 @@ test('the length of a list is only said when every song says its own', () => {
   assert.equal(totalDuration([{ duration: 3600 }, { duration: 300 }]), '1 h 5 min');
   assert.equal(totalDuration([{ duration: 200 }, {}]), null);
   assert.equal(totalDuration([]), null);
-});
-
-test('a playlist as text lists its first forty songs and says how many are left', () => {
-  const tracks = Array.from({ length: 43 }, (_, index) => ({ title: `Canción ${index + 1}`, artist: 'Alguien', audiusUrl: index ? undefined : 'https://audius.co/a' }));
-  const lines = shareMessage('Mi lista', tracks, undefined).split('\n');
-  assert.equal(lines[0], 'Mi lista');
-  assert.ok(lines.includes('1. Canción 1 — Alguien https://audius.co/a'));
-  assert.ok(lines.includes('40. Canción 40 — Alguien'));
-  assert.equal(lines.at(-1), '… y 3 más');
-  assert.ok(!lines.some(line => line.startsWith('41.')));
 });
 
 test('the ring of the mini player fills one half and then the other, and never goes past the whole of it', () => {

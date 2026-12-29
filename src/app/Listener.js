@@ -1,5 +1,5 @@
 import React, { startTransition, useCallback, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, Dimensions, BackHandler, Keyboard, KeyboardAvoidingView, Linking, Platform, RefreshControl, ScrollView, Share, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, AppState, Dimensions, BackHandler, Keyboard, KeyboardAvoidingView, Linking, Platform, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { AlertHost, showAlert } from '../components/AppAlert.js';
 import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -660,12 +660,6 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   const trackFor = useCallback(id => tracksById.get(id) ?? library.history.find(entry => entry.track.id === id)?.track ?? { id },
     [tracksById, library.history]);
 
-  const shareText = useCallback((message, title) => {
-    // On Windows it is copied, which nobody would notice.
-    Share.share({ message, title }).then(result => { if (result?.action === 'copiedAction') setFeedback('Copiado. Pégalo donde quieras compartirlo.'); },
-      () => setFeedback('No se pudo abrir el menú de compartir.'));
-  }, []);
-
   const activateTab = useCallback(next => {
     if (next === tab) return;
     const from = tabs.findIndex(item => item.id === tab);
@@ -932,7 +926,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
     setDialog(null);
   }, []);
   const { showSongMenu, showEntryMenu, folderSheet, saveMix, playEntry } = useEntryMenus({ library, actions, savedIndex, setPreference, onFeedback: setFeedback, queueSong, saveSong, enqueueAll,
-    play, shufflePlay, playRadio, shareText, showDialog, openCreator });
+    play, shufflePlay, playRadio, showDialog, openCreator });
   const showTrackOptions = useCallback(entry => showSongMenu(entry), [showSongMenu]);
   // On a computer one goes back and forth among the pages, as in a browser.
   const trail = useTrail({ tab, stack: stacks[tab],
@@ -1139,20 +1133,18 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   // The options open over Now Playing itself. Only an option that goes somewhere else in the app closes the player.
   const playerOptions = useCallback(entry => {
     const onDrive = windows ? openRoom : () => showPlayerPage('drive');
-    const link = entry.audiusUrl ?? entry.creditUrl ?? entry.youtubeUrl;
     showMenu(`Opciones de ${entry.title}`, [
       { icon: 'add-circle-outline', label: 'Añadir a una playlist', disabled: !editable, onPress: () => showDialog('add', { track: entry, direct: true }) },
       hasAlbumPage(entry) && { icon: 'disc-outline', label: 'Ir al álbum', onPress: () => openCollection(albumOf(entry)) },
       entry.creatorId && { icon: 'person-outline', label: 'Ir al artista', onPress: () => openCreator({ id: entry.creatorId, name: entry.artist,
         handle: entry.creatorHandle, verified: entry.creatorVerified, providerId: entry.providerId }) },
-      link && { icon: 'share-outline', label: 'Compartir', onPress: () => shareText(`${entry.title} — ${entry.artist ?? ''}\n${link}`, entry.title) },
       canHide(entry) && { icon: isHidden(entry) ? 'thumbs-down' : 'thumbs-down-outline', label: isHidden(entry) ? 'Volver a recomendar' : 'No recomendar', active: isHidden(entry),
         disabled: !editable, onPress: () => toggleHidden(entry) },
       windows ? { icon: 'tv-outline', label: 'Modo sala', onPress: onDrive } : { icon: 'car-sport-outline', label: 'Modo coche', onPress: onDrive },
       windows ? { icon: 'browsers-outline', label: 'Disco flotante', onPress: openDisc } : { icon: 'moon-outline', label: 'Modo mesilla', onPress: openNightstand },
       { icon: 'ellipsis-horizontal', label: 'Más opciones', onPress: () => showDialog('actions', { track: entry, onDrive }) },
     ]);
-  }, [canHide, editable, isHidden, openCollection, openCreator, openDisc, openNightstand, openRoom, shareText, showDialog, showPlayerPage, toggleHidden]);
+  }, [canHide, editable, isHidden, openCollection, openCreator, openDisc, openNightstand, openRoom, showDialog, showPlayerPage, toggleHidden]);
 
   function scheduleTrack(type, entry) {
     queueSong(entry, type === 'play-next');
@@ -1182,7 +1174,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   // What the screens can do. It is the same object from beginning to end, so that nothing is drawn again because of it.
   const playerDoes = useHandlers({ onSaveQueue: saveQueue, onOptions: playerOptions, onBack: backFromPlayer });
   const does = useHandlers({
-    play, shufflePlay, enqueueAll, shareText, openCreator, openCollection, openMix, openGenre, openPlaylist, openFolder, openHistory,
+    play, shufflePlay, enqueueAll, openCreator, openCollection, openMix, openGenre, openPlaylist, openFolder, openHistory,
     openLibrarySection, browseOnline, browseRadio, searchFor, showDialog, showTrackOptions, showEntryMenu, playEntry, goBack, selectTab, selectDockTab, selectDeskTab, addFiles, changeTheme, setPreference,
     deleteImported, deleteAllImports, removeFromHistory, toggleHidden, openSettings,
     openMusicBrainz, playMusicBrainz, openShelves, playRadio, playWave, openPlayer: presentPlayer, smartShuffle, saveMix, folderSheet, importPlaylist: importLinkedPlaylist, scanPlaylist, importSongFile, startPicking, prepare, openDiscover, openNightstand,

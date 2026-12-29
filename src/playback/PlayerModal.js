@@ -193,15 +193,12 @@ function PlayerPage({ audio, radio, page, saved, editable, onSaveQueue, onBack, 
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const { track, canNext, skip } = audio;
-  // The song whose lyrics are being turned into a picture.
-  const [lyricsPicture, setLyricsPicture] = useState(null);
   const onLyrics = page === 'lyrics' && Boolean(track);
-  const pickingLyrics = onLyrics && lyricsPicture === track.id;
   // On a phone the lyrics and the queue open inside the player, under its cover (PlayerScreen), and in the window of a computer
   // beside it (DeskPlayer); anywhere else they are pages.
   const desk = Boolean(track) && layout.deskPlayer && !audio.videoMode;
   const staged = Boolean(track) && !desk && layout.stagedPlayer && !audio.videoMode;
-  const inside = (staged || desk) && !pickingLyrics && (page === 'lyrics' || page === 'queue');
+  const inside = (staged || desk) && (page === 'lyrics' || page === 'queue');
   const pane = inside && (page === 'queue' || mayHaveLyrics(track)) ? page : null;
   const showingTrack = (page === 'player' || inside) && track;
   const returnsToPlayer = !!track && !showingTrack;
@@ -244,7 +241,7 @@ function PlayerPage({ audio, radio, page, saved, editable, onSaveQueue, onBack, 
   const header = (
     /* Both header controls share one glass container, so iOS renders them with a single backdrop. */
     <GlassGroup spacing={0} style={[styles.masthead, styles.playerMasthead, layout.desk && ui.headerDesk, lying && ui.headerLying, { paddingHorizontal: layout.gutter - 4 }]}>
-      {returnsToPlayer ? <GlassButton icon="chevron-left" iconSize={22} variant={glassVariant} label="Volver al reproductor" onPress={pickingLyrics ? () => setLyricsPicture(null) : onBack} />
+      {returnsToPlayer ? <GlassButton icon="chevron-left" iconSize={22} variant={glassVariant} label="Volver al reproductor" onPress={onBack} />
         : lying ? null : layout.desk ? <GlassButton icon="chevron-down" iconSize={22} variant={glassVariant} label="Volver a la app" onPress={onLeaving} />
           : <View style={styles.iconButton} />}
       {/* The page names itself in the identity's mono label, as the covers' tags do. Over a cover, which often has words of its own, only for screen readers. */}
@@ -254,9 +251,7 @@ function PlayerPage({ audio, radio, page, saved, editable, onSaveQueue, onBack, 
         </Text>}
       {/* The song's options sit beside its title; only the video player keeps them up here. */}
       {showingTrack && audio.videoMode ? <GlassButton icon="more-horizontal" iconSize={22} variant={glassVariant} label="Opciones de canción"
-        onPress={() => onOptions(track)} /> : onLyrics ? <GlassButton icon={pickingLyrics ? 'align-left' : 'image'} iconSize={20} variant={glassVariant}
-        label={pickingLyrics ? 'Volver a la letra' : 'Compartir la letra como imagen'} onPress={() => setLyricsPicture(pickingLyrics ? null : track.id)} />
-        : lying ? null : <View style={styles.iconButton} />}
+        onPress={() => onOptions(track)} /> : lying ? null : <View style={styles.iconButton} />}
     </GlassGroup>
   );
   // The whole page can be dragged down. Over a video, a web page with touches of its own, only its header; over the lyrics or
@@ -272,7 +267,7 @@ function PlayerPage({ audio, radio, page, saved, editable, onSaveQueue, onBack, 
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         <GlassTarget targetRef={backdrop} style={[StyleSheet.absoluteFill, { backgroundColor: color.paper }]}>
           <AmbientBackground track={track} source={backdropSource} large={largeSource} edgeToEdge={edgeToEdge} immersive={immersive} playing={audio.status.playing}
-            shade={inRoom ? 'lyrics' : driving ? 'drive' : onLyrics && !pickingLyrics ? 'lyrics' : pane || !showingTrack ? 'text' : 'cover'} swipe={swipe} />
+            shade={inRoom ? 'lyrics' : driving ? 'drive' : onLyrics ? 'lyrics' : pane || !showingTrack ? 'text' : 'cover'} swipe={swipe} />
         </GlassTarget>
       </View>
       <SafeAreaView style={styles.grow}>
@@ -290,7 +285,7 @@ function PlayerPage({ audio, radio, page, saved, editable, onSaveQueue, onBack, 
             volume={volume} audio={audio} layout={layout} saved={saved} editable={editable} onSave={onSave} onPage={onPage} coverRef={setFramedCover} onOptions={onOptions} crossfade={crossfade}
             onOpenCreator={() => onOpenCreator({ id: track.creatorId, name: track.artist, handle: track.creatorHandle, verified: track.creatorVerified, providerId: track.providerId })} />
         ) : showingTrack ? (
-          <PlayerScreen staged={staged} pane={pane} onShareLyrics={() => setLyricsPicture(track.id)}
+          <PlayerScreen staged={staged} pane={pane}
             renderQueue={(padding, covered) => <QueueEditor inside padding={padding} covered={covered} audio={audio} radio={radio} onSave={editable ? onSaveQueue : undefined} onNotice={onNotice} />}
             volume={volume} notice={notice} immersive={edgeToEdge} audio={audio} layout={layout} saved={saved} editable={editable} onSave={onSave} glassVariant={glassVariant}
             onOpenCreator={() => onOpenCreator({ id: track.creatorId, name: track.artist, handle: track.creatorHandle, verified: track.creatorVerified, providerId: track.providerId })}
@@ -299,7 +294,7 @@ function PlayerPage({ audio, radio, page, saved, editable, onSaveQueue, onBack, 
           <DriveMode audio={audio} saved={saved} editable={editable} onSave={onSave} padding={layout.gutter} sources={driveSources} volume={volume} onPicture={Boolean(backdropSource)} onBack={onBack} />
         ) : page === 'lyrics' && track ? (
           <View style={styles.grow}>
-            <LyricsView key={track.id} track={track} audio={audio} padding={layout.gutter} picking={pickingLyrics} />
+            <LyricsView key={track.id} track={track} audio={audio} padding={layout.gutter} />
           </View>
         ) : (
           <PageScrollView style={styles.grow} contentContainerStyle={[styles.playerContent, { paddingHorizontal: layout.gutter }]}>

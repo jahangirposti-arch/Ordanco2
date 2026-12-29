@@ -63,11 +63,11 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0D3030",
-          "image": "./assets/branding/splash-mark.png",
+          "backgroundColor": "#F3EEE6",
+          "image": "./assets/branding/splash-mark-day.png",
           "imageWidth": 120,
           "dark": {
-            "backgroundColor": "#0D3030",
+            "backgroundColor": "#061B1B",
             "image": "./assets/branding/splash-mark.png"
           }
         }
@@ -75,7 +75,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Ondarco usa la cámara para leer el código QR de una playlist o el de Ondarco en el ordenador.",
+          "cameraPermission": "Ondarco usa la cámara para leer el código QR de Ondarco en el ordenador o el enlace de una playlist.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }

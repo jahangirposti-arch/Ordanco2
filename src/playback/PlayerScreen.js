@@ -10,7 +10,7 @@ import { Artwork } from '../components/Artwork.js';
 import { GlassButton } from '../components/Controls.js';
 import { selection } from '../components/haptics.js';
 import { useTrackEntrance } from '../components/motion.js';
-import { GlassGroup, useFolioTheme } from '../theme/appearance.js';
+import { useFolioTheme } from '../theme/appearance.js';
 import { immersiveCoverHeight, paneHeader, playerHeader, playerSpaces } from '../theme/layout.js';
 import { curves, durations, spacing } from '../theme/tokens.js';
 import { mayHaveLyrics } from './lyricLines.js';
@@ -114,7 +114,7 @@ function useFrame() {
  * never drawn under a view that is fading, so the buttons of the lyrics, which are made of it, only move.
  */
 function StagedPlayer({ audio, layout, saved, editable, onSave, onOpenCreator, onPage, coverRef, immersive, onOptions, crossfade, volume,
-  notice, swipe, pane, renderQueue, onShareLyrics }) {
+  notice, swipe, pane, renderQueue }) {
   const { color, styles, reduceMotion } = useFolioTheme();
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
@@ -251,13 +251,10 @@ function StagedPlayer({ audio, layout, saved, editable, onSave, onOpenCreator, o
         <NoticeHost notice={notice} />
       </View> : null}
 
-      {shown === 'lyrics' && lyrics.data && foot ? (
+      {shown === 'lyrics' && timed && foot ? (
         <Animated.View pointerEvents="box-none" style={[ui.lyricsTools, { top: foot.y - actionSize - 2, right: left }, lyricsTools]}>
-          <GlassGroup spacing={8} style={ui.glassTools}>
-            <GlassButton icon="image" iconSize={17} size={actionSize} label="Compartir la letra como imagen" onPress={onShareLyrics} />
-            {timed ? <GlassButton icon={full ? 'minimize-2' : 'maximize-2'} iconSize={17} size={actionSize} label={full ? 'Mostrar los controles' : 'Letra a pantalla completa'}
-              hint={full ? undefined : 'Esconde los controles y deja la pantalla encendida'} onPress={() => { selection(); setFull(!full); }} /> : null}
-          </GlassGroup>
+          <GlassButton icon={full ? 'minimize-2' : 'maximize-2'} iconSize={17} size={actionSize} label={full ? 'Mostrar los controles' : 'Letra a pantalla completa'}
+            hint={full ? undefined : 'Esconde los controles y deja la pantalla encendida'} onPress={() => { selection(); setFull(!full); }} />
         </Animated.View>
       ) : null}
     </View>
@@ -286,7 +283,6 @@ const ui = StyleSheet.create({
   titleRowCompact: { paddingBottom: 6 },
   titleCopy: { flex: 1, minWidth: 0 },
   titleText: { gap: 2 },
-  glassTools: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   statusSlot: { minHeight: 20, justifyContent: 'center' },
   // Lying down there is no room to spare: the notice is written over the gap between the controls and the bar.
   statusSlotLying: { height: 0, minHeight: 0 },

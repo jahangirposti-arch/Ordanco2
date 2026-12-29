@@ -1,22 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fitsInQr, parsePlaylistShare, playlistLink } from '../src/library/playlistLink.js';
+import { parsePlaylistShare } from '../src/library/playlistLink.js';
 import { playlistView } from '../src/library/playlistView.js';
 import { minutesLeft, runImport } from '../src/services/importRun.js';
 import { parseSongList } from '../src/services/songList.js';
 
-const tube = (id, title = id) => ({ id: 'youtube:' + id, title, artist: 'Ana' });
-
-test('a playlist survives the trip through its link, whatever its songs come from', () => {
-  const tracks = [tube('abcdefghij1'), { id: 'mb', title: 'Ñandú & cía = #1', artist: 'Luz', duration: 181.6 }, tube('-_cdefghij2'),
-    { id: 'radio:1', title: 'Onda', artist: 'ES', kind: 'station' }];
-  const { url, count } = playlistLink('Viaje & playa', tracks);
-  assert.equal(count, 3);
-  assert.ok(fitsInQr(url));
+test('a playlist link of an earlier version is still read, whatever its songs come from', () => {
+  const url = 'ondarco://playlist?t=Viaje%20%26%20playa&v=abcdefghij1-_cdefghij2&s=%C3%91and%C3%BA%20%26%20c%C3%ADa%20%3D%20%231%09Luz%09182';
   assert.deepEqual(parsePlaylistShare(`Escucha esto\n${url}\nCópialo`), {
     title: 'Viaje & playa', ids: ['abcdefghij1', '-_cdefghij2'], songs: [{ title: 'Ñandú & cía = #1', artist: 'Luz', duration: 182 }],
   });
-  assert.equal(playlistLink('Vacía', [{ id: 'radio:1', title: 'Onda', kind: 'station' }]), null);
 });
 
 test('a playlist link is read as Windows hands it over', () => {
@@ -27,7 +20,6 @@ test('a text that is not a playlist link is refused', () => {
   for (const text of ['', 'hola', 'ondarco://playlist?t=X', 'ondarco://playlist?t=X&v=abc', 'ondarco://playlist?t=%E0%A4%A&v=abcdefghij1', null]) {
     assert.equal(parsePlaylistShare(text), null);
   }
-  assert.ok(!fitsInQr(playlistLink('Larga', Array.from({ length: 200 }, (_, n) => tube('abcdefgh' + String(n).padStart(3, '0')))).url));
 });
 
 test('a playlist can be searched and sorted without touching its own order', () => {

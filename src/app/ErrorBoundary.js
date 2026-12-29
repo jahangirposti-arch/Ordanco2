@@ -8,8 +8,8 @@ import { appName } from './branding.js';
 
 function Failure({ error, stack, onRetry, onBack }) {
   const { color } = useFolioTheme();
-  // Nothing is sent on its own: the listener sees the text and chooses who gets it.
-  const share = () => Share.share({
+  // Nothing is sent on its own: the listener sees the text and says where it is kept. On Windows it is copied.
+  const keep = () => Share.share({
     title: `Error de ${appName}`,
     message: [`${appName} ${appConfig.expo.version} · ${Platform.OS === 'web' ? 'Windows' : `${Platform.OS} ${Platform.Version}`}`, String(error?.message ?? error), String(stack ?? '').trim().slice(0, 1500)].join('\n\n'),
   }).catch(() => {});
@@ -19,7 +19,7 @@ function Failure({ error, stack, onRetry, onBack }) {
         <View style={ui.actions}>
           <ActionButton icon="refresh-cw" strong onPress={onRetry}>Reintentar</ActionButton>
           {onBack ? <ActionButton icon="chevron-left" onPress={onBack}>Volver</ActionButton> : null}
-          <ActionButton icon="share" onPress={share}>Compartir detalles del error</ActionButton>
+          <ActionButton icon="file-text" onPress={keep}>{Platform.OS === 'web' ? 'Copiar los detalles del error' : 'Guardar los detalles del error'}</ActionButton>
         </View>
       </EmptyState>
     </ScrollView>

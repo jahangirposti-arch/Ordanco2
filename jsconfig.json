@@ -45,6 +45,7 @@
     "src/app/covering.js",
     "src/playback/playbackQueue.js",
     "src/playback/recordingIdentity.js",
+    "src/playback/savedSession.js",
     "src/playback/videoListening.js",
     "src/services/lifeline.js",
     "src/services/openSources.js",

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { remoteCatalogId } from '../src/catalog/remoteCatalog.js';
 import { playsFromYouTube, youtubeVideoId } from '../src/services/youtubeData.js';
 import {
-  getCollectionPage, isSameSong, musicClient, parseArtistPage, parseCollectionPage, parseSearch, parseUpNext, resetMusicPause, searchMusic,
+  getCollectionPage, getSongs, isSameSong, musicClient, parseArtistPage, parseCollectionPage, parseSearch, parseUpNext, resetMusicPause, searchMusic,
 } from '../src/services/youtubeMusic.js';
 import { resetVisitorData } from '../src/services/youtubeAudio.js';
 
@@ -136,6 +136,27 @@ test('the radio lists each song once, including wrapped ones, with credit, album
   assert.deepEqual(songs.map(song => [song.externalId, song.artist, song.album, song.duration]),
     [['redEyes0001', 'Karan Aujla', 'Making Memories', 201], ['softly00001', 'Karan Aujla', 'Making Memories', 201]]);
   assert.equal(songs[0].artworkUrl, 'https://i.ytimg.com/vi/x/hq.jpg');
+});
+
+test('many songs are asked for together, and one that no longer exists does not take the others with it', async () => {
+  const ids = Array.from({ length: 230 }, (_, index) => 'video' + String(index).padStart(6, '0'));
+  const gone = new Set([ids[7], ids[8], ids[150]]);
+  const sizes = [];
+  const runs = text => ({ runs: [{ text }] });
+  const fetchImpl = async (url, options) => {
+    assert.equal(url, 'https://www.youtube.com/youtubei/v1/music/get_queue?prettyPrint=false');
+    const { videoIds } = JSON.parse(options.body);
+    sizes.push(videoIds.length);
+    if (videoIds.some(id => gone.has(id))) return new Response('{}', { status: sizes.length % 2 ? 404 : 500 });
+    return Response.json({ queueDatas: videoIds.map(videoId => ({ content: { playlistPanelVideoRenderer: { videoId, title: runs('Canción ' + videoId),
+      longBylineText: runs('Artista'), lengthText: runs('3:00') } } })) });
+  };
+  const songs = await getSongs(ids, { fetchImpl });
+  assert.deepEqual(songs.map(song => song.externalId), ids.filter(id => !gone.has(id)));
+  assert.equal(sizes[0], 100);
+  assert.ok(sizes.length < 40, String(sizes.length));
+  // Without a connection it is said, and not taken for an empty answer.
+  await assert.rejects(getSongs(ids, { fetchImpl: async () => { throw new TypeError('Network request failed'); } }));
 });
 
 test('requests go to the youtubei API as YouTube Music, with the shared visitor identity, and continue by token', async () => {

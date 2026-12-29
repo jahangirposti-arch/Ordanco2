@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The screen with the logo, in each theme of the app: the colours are those of src/app/opening.js (tests/opening.test.mjs). -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+  <style name="FolioOpening.Light" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar" tools:targetApi="31">
+    <item name="android:windowSplashScreenBackground">#F3EEE6</item>
+    <item name="android:windowSplashScreenAnimatedIcon">@drawable/folio_opening_teal</item>
+    <item name="android:windowLightStatusBar">true</item>
+  </style>
+  <style name="FolioOpening.Dark" parent="@android:style/Theme.DeviceDefault.NoActionBar" tools:targetApi="31">
+    <item name="android:windowSplashScreenBackground">#061B1B</item>
+    <item name="android:windowSplashScreenAnimatedIcon">@drawable/folio_opening_cream</item>
+  </style>
+  <style name="FolioOpening.Amoled" parent="FolioOpening.Dark" tools:targetApi="31">
+    <item name="android:windowSplashScreenBackground">#000000</item>
+  </style>
+  <style name="FolioOpening.Silver" parent="FolioOpening.Amoled" tools:targetApi="31">
+    <item name="android:windowSplashScreenAnimatedIcon">@drawable/folio_opening_silver</item>
+  </style>
+  <!-- Those that follow the phone: by day. By night, in values-night. -->
+  <style name="FolioOpening.SystemDark" parent="FolioOpening.Light" tools:targetApi="31" />
+  <style name="FolioOpening.SystemAmoled" parent="FolioOpening.Light" tools:targetApi="31" />
+  <style name="FolioOpening.SystemSilver" parent="FolioOpening.Light" tools:targetApi="31" />
+</resources>

@@ -180,16 +180,31 @@ export function getMusicProvider(track) {
   return track.providerId ? getMusicProviderById(track.providerId) : localMusicProvider;
 }
 
-export async function getRemoteTracks(ids, signal) {
+/** The provider of each of these ids that answers for it by `method`, with the ids it answers for. */
+function byProvider(ids, method) {
   const groups = new Map();
   for (const id of new Set(ids)) {
     const provider = getMusicProviderById(remoteCatalogId(id));
-    if (!provider?.getTracks) continue;
+    if (!provider?.[method]) continue;
     if (!groups.has(provider)) groups.set(provider, []);
     groups.get(provider).push(id);
   }
-  const batches = [...groups.entries()];
-  const results = await Promise.allSettled(batches.map(([provider, group]) => provider.getTracks(group, signal)));
+  return [...groups.entries()];
+}
+
+/** The songs of these ids that the device already knows, without asking any catalogue. */
+export async function recallTracks(ids) {
+  return (await Promise.all(byProvider(ids, 'recall').map(([provider, group]) => provider.recall(group)))).flat();
+}
+
+/**
+ * The details of these songs. A catalogue that does not answer leaves its own pending, and one that has too many to ask for
+ * leaves some out, unless `all` of them are wanted: those it did not get to are pending then.
+ * @param {Iterable<string>} ids @param {AbortSignal} [signal] @param {{ all?: boolean }} [options]
+ */
+export async function getRemoteTracks(ids, signal, options) {
+  const batches = byProvider(ids, 'getTracks');
+  const results = await Promise.allSettled(batches.map(([provider, group]) => provider.getTracks(group, signal, options)));
   if (results.length && results.every(result => result.status === 'rejected')) throw results[0].reason;
   return results.flatMap((result, index) => result.status === 'fulfilled' ? result.value
     : batches[index][1].map(id => remotePlaceholder(id, true)));

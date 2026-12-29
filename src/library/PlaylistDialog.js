@@ -15,15 +15,13 @@ import { usePictureTheme } from '../theme/pictureTone.js';
 import { appLetters, faceOfCover } from '../theme/playlistLetters.js';
 import { artworkRadius, curves, durations } from '../theme/tokens.js';
 import { sameRecording } from '../playback/recordingIdentity.js';
-import { SongCard } from '../playback/SongCard.js';
 import { GlassSurface, GlassTargetContext, InsideGlassContext, useFolioTheme, useNativeGlass, useOnGlass } from '../theme/appearance.js';
 import { modalOrientations } from '../theme/layout.js';
 import { useLayout } from '../theme/useLayout.js';
 
 import { parsePlaylistLink } from '../services/playlistImport.js';
-import { fitsInQr, parsePlaylistShare, playlistLink } from './playlistLink.js';
+import { parsePlaylistShare } from './playlistLink.js';
 import { playlistSorts } from './playlistView.js';
-import { qrImage } from './qrImage.js';
 import { buildPlaylistSeed, seedLimits, seedOrders, seedSources, songCount } from './playlistSeed.js';
 import { folderOf } from './playlistFolders.js';
 import { albumOf, hasAlbumPage } from '../catalog/collectionSongs.js';
@@ -43,7 +41,7 @@ const ownLetters = [{ id: null, label: 'Automática' }, { id: appLetters, label:
 const titles = {
   actions: 'Opciones', add: 'Añadir a una playlist', create: 'Nueva playlist', details: 'Editar playlist',
   rename: 'Editar playlist', edit: 'Añadir canciones', info: 'Grabación', playlist: 'Playlist', import: 'Importar playlist',
-  share: 'Compartir playlist', sort: 'Ordenar por', missing: 'No se encontraron', card: 'Compartir como imagen', cover: 'Diseñar portada',
+  sort: 'Ordenar por', missing: 'No se encontraron', cover: 'Diseñar portada',
   move: 'Mover a una carpeta', folder: 'Carpeta', 'folder-create': 'Nueva carpeta', 'folder-add': 'Playlists de la carpeta',
   'folder-rename': 'Cambiar nombre',
 };
@@ -78,45 +76,18 @@ function Importer({ nav, onClose }) {
   };
   return (
     <>
-      <Text style={styles.intro}>Pega el enlace de una playlist o un álbum, también de Spotify, o el que te han compartido desde Ondarco.</Text>
+      <Text style={styles.intro}>Pega el enlace de una playlist o un álbum, también de Spotify.</Text>
       <Field label="Enlace" value={link} onChange={setLink} onSubmit={submit} autoFocus placeholder="https://open.spotify.com/playlist/…" />
       {link.trim() && !valid ? <Text style={styles.notice}>Ese enlace no es de una playlist o un álbum compatible.</Text> : null}
       <View style={styles.spaceAbove}>
         <ActionButton icon="download" strong disabled={!valid} onPress={submit}>Importar</ActionButton>
       </View>
       <View style={styles.spaceAbove}>
-        <MenuAction icon="maximize" title="Escanear un código QR" detail={Platform.OS === 'web' ? 'Con la cámara, o desde una imagen' : 'El que enseña otro móvil con Ondarco'} onPress={() => { onClose(); nav.scanPlaylist(); }} />
+        <MenuAction icon="maximize" title="Escanear un código QR" detail={Platform.OS === 'web' ? 'Con la cámara, o desde una imagen' : 'Uno que lleve el enlace de una playlist'} onPress={() => { onClose(); nav.scanPlaylist(); }} />
         <MenuAction icon="file-text" title="Importar un archivo" detail="Para listas de más de 100 canciones de Spotify: el CSV que crea exportify.net"
           onPress={() => { onClose(); nav.importSongFile(); }} />
       </View>
     </>
-  );
-}
-
-/** "Compartir playlist": its QR code for the phone beside this one, or its link for any other. */
-function SharePlaylist({ list, tracksById, nav, onText, onClose }) {
-  const { styles } = useFolioTheme();
-  const tracks = useMemo(() => list.ids.map(id => tracksById.get(id)).filter(Boolean), [list.ids, tracksById]);
-  const link = useMemo(() => playlistLink(list.title, tracks), [list.title, tracks]);
-  const code = useMemo(() => (link && fitsInQr(link.url) ? qrImage(link.url) : null), [link]);
-  const left = list.ids.length - (link?.count ?? 0);
-  const send = () => {
-    onClose();
-    nav.shareText(`Escucha «${list.title}» en Ondarco (${songCount(link.count)}):\n${link.url}\n\nSi no se abre al tocarlo, cópialo y pégalo en Biblioteca › Importar playlist.`, list.title);
-  };
-  return (
-    <View style={styles.stacked}>
-      {code ? <View style={ui.qr}>
-        <Image accessibilityLabel={`Código QR de ${list.title}`} source={{ uri: code }} contentFit="contain" style={ui.qrImage} />
-      </View> : null}
-      <Text style={[styles.muted, ui.summary]}>
-        {code ? (Platform.OS === 'web' ? 'En el móvil' : 'En el otro móvil') + ': Biblioteca › Importar playlist › Escanear un código QR.'
-          : link ? 'Esta playlist es demasiado larga para un código QR: envía su enlace.' : 'Esta playlist aún no tiene canciones que se puedan compartir.'}
-        {link && left > 0 ? ` ${left === 1 ? 'Una canción no se puede' : `${left} canciones no se pueden`} compartir.` : ''}
-      </Text>
-      <MenuAction icon="link" title="Enviar el enlace" detail="Se abre en otro móvil con Ondarco" disabled={!link} trailing={null} onPress={send} />
-      <MenuAction icon="align-left" title="Enviar la lista como texto" detail="Para quien no tiene la app" trailing={null} onPress={() => { onClose(); onText(); }} />
-    </View>
   );
 }
 
@@ -357,7 +328,7 @@ function CreatePlaylist({ dialog, pools, designing, onDesigning, onCreate, onImp
 
 /** Lists and pickers open tall; menus and forms fit their content. */
 function isCompact(kind) {
-  return ['actions', 'details', 'rename', 'playlist', 'import', 'share', 'sort', 'move', 'folder', 'folder-create', 'folder-rename'].includes(kind);
+  return ['actions', 'details', 'rename', 'playlist', 'import', 'sort', 'move', 'folder', 'folder-create', 'folder-rename'].includes(kind);
 }
 
 // The song's cover comes forward as its options open, as a peek does: from a little smaller, settling at its size.
@@ -400,7 +371,7 @@ function DialogBody({ dialog, lists, folders = [], tracks, legacyIds, seeds, act
   const edges = keyboardOpen && Platform.OS === 'android' ? ['left', 'right'] : ['bottom', 'left', 'right'];
   const folderPage = kind === 'folder-add' || kind === 'folder-rename';
   // Opened straight from the menu of a song, the list of playlists has nothing to go back to.
-  const back = designingNew || (chosen ? kind === 'create' : track ? ['create', 'info', 'card'].includes(kind) || (kind === 'add' && !dialog.direct) : (kind === 'folder-create' && Boolean(list)) || folderPage
+  const back = designingNew || (chosen ? kind === 'create' : track ? ['create', 'info'].includes(kind) || (kind === 'add' && !dialog.direct) : (kind === 'folder-create' && Boolean(list)) || folderPage
     || (kind === 'cover' && Boolean(list)));
   // The playlist's menu, with what it was opened with, from a page opened from it.
   const { kind: _shown, ...menu } = dialog;
@@ -416,7 +387,6 @@ function DialogBody({ dialog, lists, folders = [], tracks, legacyIds, seeds, act
   const heard = about.inHistory(track);
   const hidden = about.isHidden(track);
   const canHide = about.canHide(track);
-  const link = track?.audiusUrl ?? track?.creditUrl ?? track?.youtubeUrl;
   const run = action => () => { onClose(); action?.(); };
 
   const picking = kind === 'edit' && list;
@@ -476,10 +446,6 @@ function DialogBody({ dialog, lists, folders = [], tracks, legacyIds, seeds, act
               }))} /> : null}
             </ListGroup>
             <ListGroup>
-              {link ? <OptionRow key="share" icon="share" title="Compartir"
-                onPress={run(() => nav.shareText(`${track.title} — ${track.artist ?? ''}\n${link}`, track.title))} /> : null}
-              {track.kind !== 'station' && track.title ? <OptionRow key="card" icon="image" title="Compartir como imagen"
-                chevron onPress={() => onShow('card', menu)} /> : null}
               <OptionRow key="info" icon="info" title={track.kind === 'station' ? 'Información de la emisora' : 'Información de la grabación'} chevron
                 onPress={() => onShow('info', menu)} />
               {dialog.onDrive ? <OptionRow key="drive" icon={Platform.OS === 'web' ? 'tv' : 'navigation'} title={Platform.OS === 'web' ? 'Modo sala' : 'Modo coche'} chevron onPress={run(dialog.onDrive)} /> : null}
@@ -515,11 +481,9 @@ function DialogBody({ dialog, lists, folders = [], tracks, legacyIds, seeds, act
               detail={dialog.repeats === 1 ? 'Hay 1 canción repetida' : `Hay ${dialog.repeats} canciones repetidas`} disabled={!actions.editable} trailing={null}
               onPress={run(dialog.onRemoveRepeats)} /> : null}
             <MenuAction icon="copy" title="Duplicar" disabled={!actions.editable} trailing={null} onPress={run(dialog.onDuplicate)} />
-            <MenuAction icon="share" title="Compartir" detail="Con un código QR o un enlace" disabled={!list.ids.length} onPress={() => onShow('share', { playlistId, onText: dialog.onShare })} />
             <MenuAction icon="trash-2" title="Eliminar playlist" destructive disabled={!actions.editable} trailing={null} onPress={run(dialog.onDelete)} />
           </> : null}
           {kind === 'info' && track ? <RecordingCredits track={track} /> : null}
-          {kind === 'card' && track ? <SongCard track={track} link={link} nav={nav} /> : null}
           {kind === 'move' && list ? <>
             <MenuAction icon="folder-plus" title="Nueva carpeta" onPress={() => onShow('folder-create', { playlistId, onMoved: dialog.onMoved })} />
             {folders.map(item => (
@@ -556,7 +520,6 @@ function DialogBody({ dialog, lists, folders = [], tracks, legacyIds, seeds, act
           }) : null}
           {kind === 'folder-add' && folder && !lists.length ? <Text style={styles.intro}>Aún no tienes playlists.</Text> : null}
           {kind === 'import' ? <Importer nav={nav} onClose={onClose} /> : null}
-          {kind === 'share' && list ? <SharePlaylist list={list} tracksById={actions.tracksById} nav={nav} onText={dialog.onText} onClose={onClose} /> : null}
           {kind === 'sort' ? playlistSorts.map(sort => (
             <MenuAction key={sort.id} icon={sort.icon} title={sort.title} trailing={sort.id === dialog.sort ? 'check' : null} onPress={run(() => dialog.onSort(sort.id))} />
           )) : null}
@@ -694,8 +657,6 @@ const ui = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   commit: { alignSelf: 'stretch', justifyContent: 'center' },
   summary: { textAlign: 'center' },
-  qr: { alignSelf: 'center', width: '100%', maxWidth: 344, backgroundColor: '#FFFFFF', borderRadius: 20, borderCurve: 'continuous', padding: 6 },
-  qrImage: { width: '100%', aspectRatio: 1 },
   missing: { paddingVertical: 10 },
   choiceRow: { gap: 12, minHeight: 64 },
   already: { opacity: .72 },

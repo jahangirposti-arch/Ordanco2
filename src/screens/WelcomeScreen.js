@@ -14,7 +14,7 @@ import { spacing } from '../theme/tokens.js';
 const desk = Platform.OS === 'web';
 const tips = [
   { icon: 'search', title: 'Busca', text: desk ? 'Canciones, álbumes y artistas, desde donde estés, con Ctrl + K.' : 'Canciones, álbumes, artistas y emisoras de radio, en la pestaña Buscar.' },
-  { icon: 'more-horizontal', title: desk ? 'Clic derecho en una canción' : 'Mantén pulsada una canción', text: 'O toca sus tres puntos: a la cola, a una playlist, compartirla…' },
+  { icon: 'more-horizontal', title: desk ? 'Clic derecho en una canción' : 'Mantén pulsada una canción', text: 'O toca sus tres puntos: a la cola, a una playlist, a favoritos…' },
   { icon: 'heart', title: 'Guarda lo que te gusta', text: 'Tus favoritos y playlists están en Biblioteca, también sin conexión.' },
   { icon: 'lock', title: desk ? 'Todo se queda en tu ordenador' : 'Todo se queda en tu móvil', text: 'No hay cuentas. Guarda una copia en Ajustes › Cuenta y perfil para no perder tu biblioteca.' },
 ];
