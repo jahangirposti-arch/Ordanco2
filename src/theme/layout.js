@@ -42,8 +42,6 @@ export const paneHeader = { top: 22, cover: 56, radius: 10, gap: 12 };
 const smallestCover = 140;
 // Now Playing in the window of a computer: the song in a column, what opens beside it, and the space between the two.
 export const deskGap = 64;
-// Where the cover fills that window, this much of its foot is for the title and the controls.
-export const deskControls = 380;
 const deskColumn = { narrowest: 300, widest: 480 };
 const deskPane = 660;
 // A window this wide has the queue in a third column.
@@ -209,20 +207,6 @@ export function getLayoutMetrics({ width, height, fontScale = 1, isIPhone = fals
     isIPhone, wide, shortLandscape, largeText, sideNavWidth, gutter, contentWidth, detailArtSize,
     shelfArtSize, splitPlayer, playerWidth, playerArtSize, playerPanelWidth, compactPlayer, compactFramedPlayer, compactControls, stagedPlayer,
   };
-}
-
-/**
- * Where each column of Now Playing starts in the window of a computer: the song, the lyrics and the queue, those that are open in the middle
- * of it. `centre` is that of the song.
- * @param {{ playerPanelWidth: number, deskPaneWidth: number, deskQueueWidth: number }} layout @param {number} width
- * @param {{ lyrics: boolean, queue: boolean }} open
- */
-export function deskColumns({ playerPanelWidth: song, deskPaneWidth: side, deskQueueWidth: third }, width, { lyrics, queue }) {
-  const queueWidth = lyrics && third > 0 ? third : side;
-  const taken = song + (lyrics ? deskGap + side : 0) + (queue ? deskGap + queueWidth : 0);
-  const start = Math.round((width - taken) / 2);
-  const lyricsAt = start + song + deskGap;
-  return { start, centre: start + song / 2, lyricsAt, queueAt: lyricsAt + (lyrics ? side + deskGap : 0), queueWidth };
 }
 
 /**

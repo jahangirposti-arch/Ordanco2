@@ -92,12 +92,12 @@ export function CoverHeading({ title, album = undefined, playlist = undefined, s
   );
 }
 
-/** Covers what passes under the clock and the buttons: it comes in as the heading, `top` down the page, reaches them. */
+/** Covers what passes under the clock and the buttons: it comes in as the heading, `top` down the page, reaches them. There is none of it over a page that has not moved, however high its heading starts. */
 function TopShade({ offset, headingTop, bottom, compact, end = 0 }) {
   const { color } = useFolioTheme();
   const shown = useAnimatedStyle(() => {
     const reach = headingTop.get() - bottom;
-    return { opacity: compact ? 1 : reach > 0 ? interpolate(offset.get(), [reach - 72, reach], [0, 1], Extrapolation.CLAMP) : 0 };
+    return { opacity: compact ? 1 : reach > 0 ? interpolate(offset.get(), [Math.max(0, reach - 72), reach], [0, 1], Extrapolation.CLAMP) : 0 };
   });
   return (
     <Animated.View pointerEvents="none" style={[ui.edge, { top: 0, right: end, height: bottom + spacing.xl }, shown]}>
@@ -332,7 +332,7 @@ const ui = StyleSheet.create({
   tableHead: { paddingBottom: spacing.xl },
   beside: { position: 'absolute', left: 0, top: 0, bottom: 0 },
   inside: { position: 'absolute', left: 1, right: 0, top: 0, bottom: 0, overflow: 'hidden' },
-  back: { marginLeft: -1 },
+  back: { position: 'absolute', left: -1, right: 0, top: 0, bottom: 0 },
   heading: { gap: spacing.md },
   underCover: { paddingBottom: spacing.sm },
   // A hair over the heading's foot, so no seam shows between the two.

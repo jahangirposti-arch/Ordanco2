@@ -5,7 +5,7 @@ import { Image } from 'expo-image';
 import Animated, { Easing, cancelAnimation, interpolate, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
-import { Artwork, FullCover, aimedAt, artworkSource } from '../components/Artwork.js';
+import { Artwork, artworkSource } from '../components/Artwork.js';
 import { LivingCover } from '../components/LivingCover.js';
 import { isVideoStill } from '../library/videoThumbnails.js';
 import { useFolioTheme } from '../theme/appearance.js';
@@ -13,7 +13,6 @@ import { immersiveCoverHeight } from '../theme/layout.js';
 import { alpha, blur, curves } from '../theme/tokens.js';
 import { coverLayersReducer, firstLayer } from './coverLayers.js';
 import { coverLight, coverPose, coverSeed, lap } from './coverMotion.js';
-import { useCoverAim } from './useCoverAim.js';
 
 export const coverRadius = 20;
 // The camera's clock runs on for this many laps, hours of them, so it never has to start again and jump.
@@ -106,10 +105,9 @@ export function CoverVeil({ tone, style }) {
   return <LinearGradient pointerEvents="none" colors={veil.map(value => alpha(tone, value))} locations={veilStops} style={style} />;
 }
 
-/** One cover of the stack, unseen until its picture has arrived (see coverLayers.js). One of the `whole` window is of the best quality there is, and alive as the framed one is there. */
-function CoverLayer({ layer: { key, track, revealed }, width, height, change, camera: { clock, life }, swipe, whole, playing }) {
+/** One cover of the stack, unseen until its picture has arrived (see coverLayers.js). */
+function CoverLayer({ layer: { key, track, revealed }, width, height, change, camera: { clock, life }, swipe }) {
   const shown = useRef(revealed);
-  const aim = useCoverAim(whole ? track : null, width, height);
   const opacity = useSharedValue(revealed ? 1 : 0);
   const settled = useSharedValue(revealed ? 1 : 0);
   // Only a cover that takes the place of another comes into focus: the first one is already there with the player.
@@ -118,7 +116,7 @@ function CoverLayer({ layer: { key, track, revealed }, width, height, change, ca
   const still = isVideoStill(track.artworkUrl);
   // A wide still already loses its sides in this tall frame: it is enlarged only enough to thin a letterbox band,
   // and the header's shade and the fade cover what is left of one.
-  const base = still ? 1.1 : whole ? 1 : 1.02;
+  const base = still ? 1.1 : 1.02;
   const motion = useAnimatedStyle(() => {
     const { x, y, rotate, zoom } = coverPose(clock.get(), seed, life.get(), width, height, still);
     // It leans with the finger, and grows by as much as it leans, so no edge of it ever shows.
@@ -142,10 +140,9 @@ function CoverLayer({ layer: { key, track, revealed }, width, height, change, ca
   }, [reveal]);
   return (
     <Animated.View style={[ui.layer, { width, height }, motion]}>
-      {whole ? aim === null ? null : <FullCover track={track} aim={aim} onLoad={reveal} /> : <Artwork track={track} size={width} height={height} radius={0} highResolution plain onLoad={reveal} />}
-      {whole && aim !== null ? <LivingCover track={track} size={width} playing={playing} aim={aim} whole /> : null}
+      <Artwork track={track} size={width} height={height} radius={0} highResolution plain onLoad={reveal} />
       {focus ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, blurred]}>
-        <Image accessible={false} source={focus} contentFit="cover" contentPosition={aimedAt(aim ?? .5)} cachePolicy="memory-disk" blurRadius={focusBlur} style={StyleSheet.absoluteFill} />
+        <Image accessible={false} source={focus} contentFit="cover" cachePolicy="memory-disk" blurRadius={focusBlur} style={StyleSheet.absoluteFill} />
       </Animated.View> : null}
     </Animated.View>
   );
@@ -155,26 +152,21 @@ function CoverLayer({ layer: { key, track, revealed }, width, height, change, ca
  * The cover edge to edge at the top of Now Playing, as on the iPhone lock screen: sharp, alive with the same slow
  * camera and light, under the status bar and the header. It draws in the background layer; the player's shade dissolves its foot
  * where the title begins, and the page lays its controls over it. The next song's cover comes into focus over this one, and
- * `swipe` (points the finger has dragged, a shared value) makes it lean towards where it is taken. In a computer it is `whole`, as tall
- * as the window (WholeCover), and there its graphics card is the one that moves it.
- * @param {{ track: any, playing: boolean, swipe: any, height?: number, whole?: boolean }} props
+ * `swipe` (points the finger has dragged, a shared value) makes it lean towards where it is taken.
  */
-export function ImmersiveCover({ track, playing, swipe, height: given = 0, whole = false }) {
+export function ImmersiveCover({ track, playing, swipe }) {
   const { reduceMotion, livingCovers } = useFolioTheme();
   const { width, height } = useWindowDimensions();
-  const bottom = useSafeAreaInsets().bottom;
-  const coverHeight = given || immersiveCoverHeight(width, height, bottom);
-  const camera = useCoverCamera(playing && !whole && !reduceMotion && livingCovers !== false);
+  const coverHeight = immersiveCoverHeight(width, height, useSafeAreaInsets().bottom);
+  const camera = useCoverCamera(playing && !reduceMotion && livingCovers !== false);
   const [layers, change] = useReducer(coverLayersReducer, track, firstLayer);
   if (layers.at(-1).track !== track) change({ type: 'track', track });
   return (
     <View pointerEvents="none" style={[ui.immersive, { height: coverHeight }]}>
-      {layers.map(layer => <CoverLayer key={layer.key} layer={layer} width={width} height={coverHeight} change={change} camera={camera} swipe={swipe} whole={whole} playing={playing} />)}
-      {whole ? null : <>
-        <CoverLight camera={camera} width={width} height={coverHeight} />
-        {/* The header stays legible over the top of the cover. */}
-        <LinearGradient colors={['rgba(0, 0, 0, .5)', 'rgba(0, 0, 0, 0)']} style={[ui.top, { height: Math.round(coverHeight * .3) }]} />
-      </>}
+      {layers.map(layer => <CoverLayer key={layer.key} layer={layer} width={width} height={coverHeight} change={change} camera={camera} swipe={swipe} />)}
+      <CoverLight camera={camera} width={width} height={coverHeight} />
+      {/* The header stays legible over the top of the cover. */}
+      <LinearGradient colors={['rgba(0, 0, 0, .5)', 'rgba(0, 0, 0, 0)']} style={[ui.top, { height: Math.round(coverHeight * .3) }]} />
     </View>
   );
 }

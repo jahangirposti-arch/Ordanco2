@@ -19,7 +19,7 @@ export const drawnCovers = Object.freeze([
 
 const bundledCovers = new Map(includedTracks.map(track => [track.id, track.artworkAsset]));
 
-function CoverImage({ urls, thumbnail, priority = 'normal', onExhausted, onLoad, contentFit = 'cover', contentPosition, style }) {
+function CoverImage({ urls, thumbnail, priority = 'normal', onExhausted, onLoad, contentFit = 'cover', style }) {
   const { styles, reduceMotion } = useFolioTheme();
   const [attempt, setAttempt] = useState(0);
   const uri = urls[attempt];
@@ -30,7 +30,7 @@ function CoverImage({ urls, thumbnail, priority = 'normal', onExhausted, onLoad,
   useEffect(() => {
     if (!uri) onExhausted?.();
   }, [uri, onExhausted]);
-  return uri ? <Image key={uri} accessible={false} source={{ uri }} cachePolicy="memory-disk" contentFit={contentFit} contentPosition={contentPosition}
+  return uri ? <Image key={uri} accessible={false} source={{ uri }} cachePolicy="memory-disk" contentFit={contentFit}
     placeholder={thumbnail && thumbnail !== uri ? { uri: thumbnail } : undefined} placeholderContentFit={contentFit}
     priority={priority} transition={reduceMotion ? 0 : 100} recyclingKey={uri} style={[styles.coverImage, style]}
     onLoad={onLoad} onError={() => setAttempt(current => current === attempt ? current + 1 : current)} /> : null;
@@ -136,19 +136,13 @@ export const Artwork = React.memo(function Artwork({ track, size, height = size,
   );
 });
 
-/** The addresses of a cover, the one of the best quality first. */
-export const bestAddresses = track => fullResolution([...track.artworkLargeUrls ?? [], ...track.artworkUrls ?? [], track.artworkUrl,
-  ...track.thumbnailUrls ?? [], track.thumbnailUrl].filter(Boolean));
-
-/** What a cover shows where not all of it fits: `aim`, from its top (0) to its foot (1). @returns {{ top: `${number}%`, left: '50%' }} */
-export const aimedAt = aim => ({ top: `${Math.round(aim * 100)}%`, left: '50%' });
-
-/** A cover that fills its parent at the best quality there is, also with Ahorro de datos. `aim` is which part of it is seen (aimedAt). */
-export function FullCover({ track, onLoad, aim = .5 }) {
+/** A cover that fills its parent at the best quality there is, also with Ahorro de datos. */
+export function FullCover({ track }) {
   const bundled = bundledCoverFor(track);
-  if (bundled) return <Image accessible={false} source={bundled} contentFit="cover" contentPosition={aimedAt(aim)} onLoad={onLoad} style={coverLayers.fill} />;
-  const urls = bestAddresses(track);
-  return <CoverImage key={urls.join('|')} urls={urls} thumbnail={artworkUrls(track, 64)[0]} priority="high" contentPosition={aimedAt(aim)} onLoad={onLoad} style={coverLayers.fill} />;
+  if (bundled) return <Image accessible={false} source={bundled} contentFit="cover" style={coverLayers.fill} />;
+  const urls = fullResolution([...track.artworkLargeUrls ?? [], ...track.artworkUrls ?? [], track.artworkUrl,
+    ...track.thumbnailUrls ?? [], track.thumbnailUrl].filter(Boolean));
+  return <CoverImage key={urls.join('|')} urls={urls} thumbnail={artworkUrls(track, 64)[0]} priority="high" style={coverLayers.fill} />;
 }
 
 /** Up to four covers of these songs, none of them twice. */

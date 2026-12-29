@@ -35,7 +35,7 @@ La primera vez crea accesos directos en el escritorio y en el menú Inicio, hace
 - **Elegir y arrastrar canciones**: con `Ctrl`, `Mayús` y las flechas, como los archivos. Se arrastran a una playlist, a **Biblioteca** para guardarlas en favoritos o a la cola, y dentro de una playlist para ordenarla. Las listas se ordenan pulsando sus columnas.
 - **Soltar cosas en la ventana**: música, carpetas enteras, listas (`.m3u`, `.csv`, `.txt`), una imagen para la portada de una playlist, un enlace o la foto de un código QR. También se pueden pegar con `Ctrl + V`.
 - **Disco flotante** (`Ctrl + Mayús + D`): un reproductor redondo y pequeño que se queda por encima de los demás programas. Se arrastra a cualquier sitio; el anillo de fuera es la canción y el de dentro, el volumen. Con doble clic vuelve la ventana y con clic derecho salen sus opciones.
-- **El reproductor grande** llena la ventana con la portada del disco en alta calidad, colocada para que se vean las caras, y nunca con el fotograma del vídeo.
+- **La portada de lo que suena** es la del disco, nunca el fotograma del vídeo.
 - **Descubrir** se maneja con la rueda, las flechas arriba y abajo y `Esc`.
 - **Modo sala** (`Ctrl + Mayús + S`): lo que suena a pantalla completa, para leerlo desde lejos. Es el modo coche del móvil, para el PC.
 - **Tu resumen** (en **Perfil**): tu año a ventana completa, en capítulos que se pasan con la rueda, las flechas o sus nombres. Las canciones suenan sin salir de él, y el último capítulo es una imagen para copiar en un chat o guardar.

@@ -15,7 +15,7 @@ import { NoticeHost } from '../app/DockNotice.js';
 import { notePress } from '../components/menuPlace.js';
 import { SwipeHandle, useClock } from '../components/motion.js';
 import { FolioTheme, GlassGroup, GlassTarget, GlassTargetContext, useFolioTheme } from '../theme/appearance.js';
-import { deskColumns, deskControls, immersiveCoverHeight, modalOrientations, paneHeader } from '../theme/layout.js';
+import { immersiveCoverHeight, modalOrientations, paneHeader } from '../theme/layout.js';
 import { alpha, blur, curves, durations, fallbackHue, motion } from '../theme/tokens.js';
 import { useLayout } from '../theme/useLayout.js';
 import { DeskPlayer } from './DeskPlayer.js';
@@ -24,17 +24,15 @@ import { mayHaveLyrics } from './lyricLines.js';
 import { LyricsView } from './LyricsView.js';
 import { PictureShade } from '../components/PictureShade.js';
 import { CoverVeil, ImmersiveCover, coverRadius } from './PlayerArtwork.js';
-import { fillsWindow, isImmersive } from './immersive.js';
+import { isImmersive } from './immersive.js';
 import { PlayerScreen } from './PlayerScreen.js';
 import { pausedCover } from './PlayerStage.js';
 import { Grabber, LandingCover, PlayerSheet } from './PlayerSheet.js';
 import { QueueEditor } from './QueueEditor.js';
 import { SoundPage } from './SoundPage.js';
 import { bigTransport } from './Transport.js';
-import { useCoverAim } from './useCoverAim.js';
 import { usePlayerTheme } from './usePlayerTheme.js';
 import { volumeHeight } from './VolumeSlider.js';
-import { WholeCover } from './WholeCover.js';
 import { YouTubePlayer } from './YouTubePlayer.js';
 
 // On a computer the page of the car is Modo sala (DriveMode.web.js): it has all of the screen, with keys of its own.
@@ -46,8 +44,6 @@ const returnEntry = FadeIn.duration(durations.base);
 const dissolve = { transitionProperty: 'opacity', transitionDuration: 240, transitionTimingFunction: motion.cssEaseOut };
 // The edge-to-edge cover comes back once the small one is about to reach it (paneSpring), so that it is never seen twice.
 const dissolveBack = { ...dissolve, transitionDelay: 170 };
-// The picture is behind the page, which is what has the pointer (desktop/bridge/livingCover.js).
-const picturePage = { dataSet: { picturePage: '' } };
 const sleepOptions = [5, 15, 30, 45, 60, 90];
 
 // A shadow from the lower corner, so that the page is not one flat colour: the cover's own light stays on the other side.
@@ -68,10 +64,9 @@ const shades = { cover: [.26, .5, .82], lyrics: [.46, .58, .8], text: [.6, .72, 
  * `shade` names how deep the veil is (see shades): a page of text has a deeper one from the top, so every line keeps its
  * contrast, and one dissolves into the other. `edgeToEdge` is whether this song's cover goes edge to edge in the player; it is
  * seen while `immersive`, and stays behind the pages opened from there, so that going and coming back is a dissolve. `swipe`
- * moves it with the finger. In the window of a computer that cover fills it all (`whole`: what WholeCover needs), also with something open
- * beside the song.
+ * moves it with the finger.
  */
-function AmbientBackground({ track, source, large, edgeToEdge = false, immersive = false, playing = false, shade = 'cover', swipe, whole = null }) {
+function AmbientBackground({ track, source, large, edgeToEdge = false, immersive = false, playing = false, shade = 'cover', swipe }) {
   const { color, solidSurfaces, reduceMotion, ambient } = useFolioTheme();
   const { top, bottom } = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -111,7 +106,6 @@ function AmbientBackground({ track, source, large, edgeToEdge = false, immersive
           <LinearGradient colors={depths.map(value => alpha(tone, value))} locations={[0, .5, 1]} style={StyleSheet.absoluteFill} />
         </Animated.View>
       ))}
-      {whole ? <WholeCover track={track} playing={playing} swipe={swipe} {...whole} /> : null}
     </View>
   );
 }
@@ -221,16 +215,6 @@ function PlayerPage({ audio, radio, page, saved, editable, onSaveQueue, onBack, 
   // Lying down, a phone only just holds the controls: the header is then no more than the bar one drags.
   const lying = !!showingTrack && layout.shortLandscape && !audio.videoMode;
   const swipe = useSharedValue(0);
-  // In the window of a computer the cover fills it, and makes room for what is open beside the song.
-  const [queueBeside, setQueueBeside] = useState(true);
-  const fills = desk && !!showingTrack && fillsWindow({ track, ambient, solidSurfaces, layout, videoMode: audio.videoMode });
-  const aim = useCoverAim(fills ? track : null, width, height) ?? .5;
-  const whole = useMemo(() => {
-    if (!fills) return null;
-    const lyrics = pane === 'lyrics';
-    const { centre, lyricsAt } = deskColumns(layout, width, { lyrics, queue: pane === 'queue' || (lyrics && layout.deskQueueWidth > 0 && queueBeside) });
-    return { controls: deskControls + (volume ? volumeHeight : 0) + (bigControls ? bigTransport : 0), beside: pane ? lyricsAt : null, shift: pane ? centre - width / 2 : 0 };
-  }, [bigControls, fills, layout, pane, queueBeside, volume, width]);
   // The page the player opens on comes with the player; the ones opened from there have an entrance of their own.
   const place = showingTrack ? 'player' : page;
   const [visit, setVisit] = useState({ page: place, moved: false });
@@ -253,10 +237,9 @@ function PlayerPage({ audio, radio, page, saved, editable, onSaveQueue, onBack, 
   const rest = audio.status.playing || audio.status.isBuffering || reduceMotion ? 1 : pausedCover;
   const flight = useMemo(() => (!coverTrack ? null
     : pane && !desk ? { track: coverTrack, size: paneHeader.cover, from: { x: smallLeft, y: insets.top + paneHeader.top, size: paneHeader.cover, radius: paneHeader.radius } }
-      : fills ? pane ? null : { track: coverTrack, size: Math.max(width, height), from: { x: Math.min(0, (width - height) / 2), y: Math.min(0, height - width) * aim, size: Math.max(width, height), radius: 0 } }
       : immersive ? { track: coverTrack, size: coverHeight, from: { x: (width - coverHeight) / 2, y: 0, size: coverHeight, radius: 0 } }
         : { track: coverTrack, size: layout.playerArtSize, view: framedCover, radius: coverRadius, rest }),
-  [aim, coverHeight, coverTrack, desk, fills, framedCover, height, immersive, insets.top, layout.playerArtSize, pane, rest, smallLeft, width]);
+  [coverHeight, coverTrack, desk, framedCover, immersive, insets.top, layout.playerArtSize, pane, rest, smallLeft, width]);
   const header = (
     /* Both header controls share one glass container, so iOS renders them with a single backdrop. */
     <GlassGroup spacing={0} style={[styles.masthead, styles.playerMasthead, layout.desk && ui.headerDesk, lying && ui.headerLying, { paddingHorizontal: layout.gutter - 4 }]}>
@@ -264,7 +247,7 @@ function PlayerPage({ audio, radio, page, saved, editable, onSaveQueue, onBack, 
         : lying ? null : layout.desk ? <GlassButton icon="chevron-down" iconSize={22} variant={glassVariant} label="Volver a la app" onPress={onLeaving} />
           : <View style={styles.iconButton} />}
       {/* The page names itself in the identity's mono label, as the covers' tags do. Over a cover, which often has words of its own, only for screen readers. */}
-      {immersive || fills || lying ? <View accessible accessibilityRole="header" accessibilityLabel="En reproducción" style={ui.headerCopy} />
+      {immersive || lying ? <View accessible accessibilityRole="header" accessibilityLabel="En reproducción" style={ui.headerCopy} />
         : <Text accessibilityRole="header" style={[styles.screenTitle, styles.kickerTitle, ui.headerCopy, !returnsToPlayer && ui.headerUnderBar]}>
           {showingTrack ? 'En reproducción' : pageTitles[page] ?? 'Cola de reproducción'}
         </Text>}
@@ -282,13 +265,13 @@ function PlayerPage({ audio, radio, page, saved, editable, onSaveQueue, onBack, 
     <GlassTargetContext.Provider value={backdrop}>
     <PlayerSheet origin={origin} locate={locateDock} closing={closing} onLeaving={onLeaving} onClosed={onClosed} pull={pull} handle={handle}
       scroll={{ gesture: list, offset: scrolled }} flight={flight}>
-    <View {...(fills ? picturePage : null)} style={styles.grow} onAccessibilityEscape={onBack} onMagicTap={audio.togglePlayback}>
+    <View style={styles.grow} onAccessibilityEscape={onBack} onMagicTap={audio.togglePlayback}>
       <StatusBar barStyle={scheme === 'light' ? 'dark-content' : 'light-content'} />
       {/* The ambient artwork is what the player's glass controls sample. */}
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         <GlassTarget targetRef={backdrop} style={[StyleSheet.absoluteFill, { backgroundColor: color.paper }]}>
           <AmbientBackground track={track} source={backdropSource} large={largeSource} edgeToEdge={edgeToEdge} immersive={immersive} playing={audio.status.playing}
-            shade={inRoom ? 'lyrics' : driving ? 'drive' : onLyrics && !pickingLyrics ? 'lyrics' : pane || !showingTrack ? 'text' : 'cover'} swipe={swipe} whole={whole} />
+            shade={inRoom ? 'lyrics' : driving ? 'drive' : onLyrics && !pickingLyrics ? 'lyrics' : pane || !showingTrack ? 'text' : 'cover'} swipe={swipe} />
         </GlassTarget>
       </View>
       <SafeAreaView style={styles.grow}>
@@ -301,7 +284,7 @@ function PlayerPage({ audio, radio, page, saved, editable, onSaveQueue, onBack, 
           <YouTubePlayer key={audio.session.revision} audio={audio} layout={layout} presented={videoVisible} saved={saved} editable={editable}
             onSave={onSave} onPage={onPage} glassVariant={glassVariant} />
         ) : showingTrack && desk ? (
-          <DeskPlayer pane={pane} whole={fills} swipe={swipe} queueBeside={queueBeside} onQueueBeside={setQueueBeside}
+          <DeskPlayer pane={pane}
             renderQueue={(padding, covered) => <QueueEditor inside padding={padding} covered={covered} audio={audio} radio={radio} onSave={editable ? onSaveQueue : undefined} onNotice={onNotice} />}
             volume={volume} audio={audio} layout={layout} saved={saved} editable={editable} onSave={onSave} onPage={onPage} coverRef={setFramedCover} onOptions={onOptions} crossfade={crossfade}
             onOpenCreator={() => onOpenCreator({ id: track.creatorId, name: track.artist, handle: track.creatorHandle, verified: track.creatorVerified, providerId: track.providerId })} />
@@ -352,8 +335,6 @@ function watchPress(event) {
 export function PlayerModal({ visible, onBack, onDismiss, origin, overlay, ...props }) {
   const theme = usePlayerTheme(props.audio.track);
   const { styles } = theme;
-  // Known before the player opens, so that its cover is there from the start.
-  useCoverAim(props.audio.track, 2, 1);
   const [presented, setPresented] = useState(false);
   if (!visible && presented) setPresented(false);
   return (
