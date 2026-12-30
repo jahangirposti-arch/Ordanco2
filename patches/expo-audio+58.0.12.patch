@@ -65,8 +65,244 @@ index 53c36f7..ca96b5e 100644
      }
    }
  
+diff --git a/node_modules/expo-audio/ios/AudioModule.swift b/node_modules/expo-audio/ios/AudioModule.swift
+index 6d26c72..22c4101 100644
+--- a/node_modules/expo-audio/ios/AudioModule.swift
++++ b/node_modules/expo-audio/ios/AudioModule.swift
+@@ -1,3 +1,6 @@
++// Ondarco patch: these two imports.
++import AVFoundation
++import UIKit
+ import ExpoModulesCore
+ import os
+ 
+@@ -14,6 +17,11 @@ public class AudioModule: Module {
+   private var shouldPlayInBackground = false
+   private var interruptionMode: InterruptionMode = .mixWithOthers
+   private var interruptedPlayers = Set<String>()
++  // Ondarco patch: when the headphones went away, and what keeps the app awake while another one has the sound. Main thread only.
++  private var unpluggedAt = Date.distantPast
++  #if os(iOS)
++  private var interruptionTask = UIBackgroundTaskIdentifier.invalid
++  #endif
+   private var playerVolumes = [String: Float]()
+   private var allowsRecording = false
+   private var allowsBackgroundRecording = false
+@@ -260,7 +268,7 @@ public class AudioModule: Module {
+       }
+ 
+       Function("pause") { player in
+-        player.ref.pause()
++        player.pause()
+         if !player.keepAudioSessionActive {
+           self.deactivateSession()
+         }
+@@ -627,6 +635,14 @@ public class AudioModule: Module {
+       object: session
+     )
+ 
++    // Ondarco patch
++    NotificationCenter.default.addObserver(
++      self,
++      selector: #selector(handlePlayerRateChange(_:)),
++      name: AVPlayer.rateDidChangeNotification,
++      object: nil
++    )
++
+     NotificationCenter.default.addObserver(
+       self,
+       selector: #selector(handleAudioSessionRouteChange(_:)),
+@@ -654,6 +670,12 @@ public class AudioModule: Module {
+     switch interruptionType {
+     case .began:
+       handleInterruptionBegan()
++      // Ondarco patch: without its headphones the music waits for the listener, not for another app.
++      if #available(iOS 17.0, tvOS 17.0, *),
++        let reasonRaw = userInfo[AVAudioSessionInterruptionReasonKey] as? UInt,
++        reasonRaw == AVAudioSession.InterruptionReason.routeDisconnected.rawValue {
++        handleUnplugged()
++      }
+ 
+     case .ended:
+       if let optionsRaw = userInfo[AVAudioSessionInterruptionOptionKey] as? UInt {
+@@ -673,7 +695,8 @@ public class AudioModule: Module {
+     playerVolumes.removeAll()
+ 
+     registry.allPlayables.forEach { playable in
+-      if playable.isPlaying {
++      // Ondarco patch: one that waits for its data was about to sound.
++      if playable.isPlaying || (playable as? AudioPlayer)?.isPaused == false {
+         interruptedPlayers.insert(playable.id)
+         switch interruptionMode {
+         case .duckOthers:
+@@ -681,6 +704,7 @@ public class AudioModule: Module {
+           playable.volume *= 0.5
+         case .doNotMix, .doNotMixPersistent, .mixWithOthers:
+           playable.pause()
++          (playable as? AudioPlayer)?.wasInterrupted = true
+         }
+       }
+     }
+@@ -692,19 +716,126 @@ public class AudioModule: Module {
+ #endif
+ 
+     recordSessionActive(false)
++    stayAwakeWhileInterrupted()
++  }
++
++  // Ondarco patch, from here to `handleUnplugged`: the music another app stopped goes on by itself when that app is done.
++
++  /// AVPlayer stops by itself when the sound is taken away, usually before `handleInterruptionBegan` can see it playing.
++  @objc private func handlePlayerRateChange(_ notification: Notification) {
++    guard notification.userInfo?[AVPlayer.rateDidChangeReasonKey] as? String
++        == AVPlayer.RateDidChangeReason.audioSessionInterrupted.rawValue,
++      let stopped = notification.object as? AVPlayer else {
++      return
++    }
++    DispatchQueue.main.async { [weak self] in
++      guard let self, Date().timeIntervalSince(self.unpluggedAt) > 2,
++        let player = self.registry.allPlayers.values.first(where: { $0.ref === stopped }), player.isPaused else {
++        return
++      }
++      player.wasInterrupted = true
++      player.updateStatus(with: [:])
++      self.stayAwakeWhileInterrupted()
++    }
+   }
+ 
+   private func handleInterruptionEnded(with options: AVAudioSession.InterruptionOptions) {
++    // After what `handlePlayerRateChange` has to say.
++    DispatchQueue.main.async { [weak self] in
++      guard let self else {
++        return
++      }
++      // The sound is only taken back to go on with something: for a paused player it would silence what the other app plays next.
++      guard self.hasInterrupted, options.contains(.shouldResume) else {
++        self.forgetInterrupted()
++        return
++      }
++      self.stayAwakeWhileInterrupted()
++      self.takeSoundBack(attempts: 8)
++    }
++  }
++
++  /// The other app may not have let go of the sound yet: it is asked for again, for some seconds.
++  private func takeSoundBack(attempts: Int) {
+     sessionQueue.async { [weak self] in
+-      guard let self, self.audioEnabled.withLock({ $0 }), self.applySessionActive(true) else {
++      guard let self, self.audioEnabled.withLock({ $0 }) else {
+         return
+       }
+-      if options.contains(.shouldResume) {
+-        self.resumeInterruptedPlayers()
++      let isActive = self.applySessionActive(true)
++      DispatchQueue.main.asyncAfter(deadline: .now() + (isActive ? 0 : 0.5)) { [weak self] in
++        guard let self else {
++          return
++        }
++        if isActive {
++          self.resumeInterruptedPlayers()
++          self.sleepAgain(after: 2)
++        } else if attempts > 1, self.hasInterrupted {
++          self.takeSoundBack(attempts: attempts - 1)
++        } else {
++          self.sleepAgain()
++        }
+       }
+     }
+   }
+ 
++  private func wasInterrupted(_ playable: any Playable) -> Bool {
++    (playable as? AudioPlayer)?.wasInterrupted ?? interruptedPlayers.contains(playable.id)
++  }
++
++  private var hasInterrupted: Bool {
++    #if os(iOS)
++    if !registry.allRecorders.isEmpty {
++      return true
++    }
++    #endif
++    return !playerVolumes.isEmpty || registry.allPlayables.contains { wasInterrupted($0) }
++  }
++
++  private func forgetInterrupted() {
++    interruptedPlayers.removeAll()
++    registry.allPlayers.values.forEach { $0.wasInterrupted = false }
++    sleepAgain()
++  }
++
++  /// iOS puts an app without sound to sleep in a few seconds. This keeps it awake for about half a minute, to hear the end
++  /// of a short video, and while it takes the sound back.
++  private func stayAwakeWhileInterrupted() {
++    #if os(iOS)
++    DispatchQueue.main.async { [weak self] in
++      guard let self, self.interruptionTask == .invalid, self.hasInterrupted else {
++        return
++      }
++      self.interruptionTask = UIApplication.shared.beginBackgroundTask(withName: "expo.audio.interruption") { [weak self] in
++        self?.sleepAgain()
++      }
++    }
++    #endif
++  }
++
++  private func sleepAgain(after seconds: Double = 0) {
++    #if os(iOS)
++    let task = interruptionTask
++    guard task != .invalid else {
++      return
++    }
++    interruptionTask = .invalid
++    guard seconds > 0 else {
++      UIApplication.shared.endBackgroundTask(task)
++      return
++    }
++    DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
++      UIApplication.shared.endBackgroundTask(task)
++    }
++    #endif
++  }
++
++  private func handleUnplugged() {
++    DispatchQueue.main.async { [weak self] in
++      self?.unpluggedAt = Date()
++      self?.forgetInterrupted()
++    }
++  }
++
+   @objc private func handleAudioSessionRouteChange(_ notification: Notification) {
+     guard let userInfo = notification.userInfo,
+       let reasonRaw = userInfo[AVAudioSessionRouteChangeReasonKey] as? UInt,
+@@ -715,6 +846,7 @@ public class AudioModule: Module {
+     switch reason {
+     case .oldDeviceUnavailable:
+       pauseAllPlayers()
++      handleUnplugged()
+     default:
+       break
+     }
+@@ -760,14 +892,17 @@ public class AudioModule: Module {
+ 
+   private func resumeInterruptedPlayers() {
+     registry.allPlayables.forEach { playable in
+-      if interruptedPlayers.contains(playable.id) {
++      // Ondarco patch
++      if interruptedPlayers.contains(playable.id) || wasInterrupted(playable) {
+         switch interruptionMode {
+         case .duckOthers:
+           if let originalVolume = playerVolumes[playable.id] {
+             playable.volume = originalVolume
+           }
+         case .doNotMix, .doNotMixPersistent, .mixWithOthers:
+-          playable.resumePlayback()
++          if wasInterrupted(playable) {
++            playable.resumePlayback()
++          }
+         }
+       }
+     }
 diff --git a/node_modules/expo-audio/ios/AudioPlayer.swift b/node_modules/expo-audio/ios/AudioPlayer.swift
-index 0f68a52..b86a888 100644
+index 0f68a52..5d1dce3 100644
 --- a/node_modules/expo-audio/ios/AudioPlayer.swift
 +++ b/node_modules/expo-audio/ios/AudioPlayer.swift
 @@ -13,6 +13,11 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable, LockScreenPlayable {
@@ -81,6 +317,42 @@ index 0f68a52..b86a888 100644
    var currentRate: Float = 1.0 {
      didSet {
        currentRate = max(0, currentRate)
+@@ -20,6 +25,8 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable, LockScreenPlayable {
+   }
+   let interval: Double
+   var wasPlaying = false
++  // Ondarco patch: whether it was sounding, or about to, when another app took the sound away. Playing or pausing it since then makes it false.
++  var wasInterrupted = false
+   var isPaused: Bool {
+     ref.rate == 0.0
+   }
+@@ -117,6 +124,7 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable, LockScreenPlayable {
+   }
+ 
+   func play(at rate: Float) {
++    wasInterrupted = false
+     ref.actionAtItemEnd = isLooping ? .advance : .pause
+     if isLooping {
+       enqueueNextLoopItem()
+@@ -523,12 +531,17 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable, LockScreenPlayable {
+     set { ref.volume = newValue }
+   }
+ 
++  // Ondarco patch: the lock screen and the island hear of it at once, and it goes on at the speed it had.
+   func pause() {
++    wasInterrupted = false
+     ref.pause()
++    if isActiveForLockScreen {
++      MediaController.shared.updateNowPlayingInfo(for: self)
++    }
+   }
+ 
+   func resumePlayback() {
+-    ref.play()
++    play(at: effectiveRate)
+   }
+ 
+   public override func sharedObjectWillRelease() {
 diff --git a/node_modules/expo-audio/ios/MediaController.swift b/node_modules/expo-audio/ios/MediaController.swift
 index 9b66e45..ed4795d 100644
 --- a/node_modules/expo-audio/ios/MediaController.swift
@@ -113,10 +385,10 @@ index 9b66e45..ed4795d 100644
        self.setActivePlayableOnMain(playable, options: options)
 diff --git a/node_modules/expo-audio/ios/NowPlayingBoard.swift b/node_modules/expo-audio/ios/NowPlayingBoard.swift
 new file mode 100644
-index 0000000..bf35bc4
+index 0000000..86b3522
 --- /dev/null
 +++ b/node_modules/expo-audio/ios/NowPlayingBoard.swift
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,149 @@
 +// Ondarco patch: this whole file.
 +import AVFoundation
 +import ExpoModulesCore
@@ -126,18 +398,23 @@ index 0000000..bf35bc4
 +/**
 + What plays, on its way to the lock screen, Control Center and the Dynamic Island. Main thread only.
 +
-+ The Dynamic Island is for the music of an app that is not on screen. iOS sees to that by itself, but only while it takes
-+ the app that plays and the app on screen for the same one, and with an app signed at home (Sideloadly, AltStore) that can
-+ fail: the music then stays in the island over the open app. So on an iPhone with an island the info waits here while the
-+ app is on screen, and iOS gets it the moment the app leaves. The remote commands stay registered all along.
++ With the island there is nothing to draw: iOS leaves it empty while the app that plays is on screen, makes the window fly
++ into it on the way out and brings it out of there on the way back. For that it has to have the song before the app leaves,
++ so it always has it, and to know whose it is, which `NowPlayingOwner` says.
 +
-+ In CarPlay iOS always has it: the car has a screen of its own that shows it.
++ `emptiesIslandWhileOpen` is for the iPhone where the song stays in the island over the open app all the same: the info
++ then waits here while the app is on screen, and iOS gets it the moment the app leaves, too late for the window to fly into
++ the island. In CarPlay iOS has it even so: the car has a screen of its own that shows it.
 + */
 +public final class NowPlayingBoard {
 +  public static let shared = NowPlayingBoard()
 +
 +  /// What plays, whether iOS has it now or not. Read and write this one, never the one of MPNowPlayingInfoCenter.
 +  public var nowPlayingInfo: [String: Any]? {
++    didSet { handOver() }
++  }
++
++  public var emptiesIslandWhileOpen = false {
 +    didSet { handOver() }
 +  }
 +
@@ -154,14 +431,25 @@ index 0000000..bf35bc4
 +    let center = NotificationCenter.default
 +    observers = [
 +      center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil) { [weak self] _ in
-+        self?.isAppActive = true
-+        self?.handOver()
++        guard let self else {
++          return
++        }
++        self.isAppActive = true
++        self.handOver()
++        if self.nowPlayingInfo != nil {
++          NowPlayingOwner.claim()
++        }
 +      },
 +      // Going home, locking the iPhone and opening Control Center all start here, while the app can still be seen.
 +      center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: nil) { [weak self] _ in
-+        self?.isAppActive = false
-+        self?.refresh?()
-+        self?.handOver()
++        guard let self else {
++          return
++        }
++        self.isAppActive = false
++        if self.emptiesIslandWhileOpen {
++          self.refresh?()
++          self.handOver()
++        }
 +      },
 +      center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: nil) { [weak self] _ in
 +        let isInCar = NowPlayingBoard.playsInCar()
@@ -176,12 +464,23 @@ index 0000000..bf35bc4
 +  private func handOver() {
 +    let center = MPNowPlayingInfoCenter.default()
 +    let shown: [String: Any]? = isHeldBack ? nil : nowPlayingInfo
++    let isFirst = shown != nil && center.nowPlayingInfo == nil
++    if isFirst {
++      NowPlayingOwner.claim()
++    }
 +    if shown != nil || center.nowPlayingInfo != nil {
 +      center.nowPlayingInfo = shown
++    }
++    if isFirst {
++      // And once iOS has something to put the name on.
++      DispatchQueue.main.async { NowPlayingOwner.claim() }
 +    }
 +  }
 +
 +  private var isHeldBack: Bool {
++    guard emptiesIslandWhileOpen else {
++      return false
++    }
 +    let isActive = isAppActive ?? (UIApplication.shared.applicationState == .active)
 +    return isActive && !isInCar && hasIsland
 +  }
@@ -202,5 +501,40 @@ index 0000000..bf35bc4
 +
 +  private static func playsInCar() -> Bool {
 +    AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .carAudio }
++  }
++}
++
++/**
++ Tells iOS that the music belongs to the app installed on this iPhone.
++
++ iOS takes the name of the app that plays from its signature, and the name of the app on screen from the installed app. In
++ one signed at home (Sideloadly, AltStore, a certificate of someone else's) they can differ, and then the two are strangers:
++ the song stays in the island over the open app, the window closes into its icon, and a tap on the island opens nothing.
++
++ There is no public way to say it. This is the call Safari's engine makes for the pages that play inside an app (WebKit,
++ MediaSessionManagerCocoa.mm). It is looked up by name: where it does not exist, nothing is said and the music plays all the
++ same. An app of the App Store could not use it, and would not need it.
++ */
++private enum NowPlayingOwner {
++  private typealias LocalOrigin = @convention(c) () -> UnsafeRawPointer?
++  private typealias SetParentApplication = @convention(c) (UnsafeRawPointer, CFString) -> Void
++
++  private static let functions: (localOrigin: LocalOrigin, setParentApplication: SetParentApplication)? = {
++    guard let library = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_LAZY),
++      let localOrigin = dlsym(library, "MRMediaRemoteGetLocalOrigin"),
++      let setParentApplication = dlsym(library, "MRMediaRemoteSetParentApplication") else {
++      return nil
++    }
++    return (
++      unsafeBitCast(localOrigin, to: LocalOrigin.self),
++      unsafeBitCast(setParentApplication, to: SetParentApplication.self)
++    )
++  }()
++
++  static func claim() {
++    guard let functions, let bundleIdentifier = Bundle.main.bundleIdentifier, let origin = functions.localOrigin() else {
++      return
++    }
++    functions.setParentApplication(origin, bundleIdentifier as CFString)
 +  }
 +}

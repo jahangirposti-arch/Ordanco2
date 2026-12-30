@@ -101,6 +101,7 @@ function createHarness({ saved = null, savedSongs = null, getTracks = async () =
   }
   const standbyReplacements = [];
   const lockScreen = [];
+  const deckOptions = [];
   const decks = [createDeck(replacements), createDeck(standbyReplacements)];
   const update = decks[0].update;
   const sameDependencies = (previous, next) => previous?.length === next.length
@@ -147,7 +148,7 @@ function createHarness({ saved = null, savedSongs = null, getTracks = async () =
     expo: { isRunningInExpoGo: () => false },
     'expo-audio': {
       // The hook creates both decks, in order, on every render.
-      useAudioPlayer: () => decks[audioPlayerCalls++ % 2].player,
+      useAudioPlayer: (_source, options) => { deckOptions.push(options); return decks[audioPlayerCalls++ % 2].player; },
       setAudioModeAsync: async mode => {
         assert.equal(mode.shouldPlayInBackground, true);
         assert.equal(mode.interruptionMode, 'doNotMix');
@@ -220,7 +221,7 @@ function createHarness({ saved = null, savedSongs = null, getTracks = async () =
     get savedSongs() { return savedSongs; },
     /** The app draws the hook again with other options. */
     setProps(next) { Object.assign(props, next); dirty = true; },
-    replacements, standbyReplacements, lockScreen, settle,
+    replacements, standbyReplacements, lockScreen, deckOptions, settle,
     /** The screen goes off, or on again. */
     setAwake(next) { awake = next; },
     decks: decks.map(deck => ({ get player() { return deck.player; }, get volume() { return deck.volume; }, status: deck.update,
@@ -927,6 +928,58 @@ test('with the screen off the sleep timer lowers the music and stops it', async 
   assert.equal(app.decks[0].player.playing, false);
   assert.equal(app.playback.sleep, null);
   assert.equal(app.decks[0].volume, 1, 'and the music that is asked for later is whole');
+});
+
+test('the sleep timer also stops the song another app interrupted, which would go on by itself afterwards', async t => {
+  const { app, time } = await playPair(t, {}, 10);
+  app.playback.setSleepTimer(1);
+  await app.settle();
+  app.setAwake(false);
+  app.fireState('background');
+  // A video opens in another app: the system stops the music, and gives it back when it ends.
+  app.status({ playing: false, timeControlStatus: 'paused' });
+  await app.settle();
+  assert.equal(app.playback.playIcon, 'play');
+  const told = [];
+  const { pause } = app.decks[0].player;
+  app.decks[0].player.pause = () => { told.push('pause'); pause(); };
+  time.now += 61_000;
+  app.status({ currentTime: 10 });
+  await app.settle();
+  assert.deepEqual(told, ['pause'], 'the player hears that it is not to go on');
+  assert.equal(app.playback.sleep, null);
+});
+
+test('a song goes on where it was after another app interrupts it, without counting the wait', async t => {
+  const events = [];
+  const { app, time } = await playPair(t, { onEvent: event => events.push(event) }, 10);
+  app.fireState('background');
+  app.status({ playing: false, timeControlStatus: 'paused' });
+  await app.settle();
+  const seconds = () => events.filter(event => event.type === 'progress').reduce((sum, event) => sum + event.seconds, 0);
+  const heard = seconds();
+  time.now += 20_000;
+  app.status({ playing: true, timeControlStatus: 'playing' });
+  await app.settle();
+  assert.equal(app.playback.track.id, pair[0].id);
+  assert.equal(app.playback.status.playing, true);
+  assert.equal(app.playback.status.currentTime, 10);
+  time.now += 500;
+  app.status({ currentTime: 10.5 });
+  await app.settle();
+  app.playback.togglePlayback();
+  await app.settle();
+  assert.ok(seconds() - heard < 1, 'half a second more, not twenty: ' + (seconds() - heard));
+});
+
+test('on an iPhone a pause keeps the place of the app that plays; elsewhere the sound is let go as before', async t => {
+  for (const [platform, keeps] of [['ios', true], ['android', false], ['web', false]]) {
+    const app = createHarness({ platform });
+    t.after(app.cleanup);
+    await app.settle();
+    assert.ok(app.deckOptions.length >= 2);
+    assert.ok(app.deckOptions.every(options => options.keepAudioSessionActive === keeps), platform);
+  }
 });
 
 test('with the screen off the second of the song is still written down', async t => {

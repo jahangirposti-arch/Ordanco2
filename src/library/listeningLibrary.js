@@ -76,7 +76,7 @@ import { keepCover } from './videoThumbnails.js';
  *   normalizeVolume: boolean, crossfade: number, pinned: string[], swipeRight: string, swipeLeft: string,
  *   welcomed: boolean, lastBackupAt: number, volume: number, playerVolume: boolean, highContrast: boolean, reduceTransparency: boolean,
  *   largeLyrics: boolean, bigControls: boolean, longNotices: boolean, announceSongs: boolean, wave: import('./wave.js').WaveKind,
- *   livingCovers: boolean, deskPanel: 'queue' | 'lyrics' | 'off', tastes: string[], nightstand: boolean, nightCover: boolean, nightTheme: string}} Preferences
+ *   livingCovers: boolean, deskPanel: 'queue' | 'lyrics' | 'off', tastes: string[], nightstand: boolean, nightCover: boolean, nightTheme: string, emptyIsland: boolean}} Preferences
  */
 /** @typedef {{name: string, photo?: string}} Profile */
 /** @typedef {{id: string, title: string, ids: string[], description?: string, cover?: string, scene?: string, letters?: string, sort?: string, source?: string}} Playlist */
@@ -124,6 +124,7 @@ export const initialLibrary = Object.freeze({
     welcomed: false, lastBackupAt: 0, volume: 1, playerVolume: true, highContrast: false, reduceTransparency: false,
     largeLyrics: false, bigControls: false, longNotices: false, announceSongs: false, wave: 'mixed',
     livingCovers: true, deskPanel: 'queue', tastes: [], nightstand: true, nightCover: true, nightTheme: 'dark',
+    emptyIsland: false,
   }),
   profile: Object.freeze({ name: '' }),
 });
@@ -314,6 +315,8 @@ export function updatePreferences(library, patch = {}) {
     // Whether the phone becomes a clock when it lies charging (useNightstand), and whether the cover is beside it.
     nightstand: typeof patch.nightstand === 'boolean' ? patch.nightstand : preferences.nightstand,
     nightCover: typeof patch.nightCover === 'boolean' ? patch.nightCover : preferences.nightCover,
+    // Whether the app keeps the song out of the Dynamic Island by hand while it is open (dynamicIsland.js).
+    emptyIsland: typeof patch.emptyIsland === 'boolean' ? patch.emptyIsland : preferences.emptyIsland,
     // The artists picked in the welcome whose page is still to be found: then they are followed (followTastes).
     tastes: Array.isArray(patch.tastes) ? tasteNames(patch.tastes) : preferences.tastes,
   };

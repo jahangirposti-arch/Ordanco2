@@ -13,7 +13,7 @@ import UIKit
  * background at utility priority with the hardware encoder, and kept in Caches for the next time.
  *
  * expo-audio merges its own updates into the existing Now Playing dictionary, so these keys survive its updates. Both
- * write to NowPlayingBoard (patches/expo-audio), which keeps the dictionary from iOS while the app is on screen.
+ * write to NowPlayingBoard (patches/expo-audio), on its way to iOS.
  */
 public final class FolioNowPlayingModule: Module {
   private var generation = 0
@@ -24,6 +24,13 @@ public final class FolioNowPlayingModule: Module {
     Constant("supportsAnimatedArtwork") { () -> Bool in
       if #available(iOS 26.0, *) { return true }
       return false
+    }
+
+    // For the iPhone that leaves the song in the Dynamic Island over the open app (NowPlayingBoard).
+    Function("setIslandEmptyWhileOpen") { (isEmpty: Bool) in
+      DispatchQueue.main.async {
+        NowPlayingBoard.shared.emptiesIslandWhileOpen = isEmpty
+      }
     }
 
     AsyncFunction("setAnimatedArtwork") { (artworkId: String, imageUrl: String, promise: Promise) in

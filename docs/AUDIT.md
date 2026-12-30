@@ -160,7 +160,8 @@ During the live run MusicBrainz answered "currently busy" twice and later worked
 5. A call, unplugged headphones and a change to Bluetooth while it plays.
 6. Pair with the PC and sync, then change the theme to Plata.
 7. VoiceOver or TalkBack over Home and the player; the largest text size.
-8. iPhone with a Dynamic Island, a song playing: no island with Ondarco open; go home and it is there, at the right position; tap it and Ondarco opens; back in the app it goes. Then, with the app open: pause and skip from the headphones, open Control Center (the song must be there), and lock the phone.
+8. iPhone with a Dynamic Island, a song playing: no island with Ondarco open; go home and the window flies into the island, not into the icon; tap it and Ondarco opens; back in the app it goes. Then, with the app open: pause and skip from the headphones, open Control Center (the song must be there), and lock the phone.
+9. The same iPhone, Ondarco playing in the background: watch a video of ten seconds in another app and close it; one of two minutes; the same with Ondarco paused before (it must stay paused); and with the headphones taken off in the middle of the video (it must not sound on the speaker). Pause from the island: the cover stays some seconds, and play goes on from there.
 
 **Known limit on Android:** with the screen off and nothing sounding (a next song that takes long to load), the player sends no reports, so time-outs wait until the app is opened. Curing it needs a change in native code that could not be compiled here.
 
@@ -194,6 +195,8 @@ Measured on Windows with 2,004 songs, 60 playlists and 716 songs queued, the sam
 
 ## L. The Dynamic Island with the app open
 
+Section N replaces the change described here, which is now a setting that is off.
+
 **Reported**: on the iPhone, the music stayed in the Dynamic Island with Ondarco open. It had not always been so.
 
 **Cause, not confirmed**: nothing that publishes the song on iOS changed since the first commit (expo-audio and its patch, the now-playing module; the call from `usePlayback.js` only gained the address of the cover). iOS decides when to show the island, and leaves out the app on screen if it recognises it as the one that plays. What is left is outside the code: the signature of the installed copy or the version of iOS. Another music app that is signed at home, YTMACE, had the same fault and cured it in the same way.
@@ -224,3 +227,17 @@ Measured on Windows with 2,004 songs, 60 playlists and 716 songs queued, the sam
 **Requests to YouTube**, counted over ten songs in a row on Windows: one for the audio of each song and one more, for the most played part, when its lyrics do not say where the chorus is.
 
 **Not verified**: the Swift and the Kotlin of the opening screen have not been compiled or run, as there is no Mac or Android SDK here. The JavaScript bundles of iOS and Android are built without errors, and the colours and sizes that the configuration generates for Android were checked. On the phone: open the app with each theme, with the phone in light and in dark; close it completely with a song on pause and open it again; press play in airplane mode.
+
+## N. The island as Spotify does it, and other apps' videos
+
+**Asked for**, with a recording of Spotify on the owner's iPhone: on the way out the window flies into the Dynamic Island; a video in another app stops the music, which goes on by itself afterwards; and a paused song stays some seconds in the island.
+
+**The flight**: iOS draws it, for the app it knows to be playing at the moment it leaves. The change of section L gave iOS the song only as the app left, which is too late. Now iOS always has it, as before section L, and is told whose it is: `NowPlayingOwner` calls `MRMediaRemoteSetParentApplication` with the identifier of the installed app. WebKit makes the same call for the pages that play inside an app, and YTMACE for its signed-at-home copies. A user of BitChord, another app installed this way, reports that a tap on the island opens the app when the identifier in the signature is the one of the app, and nothing when it is not. It is a private function, looked up by name: if iOS does not have it, nothing else changes. What section L did is kept as **Vaciar la isla a mano** in Ajustes → Reproducción, off, on iPhones with an island only.
+
+**After another app's video**: expo-audio went on only with the players it still saw running when the interruption was announced, and AVPlayer has usually stopped by then. The player's own notice says why it stopped (`audioSessionInterrupted`), and that is what counts now. The sound is asked for again during four seconds if the other app is slow to let go, and the app asks iOS for its half a minute awake meanwhile. The song keeps its speed. It does not go on if it was paused before, if the sleep timer came meanwhile or if the headphones went away. When there is nothing to go on with, the sound is no longer taken from the other app, which expo-audio did.
+
+**Pause**: the audio session stays active, instead of being let go a tenth of a second later. How long the cover stays in the island is up to iOS.
+
+**Android and Windows**: as before, but for the sleep timer, which now also stops a song that another app has interrupted.
+
+**Not verified**: the Swift has not been compiled or run; only its syntax was checked, and that the patch applies to the original package. Whether iOS wakes the app after a video of more than half a minute can only be seen on the phone. Points 8 and 9 of section J are what to try.

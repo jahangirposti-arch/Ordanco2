@@ -49,6 +49,9 @@ const timeJump = 1.5;
 const crossfadeMargin = 2;
 // While a player waits for data it is asked how it is this often.
 const askInterval = 1000;
+// On an iPhone the app that is paused keeps its place, as the one that plays: its song waits in the island and on the lock
+// screen to be played again, and what sounded before it does not start by itself.
+const deckOptions = { updateInterval: 500, downloadFirst: false, keepAudioSessionActive: Platform.OS === 'ios' };
 const statusFields = ['playing', 'isLoaded', 'isBuffering', 'didJustFinish', 'playbackState', 'timeControlStatus', 'error', 'duration', 'playbackRate'];
 
 /** The speeds the player offers. The native players go no faster than 2×, and both keep the pitch of the music. */
@@ -334,8 +337,8 @@ export function usePlayback({
 }) {
   // The audio engine runs exactly as it is written: the React Compiler leaves it alone.
   'use no memo';
-  const deckA = useAudioPlayer(null, { updateInterval: 500, downloadFirst: false });
-  const deckB = useAudioPlayer(null, { updateInterval: 500, downloadFirst: false });
+  const deckA = useAudioPlayer(null, deckOptions);
+  const deckB = useAudioPlayer(null, deckOptions);
   const [decks] = useState(() => createDecks([deckA, deckB]));
   const [clock] = useState(() => createPlaybackClock(decks));
   const options = useRef(null);
@@ -1221,9 +1224,12 @@ export function usePlayback({
       saveSession();
       return;
     }
-    // In the middle of a cut of the network the player does not sound, and would go on by itself: that is paused too.
-    if (current.name !== 'ready' || !isUnderWay(player)) return;
+    if (current.name !== 'ready') return;
+    // In the middle of a cut of the network the player does not sound, and would go on by itself: that is paused too. So does
+    // the one another app's video stopped: it is told to stay so, when the sleep timer comes in the middle of it.
+    const underWay = isUnderWay(player);
     player.pause();
+    if (!underWay) return;
     if (active) active.position = validSeconds(player.currentTime);
     flushListening(options.current.onEvent, active);
     saveSession();

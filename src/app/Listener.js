@@ -49,6 +49,7 @@ import { dockPlace } from '../playback/playerCard.js';
 import { PlayerModal } from '../playback/PlayerModal.js';
 import { recordingIndex, sameRecording, uniqueRecordings } from '../playback/recordingIdentity.js';
 import { NowPlaying } from '../playback/nowPlaying.js';
+import { emptyIslandWhileOpen } from '../playback/dynamicIsland.js';
 import { movesSystemVolume } from '../playback/systemVolume.js';
 import { useShownPlayer } from '../playback/shownPlayer.js';
 import { usePlayback } from '../playback/usePlayback.js';
@@ -366,6 +367,8 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
     normalizeVolume: library.preferences.normalizeVolume !== false, crossfade: library.preferences.crossfade ?? 0,
     // Where the bar moves the phone's volume, the app adds no level of its own: one chosen before would have no way back.
     volume: movesSystemVolume ? 1 : library.preferences.volume ?? 1, resumeAt, onResume, isPrivate, coverAddress, onReserve });
+  const { emptyIsland } = library.preferences;
+  useEffect(() => emptyIslandWhileOpen(emptyIsland), [emptyIsland]);
   const audio = useShownPlayer(player);
   const { track, session, play: playTrack, playShuffled, dispatchQueue, togglePlayback, clearSession } = audio;
   const playbackNotice = usePlaybackNotice(audio);

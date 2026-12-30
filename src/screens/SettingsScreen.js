@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Linking, Platform, Share, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { showAlert } from '../components/AppAlert.js';
 import { Image } from 'expo-image';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import appConfig from '../../app.json';
 import { brandMark, brandWordmark } from '../app/brandAssets.js';
@@ -27,6 +28,7 @@ import { useBackupRestore } from '../library/useBackupRestore.js';
 import { swipeActions } from '../library/swipeActions.js';
 import { useTasteStage } from '../library/useTastes.js';
 import { deleteProfilePhoto, localStorageUsage, pickProfilePhoto } from '../library/musicFiles.js';
+import { hasIsland } from '../playback/dynamicIsland.js';
 import { movesSystemVolume } from '../playback/systemVolume.js';
 import { useFolioTheme } from '../theme/appearance.js';
 import { useLayout } from '../theme/useLayout.js';
@@ -271,6 +273,7 @@ function AppearancePage({ library, setPreference, nav, themeEnabled }) {
 
 function PlaybackPage({ library, setPreference, nav }) {
   const preferences = library.preferences;
+  const island = hasIsland(useSafeAreaInsets());
   return (
     <>
       {windows ? <><OutputSetting /><View style={ui.gap} /></> : null}
@@ -308,6 +311,13 @@ function PlaybackPage({ library, setPreference, nav }) {
           <SettingRow key="nightstandNow" icon="clock" label="Abrir el modo mesilla" onPress={nav.openNightstand} />
         </ListGroup>
       </>}
+      {island ? <>
+        <View style={ui.gap} />
+        <ListGroup footer="Al salir, Ondarco entra en la isla dinámica, y al volver la isla se queda vacía. Activa esto solo si la canción sigue en la isla con Ondarco abierto: a cambio, al salir la app se cierra hacia su icono.">
+          <SettingRow key="island" icon="minus-circle" label="Vaciar la isla a mano" toggle={preferences.emptyIsland === true}
+            onToggle={emptyIsland => setPreference({ emptyIsland })} />
+        </ListGroup>
+      </> : null}
       <View style={ui.gap} />
       <ListGroup footer="Al abrir la app, recupera la cola y la posición donde lo dejaste. La repetición siempre empieza desactivada.">
         <SettingRow key="restore" icon="rotate-ccw" label="Reanudar al abrir" toggle={preferences.restoreSession}
