@@ -1,5 +1,5 @@
 import React, { startTransition, useCallback, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, Dimensions, BackHandler, Keyboard, KeyboardAvoidingView, Linking, Platform, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, AppState, Dimensions, BackHandler, Keyboard, KeyboardAvoidingView, Linking, Platform, RefreshControl, ScrollView, Share, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { AlertHost, showAlert } from '../components/AppAlert.js';
 import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -663,6 +663,13 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   const trackFor = useCallback(id => tracksById.get(id) ?? library.history.find(entry => entry.track.id === id)?.track ?? { id },
     [tracksById, library.history]);
 
+  /** Tu resumen as text (ProfileScreen), which is all that is shared. */
+  const shareText = useCallback((message, title) => {
+    // On Windows it is copied, which nobody would notice.
+    Share.share({ message, title }).then(result => { if (result?.action === 'copiedAction') setFeedback('Copiado. Pégalo donde quieras compartirlo.'); },
+      () => setFeedback('No se pudo abrir el menú de compartir.'));
+  }, []);
+
   const activateTab = useCallback(next => {
     if (next === tab) return;
     const from = tabs.findIndex(item => item.id === tab);
@@ -1117,7 +1124,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   const edgeTheme = onTable ? theme : dockTheme;
   // Now Playing is dark whatever the theme is, unless it has no picture behind (PlayerModal).
   const underPicture = showPlayer && theme.ambient !== false && !solidSurfaces;
-  useDesktop({ audio, sound, covered, colours: { ink: underPicture || discovering ? '#F6F2EB' : edgeTheme.color.ink, paper: onTable ? deskColour : edgeTheme.color.paper }, does: {
+  useDesktop({ audio, sound, covered, colours: { ink: underPicture || discovering ? '#F6F2EB' : edgeTheme.color.ink, paper: onTable ? deskColour : edgeTheme.color.paper, day: theme.scheme === 'light' }, does: {
     lyrics: () => turnPlayer('lyrics'), queue: () => turnPlayer('queue'), favorite: () => { if (track && editable && !track.live) saveSong(track); },
     search: () => (onTable ? ask() : goTo('search')), tab: goTo, refresh: () => { refreshHome(); }, shuffle: audio.toggleShuffle, repeat: audio.cycleRepeat,
     commands: ask, shortcuts: () => toggleStage('shortcuts'), within: type => closeStage(type === 'search' ? 'commands' : type), fold: () => deskStore.set({ folded: !sideFolded }),
@@ -1177,7 +1184,7 @@ export function Listener({ library, setLibrary, ready, storageError, onRetryStor
   // What the screens can do. It is the same object from beginning to end, so that nothing is drawn again because of it.
   const playerDoes = useHandlers({ onSaveQueue: saveQueue, onOptions: playerOptions, onBack: backFromPlayer });
   const does = useHandlers({
-    play, shufflePlay, enqueueAll, openCreator, openCollection, openMix, openGenre, openPlaylist, openFolder, openHistory,
+    play, shufflePlay, enqueueAll, shareText, openCreator, openCollection, openMix, openGenre, openPlaylist, openFolder, openHistory,
     openLibrarySection, browseOnline, browseRadio, searchFor, showDialog, showTrackOptions, showEntryMenu, playEntry, goBack, selectTab, selectDockTab, selectDeskTab, addFiles, changeTheme, setPreference,
     deleteImported, deleteAllImports, removeFromHistory, toggleHidden, openSettings,
     openMusicBrainz, playMusicBrainz, openShelves, playRadio, playWave, openPlayer: presentPlayer, smartShuffle, saveMix, folderSheet, importPlaylist: importLinkedPlaylist, scanPlaylist, importSongFile, startPicking, prepare, openDiscover, openNightstand,

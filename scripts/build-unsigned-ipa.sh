@@ -20,7 +20,7 @@ OUTPUT_DIR="${OUTPUT_DIR:-$ROOT/build/ios}"
 DERIVED="$ROOT/build/ios-derived"
 BUILD_NUMBER="${BUILD_NUMBER:-${GITHUB_RUN_NUMBER:-1}}"
 APP_NAME="$(node -p "require('./app.json').expo.name")"
-# A version of its own for every build: the one in app.json plus the build number (scripts/bump-version.mjs).
+# The version in app.json. One of three numbers takes the build number too; one of two stays, and CFBundleVersion tells the builds apart.
 APP_VERSION="$(node scripts/bump-version.mjs --by "$BUILD_NUMBER")"
 SAFE_NAME="$(printf '%s' "$APP_NAME" | tr -cs 'A-Za-z0-9._-' '-')"
 IPA="$OUTPUT_DIR/${SAFE_NAME}-${APP_VERSION}-${BUILD_NUMBER}-unsigned.ipa"

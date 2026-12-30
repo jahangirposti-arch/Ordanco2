@@ -1,4 +1,4 @@
-// "npm run android:apk" (Windows): a signed release APK with a version of its own, in artifacts/android/Ondarco-<version>.apk.
+// "npm run android:apk" (Windows): a signed release APK with a number of its own, in artifacts/android/Ondarco-<version>.apk.
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

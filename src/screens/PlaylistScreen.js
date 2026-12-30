@@ -145,7 +145,7 @@ function PlaylistPage({ list, tracksById, layout, actions, nav, editable, frame,
   ] });
   const options = <GlassButton icon="more-horizontal" label="Más opciones de la playlist" onPress={openMenu} />;
   const buttons = (
-    <PageActions of="la playlist" tracks={tracks} nav={nav} plain={layout.wide ? 'start' : immersive ? undefined : 'center'}>
+    <PageActions of="la playlist" tracks={tracks} nav={nav} plain={layout.wide ? 'start' : immersive ? undefined : 'center'} picture={immersive ? undefined : playlistTone(list, tracksById)}>
       <SmartShuffle tracks={tracks} nav={nav} />
       <PageAction icon="add" label="Añadir canciones" disabled={!editable} onPress={() => nav.showDialog('edit', { playlistId: list.id })} />
     </PageActions>

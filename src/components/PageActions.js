@@ -6,6 +6,7 @@ import { GlassGroup, GlassPressable } from '../theme/appearance.js';
 import { useFolioTheme } from '../theme/context.js';
 import { buttonSize, keyRadius, spacing } from '../theme/tokens.js';
 import { usePane } from './ImmersivePage.js';
+import { usePlayTone } from './playTone.js';
 
 const actionSize = buttonSize.action;
 // The least that Reproducir takes, for text of the usual size and as far as its own grows.
@@ -25,21 +26,22 @@ export function PageAction({ icon, label, hint, onPress, selected, disabled = fa
 }
 
 /**
- * What a playlist, an album, a mix or an artist can do with its songs, in one row: Reproducir, wide and light, which becomes
+ * What a playlist, an album, a mix or an artist can do with its songs, in one row: Reproducir, wide and in the colour of the picture, which becomes
  * Pausar while its songs sound, and then Aleatorio and the page's own buttons (`children`) as round glass. With very large
  * text it takes a row of its own. `plain` keeps it short in the header of a wide screen: at its start
- * or in the middle.
- * @param {{ of: string, tracks: any[], nav: any, plain?: 'start' | 'center', children?: React.ReactNode }} props
+ * or in the middle. `picture` says which one it is where the page is not in its colours.
+ * @param {{ of: string, tracks: any[], nav: any, plain?: 'start' | 'center', picture?: { urls: string[], fallback?: string }, children?: React.ReactNode }} props
  */
-export function PageActions({ of, tracks, nav, plain, children }) {
+export function PageActions({ of, tracks, nav, plain, picture, children }) {
   const { color, styles } = useFolioTheme();
   const { fontScale } = useWindowDimensions();
+  const tone = usePlayTone(picture);
   const none = !tracks.length;
   const { playing, onPress } = usePlayButton(tracks, () => nav.play(tracks[0], tracks));
   return (
     <GlassGroup spacing={spacing.sm} style={[ui.row, plain && ui.plain, plain && { alignSelf: plain === 'start' ? 'flex-start' : 'center' }]}>
       <GlassPressable accessibilityRole="button" accessibilityLabel={playing ? 'Pausar' : `Reproducir ${of}`} accessibilityState={{ disabled: none }} disabled={none}
-        onPress={onPress} radius={keyRadius(actionSize)} tintColor={color.ink} style={[ui.play, { flexBasis: playWidth * Math.min(largestText, Math.max(1, fontScale)) }]} contentStyle={ui.playContent}>
+        onPress={onPress} radius={keyRadius(actionSize)} tintColor={tone} style={[ui.play, { flexBasis: playWidth * Math.min(largestText, Math.max(1, fontScale)) }]} contentStyle={ui.playContent}>
         <Ionicons accessible={false} name={playing ? 'pause' : 'play'} size={20} color={color.paper} />
         <Text style={[styles.primaryActionText, ui.playText]} numberOfLines={1} maxFontSizeMultiplier={largestText}>{playing ? 'Pausar' : 'Reproducir'}</Text>
       </GlassPressable>

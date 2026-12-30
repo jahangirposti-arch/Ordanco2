@@ -4,9 +4,9 @@ import { glyph } from './glyphs.js';
 const quiet = { title: '', artist: '', playing: false, canSkip: false };
 
 /** What shows of the app outside its window: the icon by the clock, with its menu, and the buttons under its picture in the taskbar. */
-export function createTaskbar({ iconPath, window, show, quit, send, openDisc }) {
+export function createTaskbar({ logo, window, show, quit, send, openDisc }) {
   let state = quiet;
-  const tray = new Tray(nativeImage.createFromPath(iconPath));
+  const tray = new Tray(nativeImage.createFromPath(logo.path()));
 
   function buttons() {
     const target = window();
@@ -47,6 +47,7 @@ export function createTaskbar({ iconPath, window, show, quit, send, openDisc }) 
 
   return {
     refresh: buttons,
+    setIcon: path => tray.setImage(nativeImage.createFromPath(path)),
     sounding: () => Boolean(state.title),
     /** What plays, as the window tells it. */
     update(next) {
@@ -59,7 +60,7 @@ export function createTaskbar({ iconPath, window, show, quit, send, openDisc }) 
       // For whoever tells something Windows wants a shortcut in its menu, and Electron puts one: with its own name and logo
       // when the app is run from its code.
       if (!app.isPackaged || !Notification.isSupported()) return;
-      const notice = new Notification({ title, body, icon: iconPath, silent: true });
+      const notice = new Notification({ title, body, icon: logo.path(), silent: true });
       notice.on('click', show);
       notice.show();
     },

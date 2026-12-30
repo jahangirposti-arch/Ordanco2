@@ -1,11 +1,12 @@
 import { join } from 'node:path';
 import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, protocol, screen, session, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, net, protocol, screen, session, shell } from 'electron';
 import { createDatabases } from './database.js';
 import { createDisc, discPages, discPolicy } from './disc.js';
 import { answerEmbed, embedOrigin, embedPage, embedScheme } from './embed.js';
 import { createFiles, fileResponse } from './files.js';
+import { createLogo } from './logo.js';
 import { assetPath, origin, scheme } from './paths.js';
 import { createPatience } from './patience.js';
 import { createPreferences } from './preferences.js';
@@ -21,7 +22,6 @@ import { createTaskbar } from './taskbar.js';
 const here = fileURLToPath(new URL('..', import.meta.url));
 // What desktop/build.mjs prepares.
 const web = join(here, 'build', 'web');
-const iconPath = join(here, 'build', 'icon.ico');
 const linkScheme = 'ondarco:';
 // The upper edge is a bar of the app too, with its keys (src/desk/DeskStrip.js).
 const titleBar = 44;
@@ -53,6 +53,7 @@ let leaving = false;
 let pendingLink = null;
 
 const preferences = createPreferences(join(place, 'window.json'));
+const logo = createLogo({ preferences, folder: join(here, 'build'), changed: path => taskbar.setIcon(path) });
 const files = createFiles(join(library, 'files'));
 /** @type {ReturnType<typeof createDatabases>} */
 let databases;
@@ -122,7 +123,7 @@ function firstBounds() {
 
 function openWindow(visible) {
   window = new BrowserWindow({
-    ...firstBounds(), minWidth: 420, minHeight: 560, show: false, title: 'Ondarco', icon: iconPath, backgroundColor: preferences.get('paper'),
+    ...firstBounds(), minWidth: 420, minHeight: 560, show: false, title: 'Ondarco', icon: logo.path(), backgroundColor: preferences.get('paper'),
     titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#F6F2EB', height: titleBar }, autoHideMenuBar: true,
     // Opened with the session, it knows it is not seen, and draws nothing until it is.
     paintWhenInitiallyHidden: visible,
@@ -255,8 +256,14 @@ function answerWindow() {
     return true;
   });
   handle('copyText', text => clipboard.writeText(String(text)));
+  handle('copyImage', uri => {
+    const image = nativeImage.createFromPath(files.pathOf(uri));
+    if (image.isEmpty()) throw new Error('No se pudo leer la imagen.');
+    clipboard.writeImage(image);
+  });
   handle('nowPlaying', state => taskbar.update(state));
-  handle('appearance', ({ ink, paper }) => {
+  handle('appearance', ({ ink, paper, day }) => {
+    logo.follow(Boolean(day));
     if (!isColour(ink) || !isColour(paper)) return;
     window?.setTitleBarOverlay({ color: '#00000000', symbolColor: ink, height: titleBar });
     // What is seen of the window before the page: the next time it opens in this colour.
@@ -308,8 +315,8 @@ else {
     // The one for trying things out is only seen from this computer: nobody has to be asked to let it through.
     sync = createSync({ preferences, root: join(library, 'files'), send, address: app.isPackaged ? '0.0.0.0' : '127.0.0.1' });
     sync.start();
-    disc = createDisc({ preferences, iconPath, send, show, window: () => window });
-    taskbar = createTaskbar({ iconPath, window: () => window, show, quit, send: command => send('command', command), openDisc: disc.open });
+    disc = createDisc({ preferences, logo, send, show, window: () => window });
+    taskbar = createTaskbar({ logo, window: () => window, show, quit, send: command => send('command', command), openDisc: disc.open });
     protocol.handle(scheme, answer);
     protocol.handle(embedScheme, answerEmbed);
     session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] }, ({ url }, decide) => decide({ cancel: !leavesHome(url) }));
@@ -326,7 +333,7 @@ else {
     session.defaultSession.setPermissionCheckHandler((_, permission, address) => allowed(permission) || (own(address) && (permission === 'media' || permission === 'speaker-selection')));
     answerWindow();
     pendingLink = linkIn(process.argv);
-    settle(preferences, iconPath, process.argv.includes('--fresh'));
+    settle(preferences, logo.path(), process.argv.includes('--fresh'));
     openWindow(!process.argv.includes('--hidden'));
   });
 }

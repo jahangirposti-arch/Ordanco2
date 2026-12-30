@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What is behind the icon of the app while the phone is dark. That of the day is in app.json (adaptiveIcon), and the logo for each,
+     in assets/branding: the one of the night is mipmap-night-xxxhdpi/ic_launcher_foreground.png, which takes the place of Expo's. -->
+<resources>
+  <color name="iconBackground">#0D3030</color>
+</resources>

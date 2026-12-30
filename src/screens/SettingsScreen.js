@@ -637,15 +637,17 @@ function SourcesPage() {
 }
 
 function AboutPage() {
-  const { styles, color } = useFolioTheme();
+  const { styles, color, scheme } = useFolioTheme();
+  // As the icon of the app: cream by day.
+  const [tile, mark] = scheme === 'light' ? [brand.cream, brand.teal] : [brand.teal, brand.cream];
   const [failed, setFailed] = useState(false);
   const open = url => Linking.openURL(url).catch(() => setFailed(true));
   return (
     <>
       {/* The lockup of the identity: the app tile, the wordmark and its line. */}
       <View accessible accessibilityLabel={`${appName}. Tu música, en onda.`} style={ui.lockup}>
-        <View style={[ui.tile, { borderColor: color.lineStrong }]}>
-          <Image accessible={false} source={brandMark} tintColor={brand.cream} contentFit="contain" style={ui.tileMark} />
+        <View style={[ui.tile, { backgroundColor: tile, borderColor: color.lineStrong }]}>
+          <Image accessible={false} source={brandMark} tintColor={mark} contentFit="contain" style={ui.tileMark} />
         </View>
         <Image accessible={false} source={brandWordmark} tintColor={color.ink} contentFit="contain" style={ui.wordmark} />
         <Text style={[ui.tagline, { color: color.soft }]}>Tu música, en onda.</Text>
@@ -711,7 +713,7 @@ export function SettingsScreen({ section, library, setLibrary, nav, imports, pla
 const ui = StyleSheet.create({
   profile: { borderRadius: corner.round },
   lockup: { alignItems: 'center', gap: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.xl },
-  tile: { width: 96, height: 96, borderRadius: 24, borderCurve: 'continuous', backgroundColor: brand.teal, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center',
+  tile: { width: 96, height: 96, borderRadius: 24, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth, alignItems: 'center',
     justifyContent: 'center' },
   tileMark: { width: 58, height: 58 },
   wordmark: { width: 150, height: 29, marginTop: spacing.xs },

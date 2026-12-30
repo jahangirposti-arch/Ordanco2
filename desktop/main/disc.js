@@ -18,7 +18,7 @@ const silent = { title: '', artist: '', playing: false };
  * The page of the app tells it what sounds (src/desk/DiscLink.js), and it asks that page for what is pressed on it. `send` tells
  * the page something and `show` brings the window back.
  */
-export function createDisc({ preferences, iconPath, send, show, window }) {
+export function createDisc({ preferences, logo, send, show, window }) {
   /** @type {BrowserWindow | null} */
   let disc = null;
   /** @type {any} */
@@ -45,7 +45,7 @@ export function createDisc({ preferences, iconPath, send, show, window }) {
     const { onTop } = kept();
     disc = new BrowserWindow({
       ...firstPlace(size), width: size, height: size, show: false, frame: false, transparent: true, backgroundColor: '#00000000', thickFrame: false, hasShadow: false, roundedCorners: false,
-      resizable: false, minimizable: false, maximizable: false, fullscreenable: false, title: 'Ondarco', icon: iconPath,
+      resizable: false, minimizable: false, maximizable: false, fullscreenable: false, title: 'Ondarco', icon: logo.path(),
       // Over everything it needs no place in the taskbar: the icon of the app brings the window back.
       alwaysOnTop: onTop, skipTaskbar: onTop,
       webPreferences: { preload: fileURLToPath(new URL('./disc/preload.cjs', import.meta.url)), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },

@@ -222,7 +222,7 @@ Section N replaces the change described here, which is now a setting that is off
 
 **Opening screen**: `modules/folio-opening` paints the screen with the logo in the chosen theme. On iOS it colours the view that expo-splash-screen lays over the app; what the system shows before the app runs cannot be changed by any app and only follows the light or dark of the phone. On Android 12 and later the system keeps a style for each theme. Older versions follow the phone. `tests/opening.test.mjs` keeps the colours of the code, the Android styles and `app.json` the same.
 
-**Sharing removed**, as the owner asked: links, texts, QR codes and pictures of songs, lyrics, playlists, artists, the profile and the year, and with them `expo-sharing`. Syncing with the PC and its code, the backup, exporting one's own data and importing playlists stay. Links to playlists made by earlier versions still open.
+**Sharing removed**, as the owner asked: links, texts, QR codes and pictures of songs, lyrics, playlists, artists, the profile and the year, and with them `expo-sharing`. Syncing with the PC and its code, the backup, exporting one's own data and importing playlists stay. Links to playlists made by earlier versions still open. The recap came back later: see section O.
 
 **Requests to YouTube**, counted over ten songs in a row on Windows: one for the audio of each song and one more, for the most played part, when its lyrics do not say where the chorus is.
 
@@ -241,3 +241,21 @@ Section N replaces the change described here, which is now a setting that is off
 **Android and Windows**: as before, but for the sleep timer, which now also stops a song that another app has interrupted.
 
 **Not verified**: the Swift has not been compiled or run; only its syntax was checked, and that the patch applies to the original package. Whether iOS wakes the app after a video of more than half a minute can only be seen on the phone. Points 8 and 9 of section J are what to try.
+
+## O. The play button of a page, the recap shared again, and a light icon
+
+**Play button**: on the pages of playlists, albums, artists and mixes it takes the colour of the picture of the page (`playTone` in `src/theme/coverTone.js`, `src/components/playTone.js`), always one on which its words are read. With a black-and-white picture, or with high contrast on, it stays as it was. The button of Now Playing has not changed.
+
+**The recap is shared again**, and nothing else is: as a picture in the last chapter of **Tu resumen**, and as text there and in the profile. The code is the one that was there before section M, and `expo-sharing` is back with it. The rest of what section M removed stays out.
+
+**Icon**: cream with a teal mark for the light theme, the reverse of the one there was.
+
+| | Follows | What changes |
+| --- | --- | --- |
+| Windows | The theme chosen in the app | Window, the icon by the clock, and the shortcuts to this program (desktop, Start, pinned to the taskbar). The file of the program keeps the teal one |
+| iPhone, iPad (iOS 18 and later) | The light or dark of the device | iOS does it. An app cannot follow a theme of its own without a notice of the system each time. Before iOS 18 it is always the light one |
+| Android | The light or dark of the phone | The resources are there for both; whether the home screen draws it again depends on its maker |
+
+**Tried** on Windows, with the development app: both themes, wide and narrow windows, the picture and the text that are copied, the icon that Windows holds for the window, and the change of icon of a shortcut made for the test. `tests/desktopLogo.test.mjs` keeps which shortcuts are touched, and the colours of the phone's icons equal to those of the brand.
+
+**Not verified**: the icons on a real iPhone and a real Android phone, and sharing from them. Both need a new build, as the icons and `expo-sharing` are native. The JavaScript bundles of both are built without errors.

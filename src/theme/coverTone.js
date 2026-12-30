@@ -214,3 +214,14 @@ export function letterColors(main, other, paper) {
   while (deep > .1 && deep < .9 && contrast(hsl(own.hue, vivid, deep), paper) < 1.9) deep += light ? -.01 : .01;
   return { bright, second: other ? on(hueAndSaturation(other), .6) : between(bright, light ? '#000000' : '#ffffff', light ? .45 : .6), deep: hsl(own.hue, vivid, deep) };
 }
+
+/**
+ * The colour of the button that plays a page, with the paper of the page for what is written on it: the one its name is written in or,
+ * without a picture or with one in black and white, the ink of the theme.
+ * @param {{ main: number[], second?: number[] | null } | null | undefined} picture @param {{ ink: string, paper: string }} palette
+ */
+export function playTone(picture, { ink, paper }) {
+  // How far apart its channels are, and not how saturated it is: next to black, the little a thumbhash is off by would pass for a colour.
+  if (!picture || Math.max(...picture.main) - Math.min(...picture.main) < .08) return ink;
+  return letterColors(picture.main, picture.second, paper).bright;
+}

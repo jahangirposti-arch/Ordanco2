@@ -6,6 +6,8 @@ const initial = Object.freeze({
   bounds: null, maximized: false,
   // The colour of the page, for the window to open in it.
   paper: '#061B1B',
+  // Which of the two icons it has, `day` or `night`: that of its theme (logo.js).
+  logo: 'night',
   // Closing the window leaves the music and the app by the clock.
   keepRunning: true,
   // Whether the app has already asked Windows to open it with the session, and put its shortcuts: both are done once, so that

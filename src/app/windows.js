@@ -2,7 +2,7 @@
  * What the program for Windows does for the app (desktop/preload.cjs), or null on a phone.
  * @typedef {{ startsWithWindows: boolean, keepRunning: boolean, discOnMinimize: boolean, installed: boolean }} WindowsOptions
  * @type {{ nowPlaying: (state: { title: string, artist: string, playing: boolean, canSkip: boolean }) => Promise<void>,
- *   appearance: (colours: { ink: string, paper: string }) => Promise<void>, options: () => Promise<WindowsOptions>,
+ *   appearance: (colours: { ink: string, paper: string, day: boolean }) => Promise<void>, options: () => Promise<WindowsOptions>,
  *   take: (file: File) => Promise<any[]>, pickFolder: () => Promise<any[] | null>, files: { read: (uri: string, encoding: string) => Promise<string> },
  *   fullScreen: (on?: boolean) => Promise<boolean>, room: (on: boolean) => Promise<void>,
  *   disc: { open: () => Promise<void>, close: () => Promise<void>, isOpen: () => Promise<boolean>, tell: (state: object) => Promise<void>, time: (time: object) => Promise<void>,

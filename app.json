@@ -3,7 +3,7 @@
     "name": "Ondarco",
     "slug": "folio-fm",
     "scheme": "ondarco",
-    "version": "1.0.0",
+    "version": "2.0",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#061B1B",
@@ -12,7 +12,7 @@
       "bundleIdentifier": "fm.folio.listener",
       "supportsTablet": true,
       "icon": {
-        "light": "./assets/branding/icon.png",
+        "light": "./assets/branding/icon-day.png",
         "dark": "./assets/branding/icon-dark.png",
         "tinted": "./assets/branding/icon-tinted.png"
       },
@@ -29,9 +29,9 @@
     "android": {
       "package": "fm.folio.listener",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/branding/icon-foreground.png",
+        "foregroundImage": "./assets/branding/icon-foreground-day.png",
         "monochromeImage": "./assets/branding/icon-monochrome.png",
-        "backgroundColor": "#0D3030"
+        "backgroundColor": "#F3EEE6"
       },
       "softwareKeyboardLayoutMode": "resize",
       "blockedPermissions": [

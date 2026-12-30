@@ -16,7 +16,7 @@ const hooks = registerHooks({
     return next(specifier, context);
   },
 });
-const { averageColor, between, contrast, letterColors, mainColor, rgbOf, tonedPalette, toneOn } = await import('../src/theme/coverTone.js');
+const { averageColor, between, contrast, letterColors, mainColor, playTone, rgbOf, tonedPalette, toneOn } = await import('../src/theme/coverTone.js');
 const { deskTone } = await import('../src/theme/deskTone.js');
 const { palettes } = await import('../src/theme/tokens.js');
 hooks.deregister();
@@ -45,6 +45,28 @@ test('what is drawn on the page in the colour of a cover stands out on it, by da
     assert.equal(toneOn(null, paper, accent), accent);
     assert.equal(toneOn([.5, .5, .5], paper, accent), accent);
   }
+});
+
+test('Reproducir takes the colour of the picture of its page, and what is written on it is read', () => {
+  const hueOf = hex => {
+    const [r, g, b] = rgbOf(hex);
+    const [top, low] = [Math.max(r, g, b), Math.min(r, g, b)];
+    return Math.round(60 * (top === r ? ((g - b) / (top - low) + 6) % 6 : top === g ? (b - r) / (top - low) + 2 : (r - g) / (top - low) + 4));
+  };
+  const pictures = { 0: [.8, .1, .1], 120: [.1, .5, .1], 220: [.1, .2, .4], 50: [1, .85, .1], 280: [.2, .05, .28] };
+  for (const [hue, main] of Object.entries(pictures)) {
+    // The page in the colours of its picture, and those that keep the ones of the app.
+    for (const palette of [tonedPalette(main), ...Object.values(palettes)]) {
+      const tone = playTone({ main, second: null }, palette);
+      assert.notEqual(tone, palette.ink);
+      assert.ok(contrast(tone, palette.paper) >= 4.4, `${tone} on ${palette.paper}`);
+      const off = Math.abs(hueOf(tone) - Number(hue));
+      assert.ok(Math.min(off, 360 - off) <= 12, `${tone} is not of the hue ${hue}`);
+    }
+  }
+  // Without a picture, and with one in black and white, however dark: the ink of the theme.
+  const { dark } = palettes;
+  for (const picture of [null, undefined, { main: [.5, .5, .5] }, { main: [.12, .1, .07] }, { main: [.95, .94, .9] }]) assert.equal(playTone(picture, dark), dark.ink);
 });
 
 test('a thumbhash gives the average colour of its picture', () => {

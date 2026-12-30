@@ -219,6 +219,7 @@ export function useRecap({ name, summary, days, topArtists, topTracks, songs, to
     artist ? { id: 'artists', label: otherArtists.length ? 'Tus artistas' : 'Tu artista', of: song, face,
       picture: place => <Portrait artist={{ ...artist, artworkUrl: face }} lies={place.width > place.height * 1.25} initial={Math.round(Math.min(place.width, place.height) * .5)} /> } : null,
     song ? { id: 'songs', label: otherSongs.length ? 'Tus canciones' : 'Tu canción', of: song } : null,
+    { id: 'share', label: 'Para compartir', of: song },
   ].filter(entry => entry !== null);
   return { name, totals, chart, count, streak, heard, artist, otherArtists, song, otherSongs, topGenre, chapters,
     seconds: totals.yearSeconds || summary.seconds, plays: totals.yearPlays || summary.plays };

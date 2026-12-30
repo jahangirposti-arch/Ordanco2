@@ -238,7 +238,7 @@ function AlbumDetail({ entry, layout, nav, localTracks, library, actions, canRem
   const saved = library.savedAlbums.some(item => item.id === album.id);
   const options = <GlassButton icon="more-horizontal" label={`Más opciones de ${album.title}`} onPress={() => nav.showEntryMenu(album, { page: true, songs: tracks })} />;
   const buttons = (
-    <PageActions of="el álbum" tracks={tracks} nav={nav} plain={layout.wide ? 'start' : immersive ? undefined : 'center'}>
+    <PageActions of="el álbum" tracks={tracks} nav={nav} plain={layout.wide ? 'start' : immersive ? undefined : 'center'} picture={immersive ? undefined : artworkTone(album)}>
       <SmartShuffle tracks={tracks} nav={nav} />
       <PageAction icon={saved ? 'checkmark-circle' : 'add'} label={saved ? 'Quitar álbum de la biblioteca' : 'Guardar álbum'} selected={saved} disabled={!actions.editable}
         onPress={() => actions.toggleAlbum(album)} />

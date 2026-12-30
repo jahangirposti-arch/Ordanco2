@@ -53,7 +53,7 @@ export function useLevel({ previewVolume }, { value: level, onChange }) {
 
 /**
  * The app as a program of a computer: its keys, the buttons it has in the taskbar and by the clock, and its colours in the
- * frame of the window. `sound` is its volume (useLevel), `does` what a key can ask for besides the music, by the names of
+ * frame of the window and in its icon. `sound` is its volume (useLevel), `does` what a key can ask for besides the music, by the names of
  * shortcuts.js, and `covered` whether the player, or Descubrir, is over the app. On a phone it does nothing.
  */
 export function useDesktop({ audio, sound, colours, covered, does }) {
@@ -64,9 +64,9 @@ export function useDesktop({ audio, sound, colours, covered, does }) {
   const canSkip = Boolean(canNext);
   useEffect(() => { windows?.nowPlaying({ title, artist, playing, canSkip }).catch(() => {}); }, [artist, canSkip, playing, title]);
 
-  const { paper } = colours;
+  const { paper, day } = colours;
   const ink = useCoverInk() ?? colours.ink;
-  useEffect(() => { windows?.appearance({ ink, paper }).catch(() => {}); }, [ink, paper]);
+  useEffect(() => { windows?.appearance({ ink, paper, day }).catch(() => {}); }, [day, ink, paper]);
 
   const run = useEffectEvent(({ type, tab }) => {
     const asking = document.querySelectorAll('[aria-modal="true"]').length > (covered ? 1 : 0);

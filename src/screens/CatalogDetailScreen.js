@@ -117,7 +117,7 @@ function CollectionDetail({ entry, layout, nav, actions, library, immersive, fra
   const options = <GlassButton icon="more-horizontal" label={`Más opciones de ${entry.title}`}
     onPress={() => nav.showEntryMenu({ ...entry, creatorId: creator?.creatorId, artist: entry.artist ?? creator?.artist }, { page: true, songs: tracks })} />;
   const buttons = (
-    <PageActions of={entry.title} tracks={tracks} nav={nav} plain={layout.wide ? 'start' : immersive ? undefined : 'center'}>
+    <PageActions of={entry.title} tracks={tracks} nav={nav} plain={layout.wide ? 'start' : immersive ? undefined : 'center'} picture={immersive ? undefined : artworkTone(entry)}>
       <SmartShuffle tracks={tracks} nav={nav} />
       {canSave ? <PageAction icon={saved ? 'checkmark-circle' : 'add'} label={saveLabel} selected={saved} disabled={!actions.editable} onPress={() => actions.toggleAlbum(entry)} /> : null}
     </PageActions>
@@ -164,9 +164,10 @@ function MixDetail({ entry, layout, nav, actions, library, immersive, frame, bot
   // The playlist it has been saved as: a mix changes by itself, its copy does not.
   const [copy, setCopy] = useState(null);
   const kept = library.lists.some(list => list.id === copy);
+  const first = entry.artwork?.[0] ?? entry.tracks[0];
   const options = <GlassButton icon="more-horizontal" label={`Más opciones de ${entry.title}`} onPress={() => nav.showEntryMenu(entry, { page: true, songs: entry.tracks })} />;
   const buttons = (
-    <PageActions of={entry.title} tracks={entry.tracks} nav={nav} plain={layout.wide ? 'start' : immersive ? undefined : 'center'}>
+    <PageActions of={entry.title} tracks={entry.tracks} nav={nav} plain={layout.wide ? 'start' : immersive ? undefined : 'center'} picture={immersive || !first ? undefined : artworkTone(first)}>
       <SmartShuffle tracks={entry.tracks} nav={nav} />
       <PageAction icon={kept ? 'checkmark-circle' : 'add'} label={kept ? 'Abrir la playlist que has guardado' : 'Guardar como playlist'} selected={kept}
         disabled={!actions.editable || !entry.tracks.length} onPress={() => (kept ? nav.openPlaylist(copy) : setCopy(nav.saveMix(entry)))} />

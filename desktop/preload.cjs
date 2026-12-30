@@ -20,7 +20,7 @@ contextBridge.exposeInMainWorld('ondarco', {
     const path = webUtils.getPathForFile(file);
     return path ? ipcRenderer.invoke('take', path) : Promise.resolve([]);
   },
-  ...Object.fromEntries(['address', 'embed', 'pick', 'pickFolder', 'saveAs', 'copyText', 'nowPlaying', 'appearance', 'fullScreen', 'room', 'firstLink', 'options', 'setOption']
+  ...Object.fromEntries(['address', 'embed', 'pick', 'pickFolder', 'saveAs', 'copyText', 'copyImage', 'nowPlaying', 'appearance', 'fullScreen', 'room', 'firstLink', 'options', 'setOption']
     .map(name => [name, (...values) => ipcRenderer.invoke(name, ...values)])),
   onCommand: listen('command'),
   onLink: listen('link'),

@@ -11,7 +11,7 @@ export function setStartsWithWindows(on) {
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: on, path: process.execPath, args: inBackground });
 }
 
-const shortcuts = () => [
+export const shortcuts = () => [
   join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Ondarco.lnk'),
   join(app.getPath('desktop'), 'Ondarco.lnk'),
 ];

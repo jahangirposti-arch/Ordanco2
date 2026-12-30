@@ -105,7 +105,7 @@ export function ArtistHeader({ artist, meta, listening, tracks, nav, immersive, 
         {meta ? <Text style={[styles.buttonText, ui.fact, { color: color.soft }, immersive && shadow]}>{meta}</Text> : null}
         {listening ? <Text style={[styles.buttonText, ui.fact, { color: color.accent }, immersive && shadow]}>{listeningLine(listening)}</Text> : null}
       </View> : null}
-      <PageActions of={`canciones de ${artist.name}`} tracks={tracks} nav={nav} plain={immersive && !lying ? undefined : 'start'}>{children}</PageActions>
+      <PageActions of={`canciones de ${artist.name}`} tracks={tracks} nav={nav} plain={immersive && !lying ? undefined : 'start'} picture={immersive ? undefined : picture}>{children}</PageActions>
     </>
   );
 }
