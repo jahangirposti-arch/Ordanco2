@@ -31,10 +31,10 @@ export function playlistArt(list, tracksById) {
 }
 
 /** A cover chosen by the listener, otherwise a collage of the first four covers of its songs, or a drawn cover while it has none. */
-export function PlaylistCover({ list, tracksById, size, radius }) {
+export function PlaylistCover({ list, tracksById, size, radius, highResolution = false }) {
   const chosen = chosenCover(list);
   if (chosen) return <Artwork track={chosen} size={size} radius={radius} />;
   const tracks = coverTracks(list, tracksById);
-  if (tracks.length) return <ArtworkCollage tracks={tracks} size={size} radius={radius} />;
+  if (tracks.length) return <ArtworkCollage tracks={tracks} size={size} radius={radius} highResolution={highResolution} />;
   return <Artwork track={{ id: list.id }} size={size} radius={radius} />;
 }

@@ -10,8 +10,8 @@ export function matchKey(value) {
     : '';
 }
 
-/** @param {unknown} value */
-function isrcCode(value) {
+/** The code of a recording (ISRC) as it is written, or null. @param {unknown} value */
+export function isrcCode(value) {
   const code = typeof value === 'string' ? value.replace(/[-\s]/g, '').toUpperCase() : '';
   return /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(code) ? code : null;
 }

@@ -1,12 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { splitTitle } from '../catalog/cleanTitle.js';
 import { Artwork } from '../components/Artwork.js';
 import { ActionButton, IconButton } from '../components/Controls.js';
 import { GlideIcon, glide } from '../components/glide.js';
 import { selection } from '../components/haptics.js';
-import { useTrackEntrance } from '../components/motion.js';
-import Animated from 'react-native-reanimated';
 import { GlassSurface, useFolioTheme } from '../theme/appearance.js';
 import { alpha, elevation } from '../theme/tokens.js';
 import { AudioOutputControl } from './audioOutput.js';
@@ -15,6 +14,7 @@ import { CoverRing, miniCover } from './CoverRing.js';
 import { LoadingRing } from './LoadingRing.js';
 import { mayHaveLyrics } from './lyricLines.js';
 import { PlaybackIcon } from './PlaybackIcon.js';
+import { useSongReel } from './SongReel.js';
 import { VolumeSlider } from './VolumeSlider.js';
 
 /** How large it is: what it holds, and no more. */
@@ -29,6 +29,15 @@ const patience = 260;
 const repeatLabels = { off: 'Repetir', all: 'Repetir todo', one: 'Repetir una' };
 // The songs that are let go on it go to the queue (src/desk/songDrag.js).
 const queueDrop = { dataSet: { drop: 'queue' } };
+
+/** What goes by with the reel (SongReel) in the bar: the record inside of its ring, or the names. `reach` is how much of itself it moves. */
+function Passing({ song: { at, current }, place, reach, style, children }) {
+  const passing = useAnimatedStyle(() => {
+    const away = at - place.get();
+    return { opacity: Math.max(0, 1 - away * away), transform: [{ translateX: `${away * reach}%` }] };
+  });
+  return <Animated.View pointerEvents={current ? 'auto' : 'none'} accessibilityElementsHidden={!current} style={[current ? null : StyleSheet.absoluteFill, style, passing]}>{children}</Animated.View>;
+}
 
 /** One of the small buttons of the bar. Its icon is in the accent while what it does is on. */
 function Tool({ icon, set, label, active, disabled, size = 20, onPress }) {
@@ -96,7 +105,7 @@ const volumeIcon = value => (value === 0 ? 'volume-mute' : value < .4 ? 'volume-
 export function DeskBar({ audio, saved = false, editable = true, onSave, volume, panel, width, onOpenPlayer, onOpenQueue, onTurnQueue, onTurnLyrics, onOptions, frame, cover }) {
   const { color, styles, reduceMotion } = useFolioTheme();
   const { track, session, status, playIcon, playLabel, canNext, skip, togglePlayback, toggleShuffle, cycleRepeat } = audio;
-  const [entering, markSwipe] = useTrackEntrance(session.revision);
+  const { songs, place } = useSongReel(audio, reduceMotion);
   const { turn: turnVolume, silence } = useVolume(audio, volume);
   const { open, over, hold } = useReveal();
   if (!track) return session.upNext.length ? <ActionButton icon="list" onPress={onOpenQueue}>Abrir cola</ActionButton> : null;
@@ -104,9 +113,7 @@ export function DeskBar({ audio, saved = false, editable = true, onSave, volume,
   const whole = !panel;
   // The queue in the panel has them already, larger.
   const orders = width >= ordersFrom && panel !== 'queue' && !track.live;
-  const { name } = splitTitle(track.title);
   const turn = delta => {
-    markSwipe(delta);
     selection();
     skip(delta);
   };
@@ -116,18 +123,18 @@ export function DeskBar({ audio, saved = false, editable = true, onSave, volume,
           {whole ? <Pressable accessibilityRole="button" accessibilityLabel={`Abrir reproductor: ${track.title}, ${track.artist ?? ''}`} onPress={onOpenPlayer}
             onLongPress={() => onOptions(track)} style={({ pressed }) => pressed && styles.pressed}>
             <CoverRing audio={audio} size={ring}>
-              <View ref={cover} collapsable={false}><Artwork track={track} size={disc} radius={disc / 2} /></View>
+              <View ref={cover} collapsable={false} style={[ui.disc, { width: disc, height: disc, borderRadius: disc / 2 }]}>
+                {songs.map(song => <Passing key={song.key} song={song} place={place} reach={100}><Artwork track={song.track} size={disc} radius={0} /></Passing>)}
+              </View>
             </CoverRing>
           </Pressable> : null}
           <View style={ui.song}>
             {/* The record already says what it does to who reads the screen by ear or goes with the keyboard. */}
-            {whole ? <Pressable accessible={false} {...{ tabIndex: -1 }} onPress={onOpenPlayer} onLongPress={() => onOptions(track)} style={({ pressed }) => pressed && styles.pressed}>
-              <Animated.View key={track.id} entering={reduceMotion ? undefined : entering}>
-                <View style={ui.names}>
-                  <Animated.Text numberOfLines={1} style={[styles.miniTitle, ui.title, glide]}>{name}</Animated.Text>
-                  {track.artist ? <Animated.Text numberOfLines={1} style={[styles.miniArtist, ui.artist, glide]}>{track.artist}</Animated.Text> : null}
-                </View>
-              </Animated.View>
+            {whole ? <Pressable accessible={false} {...{ tabIndex: -1 }} onPress={onOpenPlayer} onLongPress={() => onOptions(track)} style={({ pressed }) => [ui.window, pressed && styles.pressed]}>
+              {songs.map(song => <Passing key={song.key} song={song} place={place} reach={46} style={ui.names}>
+                <Animated.Text numberOfLines={1} style={[styles.miniTitle, ui.title, glide]}>{splitTitle(song.track.title).name}</Animated.Text>
+                {song.track.artist ? <Animated.Text numberOfLines={1} style={[styles.miniArtist, ui.artist, glide]}>{song.track.artist}</Animated.Text> : null}
+              </Passing>)}
             </Pressable> : null}
             {track.live ? <Text style={[ui.live, { color: color.danger }]}>En directo</Text> : <BarTimeline key={session.revision} audio={audio} />}
           </View>
@@ -169,6 +176,8 @@ const ui = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', height: deskBar.height, paddingStart: 7, paddingEnd: 12, gap: 10 },
   bare: { paddingStart: 20 },
   song: { flex: 1, minWidth: 0, gap: 1 },
+  disc: { overflow: 'hidden' },
+  window: { overflow: 'hidden' },
   names: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   title: { flexShrink: 1, fontSize: 14, lineHeight: 19 },
   artist: { flexShrink: 0, maxWidth: '42%', fontSize: 13, lineHeight: 19 },

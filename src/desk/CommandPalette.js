@@ -1,13 +1,14 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import { useCatalogResults } from '../catalog/useCatalogResults.js';
 import { Artwork, CreatorAvatar } from '../components/Artwork.js';
+import { GlassDialog } from '../components/GlassDialog.js';
 import { PlaylistCover } from '../library/PlaylistCover.js';
 import { playbackRates } from '../playback/usePlayback.js';
 import { uniqueRecordings } from '../playback/recordingIdentity.js';
 import { useFolioTheme } from '../theme/appearance.js';
-import { alpha, elevation } from '../theme/tokens.js';
+import { alpha } from '../theme/tokens.js';
 import { albumCommand, artistCommand, bestOf, indexed, libraryCommands, nameToCreate, numberOrders, saysOrder, songCommand } from './commands.js';
 import { DeskKey, inTitle, keyRadius } from './DeskKey.js';
 import { musicLink } from './links.js';
@@ -90,7 +91,7 @@ const CommandRow = React.memo(function CommandRow({ command, at, chosen, tracksB
  * and `onForget` takes one of the last searches away.
  */
 export function CommandPalette({ now, library, tracksById, duration, first = '', onOrder, onForget, does, onClose }) {
-  const { color, styles, reduceMotion } = useFolioTheme();
+  const { color, styles } = useFolioTheme();
   const { width, height } = useWindowDimensions();
   const [query, setQuery] = useState(first);
   const [chosen, setChosen] = useState(0);
@@ -187,10 +188,8 @@ export function CommandPalette({ now, library, tracksById, duration, first = '',
   const left = place ? Math.round(Math.max(12, Math.min(width - 12 - wide, place.middle - wide / 2))) : Math.round((width - wide) / 2);
   let count = -1;
   return (
-    <Modal transparent visible animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={onClose}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Cerrar" tabIndex={-1} onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: alpha('#04100F', .3) }]} />
-      <View pointerEvents="box-none" style={ui.place}>
-        <View {...inTitle} style={[ui.card, elevation(2, color), { width: wide, marginLeft: left, maxHeight: Math.min(640, height - 24), backgroundColor: color.elevated, borderColor: color.lineStrong }]}>
+    <GlassDialog {...inTitle} radius={14} scrim={alpha('#04100F', .3)} place={ui.place} style={{ width: wide, marginLeft: left, maxHeight: Math.min(640, height - 24) }} onClosed={onClose}>
+      {() => <>
           <View style={[ui.head, { borderBottomColor: color.line }]}>
             <Feather accessible={false} name="search" size={15} color={color.soft} />
             <TextInput ref={field} accessibilityLabel={askWords} value={query} onChangeText={next => { written.current = true; setQuery(next); setChosen(0); pointed.current = false; }} autoFocus maxLength={2000}
@@ -213,16 +212,14 @@ export function CommandPalette({ now, library, tracksById, duration, first = '',
             <View style={styles.grow} />
             <Text numberOfLines={1} style={[ui.deed, { color: color.soft }]}><Text style={[ui.deedKeys, { color: color.ink }]}>Esc</Text>{'  cerrar'}</Text>
           </View>
-        </View>
-      </View>
-    </Modal>
+      </>}
+    </GlassDialog>
   );
 }
 
 const ui = StyleSheet.create({
   // Its field is just where the one of the window is.
-  place: { ...StyleSheet.absoluteFill, alignItems: 'flex-start', paddingTop: 2 },
-  card: { borderRadius: 12, borderWidth: 1, overflow: 'hidden' },
+  place: { alignItems: 'flex-start', paddingTop: 2 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 40, paddingHorizontal: 14, borderBottomWidth: 1 },
   field: { flex: 1, minWidth: 0, height: 38, padding: 0, fontSize: 14.5 },
   scroll: { flexShrink: 1 },

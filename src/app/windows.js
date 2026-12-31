@@ -9,7 +9,7 @@
  *     onOpen: (listener: (open: boolean) => void) => () => void, onAsk: (listener: (what: string, value: number) => void) => () => void },
  *   setOption: (name: string, on: boolean) => Promise<void>, onCommand: (listener: (command: string) => void) => () => void,
  *   sync: { status: () => Promise<any>, open: () => Promise<any>, close: () => Promise<void>, changed: (what: 'lists' | 'heard') => Promise<void>,
- *     answer: (id: number, error: string | null, result?: object) => Promise<void>, forget: () => Promise<any>, startOver: () => Promise<void>,
+ *     answer: (id: number, error: string | null, result?: object) => Promise<void>, forget: () => Promise<any>, remove: (id: string) => Promise<any>, startOver: () => Promise<void>,
  *     onAsk: (listener: (id: number, what: string, payload: any) => void) => () => void, onStatus: (listener: (status: any) => void) => () => void } } | null}
  */
 export const windows = /** @type {any} */ (globalThis).ondarco ?? null;

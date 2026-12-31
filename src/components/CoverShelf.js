@@ -1,9 +1,7 @@
-import React, { useRef } from 'react';
+import React from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaFrame } from 'react-native-safe-area-context';
 import Feather from '@expo/vector-icons/Feather';
 import { Artwork, artworkTone } from './Artwork.js';
-import { liftCover } from './coverLift.js';
 import { longPress } from './longPress.js';
 import { PressableScale } from './motion.js';
 import { useFolioTheme } from '../theme/appearance.js';
@@ -11,6 +9,7 @@ import { heroColor } from '../theme/styles.js';
 import { artworkRadius } from '../theme/tokens.js';
 import { useWarmTone } from '../theme/pictureTone.js';
 import { useShelfEdge } from '../theme/useLayout.js';
+import { useCoverLift } from './useCoverLift.js';
 
 /**
  * A cover with its title. One that `opens` a page has that page grow out of its cover (RouteScreen); `tone` gives the
@@ -18,13 +17,11 @@ import { useShelfEdge } from '../theme/useLayout.js';
  * @param {any} props
  */
 export function CoverTile({ title, detail, size, label, cover, onPress, onLongPress, centered = false, opens = false, tone = undefined, titleLines = 2 }) {
-  const { styles, reduceMotion } = useFolioTheme();
-  const screen = useSafeAreaFrame();
-  const view = useRef(null);
+  const { styles } = useFolioTheme();
+  const { view, press } = useCoverLift({ cover, radius: artworkRadius(size), onPress });
   const warm = useWarmTone();
-  const press = opens && onPress && !reduceMotion ? () => liftCover(view.current, cover, artworkRadius(size), screen, onPress) : onPress;
   return (
-    <PressableScale accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={label} disabled={!onPress} onPress={press} onPressIn={tone && (() => warm(tone()))} {...longPress(onLongPress)}
+    <PressableScale accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={label} disabled={!onPress} onPress={opens ? press : onPress} onPressIn={tone && (() => warm(tone()))} {...longPress(onLongPress)}
       style={[{ width: size }, centered && ui.centered]}>
       {opens ? <View ref={view} collapsable={false}>{cover}</View> : cover}
       <Text style={[styles.releaseTitle, centered && ui.centerText]} numberOfLines={titleLines}>{title}</Text>

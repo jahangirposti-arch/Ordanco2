@@ -2,14 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { youtubeMusicProvider } from '../catalog/providers/youtubeMusic.js';
 import { buildRadio, radioServices } from '../library/radio.js';
 
-// YouTube Music's radio first; Deezer with MusicBrainz when it has nothing.
+// YouTube Music's radio first; the songs Deezer chooses when it has nothing.
 const services = { ...radioServices, youtubeRadio: youtubeMusicProvider.radio, findYouTubeSong: youtubeMusicProvider.findSong };
 
 const idle = { status: 'idle', seedId: null };
 
 /**
  * Keep the queue going with recommendations: when fewer than two songs are left, add songs like the one
- * playing now, one by one as they are confirmed. Each song seeds the radio once, so emptying the queue by
+ * playing now. Each song seeds the radio once, so emptying the queue by
  * hand does not refill it at once; `more()` asks again on purpose. A run stops when the song changes.
  */
 export function useRadio({ session, dispatchQueue, enabled, lean = false }) {

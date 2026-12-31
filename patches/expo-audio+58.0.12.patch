@@ -1,5 +1,5 @@
 diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlayer.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlayer.kt
-index fb2d0b5..13eefd0 100644
+index fb2d0b5..8a0d13b 100644
 --- a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlayer.kt
 +++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlayer.kt
 @@ -66,6 +66,20 @@ class AudioPlayer(
@@ -23,6 +23,33 @@ index fb2d0b5..13eefd0 100644
    override var mediaSession: MediaSession = buildBasicMediaSession(context, ref) { requestPlay() }
    override val serviceConnection = AudioPlaybackServiceConnection(WeakReference(this), appContext)
  
+@@ -165,8 +179,9 @@ class AudioPlayer(
+     val isLooping = ref.repeatMode == Player.REPEAT_MODE_ONE
+     val isLoaded = ref.playbackState == Player.STATE_READY
+     val isBuffering = ref.playbackState == Player.STATE_BUFFERING
++    // Ondarco patch: while its data are on the way, what it was last asked for, and not what it was doing before.
+     val playingStatus = if (isBuffering) {
+-      intendedPlayingState
++      ref.playWhenReady
+     } else {
+       ref.isPlaying
+     }
+diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/BaseAudioPlayer.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/BaseAudioPlayer.kt
+index 53571c6..d7d1e87 100644
+--- a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/BaseAudioPlayer.kt
++++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/BaseAudioPlayer.kt
+@@ -94,6 +94,11 @@ abstract class BaseAudioPlayer(
+         sendStatusUpdate(mapOf("playing" to isPlaying))
+       }
+ 
++      // Ondarco patch: asked to play or to pause while its data are on the way, it says so at once.
++      override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
++        if (ref.playbackState == Player.STATE_BUFFERING) sendStatusUpdate()
++      }
++
+       override fun onIsLoadingChanged(isLoading: Boolean) {
+         this@BaseAudioPlayer.onLoadingChanged(isLoading)
+       }
 diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/AudioControlsService.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/AudioControlsService.kt
 index 53c36f7..ca96b5e 100644
 --- a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/AudioControlsService.kt

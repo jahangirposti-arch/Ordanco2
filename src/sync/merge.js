@@ -37,6 +37,14 @@ export function alike(one, other) {
 /** `next`, or `before` itself when nothing has changed: what is the same is not written nor drawn again. @template T @param {T} before @param {T} next */
 const steady = (before, next) => (alike(before, next) ? before : next);
 
+/** What is left of each order when only what the three have is looked at. @param {string[]} base @param {string[]} mine @param {string[]} theirs */
+function inCommon(base, mine, theirs) {
+  const here = new Set(mine);
+  const there = new Set(theirs);
+  const all = new Set(base.filter(id => here.has(id) && there.has(id)));
+  return [base, mine, theirs].map(ids => ids.filter(id => all.has(id)));
+}
+
 /** What a library shares. The history only when it is kept on that device. @param {Library} library @returns {Shared} */
 export function sharedOf(library) {
   return {
@@ -100,6 +108,9 @@ export function mergeIds(base, mine, theirs) {
   if (base) {
     if (alike(mine, base)) return theirs;
     if (alike(theirs, base)) return mine;
+    // The other one has put them in another order, and this one has only added or taken away: it is that order that counts.
+    const [was, own, other] = inCommon(base, mine, theirs);
+    if (alike(own, was) && !alike(other, was)) return mergeIds(base, theirs, mine);
   }
   const before = new Set(base ?? []);
   const here = new Set(mine);
@@ -154,8 +165,28 @@ function mergeItems(base, mine, theirs, join, touched) {
   }));
 }
 
-/** @param {Playlist | undefined} was @param {Playlist} mine @param {Playlist} theirs @returns {Playlist} */
-function mergeList(was, mine, theirs) {
+/** @param {string} title */
+const titleKey = title => title.trim().toLowerCase();
+/** @param {unknown} value */
+const plainly = value => (typeof value === 'string' ? titleKey(value) : value);
+/**
+ * Whether what the other side says is lost: both have changed it since, each in its own way, or had it before they met. That it is
+ * written with a capital letter or without one is not worth telling.
+ * @template T @param {boolean} known @param {T} was @param {T} mine @param {T} theirs
+ */
+const clashes = (known, was, mine, theirs) => Boolean(theirs) && plainly(mine) !== plainly(theirs) && (known ? mine !== was && theirs !== was : Boolean(mine));
+
+/** Whether both have put the same songs in another order, and not in the same one. @param {string[] | undefined} base @param {string[]} mine @param {string[]} theirs */
+function turned(base, mine, theirs) {
+  if (!base || alike(mine, theirs)) return false;
+  const [was, own, other] = inCommon(base, mine, theirs);
+  return !alike(own, was) && !alike(other, was) && !alike(own, other);
+}
+
+/** @typedef {(clash: import('./clash.js').Clash) => void} OnClash */
+
+/** @param {Playlist | undefined} was @param {Playlist} mine @param {Playlist} theirs @param {OnClash} onClash @returns {Playlist} */
+function mergeList(was, mine, theirs, onClash) {
   const known = Boolean(was);
   /** @type {Playlist} */
   const list = { id: mine.id, title: pick(known, was?.title ?? '', mine.title, theirs.title), ids: mergeIds(was?.ids, mine.ids, theirs.ids) };
@@ -164,6 +195,10 @@ function mergeList(was, mine, theirs) {
   const letters = pick(known, was?.letters, mine.letters, theirs.letters);
   const sort = pick(known, was?.sort, mine.sort, theirs.sort);
   const source = pick(known, was?.source, mine.source, theirs.source);
+  if (clashes(known, was?.title, mine.title, theirs.title)) onClash({ what: 'title', kept: mine.title, lost: theirs.title });
+  if (clashes(known, was?.description, mine.description, theirs.description)) onClash({ what: 'description', of: list.title, kept: mine.description ?? '', lost: theirs.description });
+  if (clashes(known, was?.cover, mine.cover, theirs.cover)) onClash({ what: 'cover', of: list.title });
+  if (turned(was?.ids, mine.ids, theirs.ids)) onClash({ what: 'order', of: list.title });
   if (description) list.description = description;
   if (cover) list.cover = cover;
   // The one without words is of the cover that stays, whichever side it comes from.
@@ -175,8 +210,9 @@ function mergeList(was, mine, theirs) {
   return steady(mine, list);
 }
 
-/** @param {PlaylistFolder | undefined} was @param {PlaylistFolder} mine @param {PlaylistFolder} theirs */
-function mergeFolder(was, mine, theirs) {
+/** @param {PlaylistFolder | undefined} was @param {PlaylistFolder} mine @param {PlaylistFolder} theirs @param {OnClash} onClash */
+function mergeFolder(was, mine, theirs, onClash) {
+  if (clashes(Boolean(was), was?.title, mine.title, theirs.title)) onClash({ what: 'folder', kept: mine.title, lost: theirs.title });
   return steady(mine, { id: mine.id, title: pick(Boolean(was), was?.title ?? '', mine.title, theirs.title), ids: mergeIds(was?.ids, mine.ids, theirs.ids) });
 }
 
@@ -193,7 +229,8 @@ const sum = (was, mine, theirs) => Math.max(0, mine + theirs - was);
  */
 function mergeListening(base, mine, theirs) {
   if (!mine || !theirs) return null;
-  if (alike(mine, theirs)) return mine;
+  // With a past in common that they say the same is not enough: two phones that have each heard a song once more add up to two.
+  if (!base && alike(mine, theirs)) return mine;
   const here = new Map(mine.entries.map(entry => [entry.id, entry]));
   const there = new Map(theirs.entries.map(entry => [entry.id, entry]));
   const was = new Map((base?.entries ?? []).map(entry => [entry.id, entry]));
@@ -226,9 +263,6 @@ function mergeListening(base, mine, theirs) {
     .filter(([, day]) => day.seconds || day.plays));
   return { entries: steady(mine.entries, entries), totals: steady(mine.totals, added(base?.totals, mine.totals, theirs.totals, [...amounts])), days: steady(mine.days, days) };
 }
-
-/** @param {string} title */
-const titleKey = title => title.trim().toLowerCase();
 
 /** The playlists and folders of the other side that are ones of this, made on each by its own hand: their id here. @param {Shared} mine @param {Shared} theirs */
 function twins(mine, theirs) {
@@ -264,12 +298,17 @@ function renamed(shared, names) {
     folders: shared.folders.map(folder => ({ ...folder, id: now(folder.id), ids: folder.ids.map(now) })) };
 }
 
-/** This library and the other one as one. `base` is what both had the last time, or null. @param {Shared | null} base @param {Shared} mine @param {Shared} other @returns {Shared} */
-export function mergeShared(base, mine, other) {
+/**
+ * This library and the other one as one. `base` is what both had the last time, or null; `onClash` hears of what both had changed.
+ * @param {Shared | null} base @param {Shared} mine @param {Shared} other @param {OnClash} [onClash] @returns {Shared}
+ */
+export function mergeShared(base, mine, other, onClash = () => {}) {
   const theirs = base ? other : renamed(other, twins(mine, other));
   const known = Boolean(base);
-  const lists = mergeItems(base?.lists, mine.lists, theirs.lists, mergeList, (was, now) => !alike(was, now));
-  const folders = mergeItems(base?.folders, mine.folders, theirs.folders, mergeFolder);
+  const lists = mergeItems(base?.lists, mine.lists, theirs.lists, (was, own, their) => mergeList(was, own, their, onClash), (was, now) => !alike(was, now));
+  const folders = mergeItems(base?.folders, mine.folders, theirs.folders, (was, own, their) => mergeFolder(was, own, their, onClash));
+  if (clashes(known, base?.name, mine.name, theirs.name)) onClash({ what: 'name', kept: mine.name, lost: theirs.name });
+  if (clashes(known, base?.photo, mine.photo, theirs.photo)) onClash({ what: 'photo' });
   return {
     name: pick(known, base?.name ?? '', mine.name, theirs.name), photo: pick(known, base?.photo ?? null, mine.photo, theirs.photo),
     saved: mergeIds(base?.saved, mine.saved, theirs.saved), hidden: mergeIds(base?.hidden, mine.hidden, theirs.hidden).slice(0, hiddenLimit),

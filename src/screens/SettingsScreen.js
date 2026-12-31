@@ -8,7 +8,6 @@ import appConfig from '../../app.json';
 import { brandMark, brandWordmark } from '../app/brandAssets.js';
 import { appName } from '../app/branding.js';
 import { windows } from '../app/windows.js';
-import { musicBrainzConfigured } from '../catalog/providers/musicBrainz.js';
 import { clearMusicBrainzCache } from '../services/musicBrainzService.js';
 import { clearDeviceCatalogCache } from '../library/deviceLibrary.js';
 import { ActionButton, GlassButton, ListGroup, SectionHeader, SettingRow } from '../components/Controls.js';
@@ -33,26 +32,21 @@ import { movesSystemVolume } from '../playback/systemVolume.js';
 import { useFolioTheme } from '../theme/appearance.js';
 import { useLayout } from '../theme/useLayout.js';
 import { brand, corner, fonts, spacing, touch } from '../theme/tokens.js';
-import { CatalogStatus } from './CatalogStatus.js';
+import { SourcesPage } from './SourcesPage.js';
 import { SyncPage } from './SyncPage.js';
 
 const sectionTitles = {
   account: 'Cuenta y perfil', appearance: 'Apariencia', playback: 'Reproducción', quality: 'Calidad de audio y datos',
   library: 'Biblioteca', privacy: 'Privacidad', accessibility: 'Accesibilidad', storage: 'Almacenamiento',
-  sources: 'Fuentes de música', gestures: 'Gestos', desk: 'Ratón y teclado', windows: 'Windows', about: 'Acerca de',
+  sources: 'Estado del catálogo', gestures: 'Gestos', desk: 'Ratón y teclado', windows: 'Windows', about: 'Acerca de',
   sync: windows ? 'Sincronizar con el móvil' : 'Sincronizar con el PC',
   tastes: 'Artistas que te gustan',
 };
 const qualities = [
-  { id: 'best', icon: 'activity', label: 'Máxima', detail: 'La mejor que ofrece cada fuente' },
+  { id: 'best', icon: 'activity', label: 'Máxima', detail: 'La mejor que hay de cada canción' },
   { id: 'light', icon: 'feather', label: 'Ligera', detail: 'Gasta casi tres veces menos datos con el catálogo' },
 ];
-const links = {
-  youtube: 'https://www.youtube.com/t/terms', googlePrivacy: 'https://policies.google.com/privacy',
-  audiusTerms: 'https://audius.co/legal/api-terms', audiusPrivacy: 'https://audius.co/legal/privacy-policy',
-  youtubeMusic: 'https://music.youtube.com/', musicBrainz: 'https://musicbrainz.org/doc/MusicBrainz_API', deezer: 'https://developers.deezer.com/api',
-  radio: 'https://www.radio-browser.info/', lyrics: 'https://lrclib.net/', coverArt: 'https://coverartarchive.org/', ccBy: 'https://creativecommons.org/licenses/by/4.0/',
-};
+const musicLicence = 'https://creativecommons.org/licenses/by/4.0/';
 
 function sizeLabel(bytes) {
   if (bytes == null) return '…';
@@ -113,7 +107,7 @@ function SettingsHome({ library, setLibrary, setPreference, nav, imports, themeE
   return (
     <>
       <SectionHeader first title="Tema" />
-      <ThemeCards value={preferences.theme} night={preferences.nightTheme} onChange={nav.changeTheme} onNight={nightTheme => setPreference({ nightTheme })} disabled={!themeEnabled} />
+      <ThemeCards value={preferences.theme} night={preferences.nightTheme} onChange={nav.changeTheme} onNight={nightTheme => nav.changeTheme(preferences.theme, nightTheme)} disabled={!themeEnabled} />
       <SectionHeader title="Sonido" />
       <Groups>
         <ListGroup plain>
@@ -138,7 +132,7 @@ function SettingsHome({ library, setLibrary, setPreference, nav, imports, themeE
           <SettingRow key="playback" icon="play-circle" accent label="Reproducción" onPress={() => nav.openSettings('playback')} />
           <SettingRow key="quality" icon="bar-chart-2" accent label="Calidad de audio y datos" onPress={() => nav.openSettings('quality')} />
           <SettingRow key="appearance" icon="droplet" accent label="Apariencia" onPress={() => nav.openSettings('appearance')} />
-          <SettingRow key="sources" icon="radio" accent label="Fuentes de música" onPress={() => nav.openSettings('sources')} />
+          <SettingRow key="sources" icon="activity" accent label="Estado del catálogo" onPress={() => nav.openSettings('sources')} />
         </ListGroup>
         <ListGroup plain>
           <SettingRow key="privacy" icon="shield" accent label="Privacidad" onPress={() => nav.openSettings('privacy')} />
@@ -253,7 +247,7 @@ function AppearancePage({ library, setPreference, nav, themeEnabled }) {
     <>
       {windows ? null : <>
         <GroupTitle>Tema</GroupTitle>
-        <ThemeCards value={preferences.theme} night={preferences.nightTheme} onChange={nav.changeTheme} onNight={nightTheme => setPreference({ nightTheme })} disabled={!themeEnabled} />
+        <ThemeCards value={preferences.theme} night={preferences.nightTheme} onChange={nav.changeTheme} onNight={nightTheme => nav.changeTheme(preferences.theme, nightTheme)} disabled={!themeEnabled} />
         <Text style={[styles.faint, ui.footer]}>AMOLED y Plata usan negro puro, que ahorra batería en pantallas OLED. Automático sigue el modo claro u oscuro del dispositivo, y tú eliges cuál es el oscuro.</Text>
         <GroupTitle>Reproductor</GroupTitle>
       </>}
@@ -277,7 +271,7 @@ function PlaybackPage({ library, setPreference, nav }) {
   return (
     <>
       {windows ? <><OutputSetting /><View style={ui.gap} /></> : null}
-      <ListGroup footer="Cuando quedan menos de dos canciones, añade a la cola la radio de la canción que suena, o éxitos del mismo artista y de artistas parecidos según Deezer.">
+      <ListGroup footer="Cuando quedan menos de dos canciones, añade a la cola la radio de la canción que suena, o éxitos del mismo artista y de otros parecidos.">
         <SettingRow key="radio" icon="radio" label="Recomendaciones en la cola" toggle={preferences.radio !== false}
           onToggle={radio => setPreference({ radio })} />
       </ListGroup>
@@ -288,15 +282,15 @@ function PlaybackPage({ library, setPreference, nav }) {
       </ListGroup>
       <View style={ui.gap} />
       <ListGroup footer={movesSystemVolume
-        ? 'Una barra de volumen en el reproductor y en el modo coche. Es el volumen del teléfono: mientras está a la vista, sigue a sus botones y el aviso del sistema no aparece.'
+        ? 'Una barra de volumen en el reproductor y en el modo coche y mesilla. Es el volumen del teléfono: mientras está a la vista, sigue a sus botones y el aviso del sistema no aparece.'
         : windows ? 'El volumen de Ondarco dentro del reproductor. En la barra de abajo está siempre.'
-          : 'Un control de volumen propio de Ondarco, en el reproductor y en el modo coche. Se suma al del teléfono, que sigue cambiando con sus botones.'}>
+          : 'Un control de volumen propio de Ondarco, en el reproductor y en el modo coche y mesilla. Se suma al del teléfono, que sigue cambiando con sus botones.'}>
         <SettingRow key="playerVolume" icon="volume-2" label="Volumen en el reproductor" toggle={preferences.playerVolume !== false}
           onToggle={playerVolume => setPreference(playerVolume || windows ? { playerVolume } : { playerVolume, volume: 1 })} />
       </ListGroup>
       {windows ? null : <>
         <View style={ui.gap} />
-        <ListGroup footer="La canción que acaba baja mientras la siguiente empieza a sonar. Funciona con las canciones del catálogo, de Audius y tus archivos.">
+        <ListGroup footer="La canción que acaba baja mientras la siguiente empieza a sonar. Funciona con las canciones del catálogo y con tus archivos.">
           <CrossfadeRow key="crossfade" value={preferences.crossfade ?? 0} onChange={crossfade => setPreference({ crossfade })} />
         </ListGroup>
         <View style={ui.gap} />
@@ -305,10 +299,10 @@ function PlaybackPage({ library, setPreference, nav }) {
             onToggle={autoplay => setPreference({ autoplay })} />
         </ListGroup>
         <View style={ui.gap} />
-        <ListGroup footer="Con la app abierta y el móvil tumbado y cargando, a los pocos segundos se ve un reloj grande con la portada y los colores de la canción. Si tienes bloqueada la rotación, ábrelo desde aquí o desde las opciones de la canción.">
-          <SettingRow key="nightstand" icon="moon" label="Modo mesilla al cargar" toggle={preferences.nightstand}
+        <ListGroup footer="Un reloj grande con lo que suena y teclas enormes, para el soporte del coche o para la mesilla, con la pantalla siempre encendida. Con la app abierta, sale solo a los pocos segundos de dejar el móvil tumbado y cargando. También está en las opciones de la canción.">
+          <SettingRow key="stand" icon="smartphone" label="Abrir el modo coche y mesilla" onPress={nav.openStand} />
+          <SettingRow key="nightstand" icon="battery-charging" label="Abrirlo solo al cargar tumbado" toggle={preferences.nightstand}
             onToggle={nightstand => setPreference({ nightstand })} />
-          <SettingRow key="nightstandNow" icon="clock" label="Abrir el modo mesilla" onPress={nav.openNightstand} />
         </ListGroup>
       </>}
       {island ? <>
@@ -378,7 +372,7 @@ function GesturesPage({ library, setPreference }) {
   );
 }
 
-const catalogQuality = 'El catálogo suena en AAC: a 128 kb/s con la máxima y a unos 48 con la ligera, desde la próxima canción que se cargue. Audius (MP3 de hasta 320 kb/s) y la radio suenan igual con las dos, y tus archivos siempre como son: los FLAC y WAV, sin pérdida.';
+const catalogQuality = 'El catálogo suena en AAC: a 128 kb/s con la máxima y a unos 48 con la ligera, desde la próxima canción que se cargue. La radio y algunos artistas independientes suenan igual con las dos, y tus archivos siempre como son: los FLAC y WAV, sin pérdida.';
 
 function QualityPage({ library, setPreference, cellular }) {
   const { styles } = useFolioTheme();
@@ -491,7 +485,7 @@ function PrivacyPage({ library, setLibrary, setPreference, trackFor, onClearSess
         </ListGroup>
         <View style={ui.gap} />
       </>}
-      <ListGroup footer="Tu historial solo se guarda en este dispositivo, y en el que sincronices con él: Ondarco no tiene servidor ni cuentas. Para recomendarte música, buscar letras y completar fichas, la app consulta los catálogos con el nombre o el identificador de algunas canciones y artistas que escuchas.">
+      <ListGroup footer="Tu historial solo se guarda en este dispositivo, y en el que sincronices con él: Ondarco no tiene servidor ni cuentas. Para recomendarte música, buscar letras y completar fichas, la app consulta el catálogo con el nombre o el identificador de algunas canciones y artistas que escuchas.">
         <SettingRow key="history" icon="clock" label="Guardar historial" toggle={library.preferences.historyEnabled}
           onToggle={historyEnabled => setPreference({ historyEnabled })} />
       </ListGroup>
@@ -573,7 +567,7 @@ function StoragePage({ nav, imports, playbackSession }) {
       queryClient.clear();
       await queryClient.invalidateQueries({ type: 'active' });
       success();
-      setMessage('Los catálogos se volverán a consultar.');
+      setMessage('El catálogo se volverá a consultar.');
     } catch {
       setMessage('No se pudo vaciar la caché del catálogo.');
     }
@@ -611,31 +605,6 @@ function StoragePage({ nav, imports, playbackSession }) {
   );
 }
 
-function SourcesPage() {
-  const { styles } = useFolioTheme();
-  const [failed, setFailed] = useState(false);
-  const open = url => Linking.openURL(url).catch(() => setFailed(true));
-  return (
-    <>
-      <CatalogStatus />
-      <View style={ui.gap} />
-      <ListGroup footer="Ondarco reúne estos catálogos para encontrar y reproducir tu música. Uso personal.">
-        <SettingRow key="audius" icon="radio" label="Audius" detail="Canciones completas que sus artistas publican" value="Activo" role="link" onPress={() => open(links.audiusTerms)} />
-        <SettingRow key="radio" icon="radio" label="Radio en directo" detail="Emisoras con licencia propia, vía Radio Browser" value="Activo" role="link" onPress={() => open(links.radio)} />
-        <SettingRow key="musicbrainz" icon="database" label="MusicBrainz" detail="Fichas de canciones, artistas y álbumes"
-          value={musicBrainzConfigured ? 'Activo' : 'No disponible'} role="link" onPress={() => open(links.musicBrainz)} />
-        <SettingRow key="coverart" icon="image" label="Cover Art Archive" detail="Portadas de los álbumes de MusicBrainz" value="Activo" role="link"
-          onPress={() => open(links.coverArt)} />
-        <SettingRow key="deezer" icon="shuffle" label="Deezer" detail="Busca y recomienda cuando el catálogo no responde" value="Activo" role="link"
-          onPress={() => open(links.deezer)} />
-        <SettingRow key="lyrics" icon="align-left" label="LRCLIB" detail="Letras de canciones, sincronizadas cuando las hay" value="Activo" role="link"
-          onPress={() => open(links.lyrics)} />
-      </ListGroup>
-      {failed ? <Text accessibilityLiveRegion="polite" style={styles.notice}>No se pudo abrir el enlace.</Text> : null}
-    </>
-  );
-}
-
 function AboutPage() {
   const { styles, color, scheme } = useFolioTheme();
   // As the icon of the app: cream by day.
@@ -658,12 +627,7 @@ function AboutPage() {
       </ListGroup>
       <GroupTitle>Créditos</GroupTitle>
       <ListGroup footer="«Dream Culture», «Floating Cities» y «As I Figure», de Kevin MacLeod (Incompetech), con licencia Creative Commons Atribución 4.0.">
-        <SettingRow key="cc" icon="award" label="Grabaciones incluidas" detail="Kevin MacLeod · CC BY 4.0" role="link" onPress={() => open(links.ccBy)} />
-      </ListGroup>
-      <GroupTitle>Legal</GroupTitle>
-      <ListGroup>
-        <SettingRow key="terms" icon="file-text" label="Condiciones de la API de Audius" role="link" onPress={() => open(links.audiusTerms)} />
-        <SettingRow key="privacy" icon="shield" label="Privacidad de Audius" role="link" onPress={() => open(links.audiusPrivacy)} />
+        <SettingRow key="cc" icon="award" label="Grabaciones incluidas" detail="Kevin MacLeod · CC BY 4.0" role="link" onPress={() => open(musicLicence)} />
       </ListGroup>
       {failed ? <Text accessibilityLiveRegion="polite" style={styles.notice}>No se pudo abrir el enlace.</Text> : null}
     </>

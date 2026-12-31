@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Modal, Platform, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import * as Sharing from 'expo-sharing';
@@ -8,6 +8,7 @@ import { SafeAreaProvider, useSafeAreaFrame, useSafeAreaInsets } from 'react-nat
 import { captureRef } from 'react-native-view-shot';
 import { scheduleOnRN } from 'react-native-worklets';
 import { covering } from '../app/covering.js';
+import { SystemBars } from '../components/SystemBars.js';
 import { artworkTone, pictureSource } from '../components/Artwork.js';
 import { ActionButton, GlassButton } from '../components/Controls.js';
 import { GlideGradient, glide } from '../components/glide.js';
@@ -255,7 +256,7 @@ export function ListeningRecap({ visible, onClose, onArtist, ...recap }) {
   return (
     <Modal visible={visible} animationType={reduceMotion ? 'none' : 'fade'} supportedOrientations={modalOrientations} backdropColor={heroColor.background}
       onRequestClose={onClose} onDismiss={gone} statusBarTranslucent navigationBarTranslucent>
-      <StatusBar barStyle="light-content" />
+      <SystemBars light />
       <SafeAreaProvider><OnDark><Story {...recap} onClose={onClose} onArtist={artist => { onClose(); onArtist(artist); }} /></OnDark></SafeAreaProvider>
     </Modal>
   );

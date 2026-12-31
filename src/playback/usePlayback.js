@@ -7,8 +7,9 @@ import { getRemoteTracks, getMusicProvider, localMusicProvider, PlaybackUnavaila
 import { canAdvanceQueue, canContinueQueue, initialPlaybackQueue, playbackQueueReducer } from './playbackQueue.js';
 import { getMusicEntities, rememberMusicEntities } from '../library/deviceLibrary.js';
 import { orReserve } from '../services/reserveAudio.js';
+import { asHeard, findHeard, onSongsFound } from '../services/songVersions.js';
 import { after, beat, every } from '../services/steadyTimer.js';
-import { isMatchedSong, isYouTubeRecording, playsFromYouTube } from '../services/youtubeData.js';
+import { isMatchedSong, isYouTubeRecording, playsFromYouTube, youtubeVideoId } from '../services/youtubeData.js';
 import { forgetAudioLink, prepareYouTubeAudio, resolveYouTubeAudio } from '../services/youtubePlayback.js';
 import { clearAnimatedArtwork, showAnimatedArtwork } from './animatedArtwork.js';
 import { packSession, readSongs, refreshMetadata, sessionKey, sessionSongsKey, songsToAsk, songsToKeep, unpackSession } from './savedSession.js';
@@ -49,6 +50,14 @@ const timeJump = 1.5;
 const crossfadeMargin = 2;
 // While a player waits for data it is asked how it is this often.
 const askInterval = 1000;
+// A song that has been waiting this long is asked for again, once: its link can die with the connection it came from, and a player
+// can wait for ever. If it stops in the same place again, that is said. Back from having no connection, sooner.
+const stallDeadline = 15_000;
+const stallAfterReturn = 5000;
+const samePlace = 5;
+// A song the connection took away goes on by itself when it is back, if that is soon enough for somebody to be still waiting for it.
+const waitForConnection = 5 * 60_000;
+const lostError = 'Sin conexión. La canción seguirá cuando vuelva.';
 // On an iPhone the app that is paused keeps its place, as the one that plays: its song waits in the island and on the lock
 // screen to be played again, and what sounded before it does not start by itself.
 const deckOptions = { updateInterval: 500, downloadFirst: false, keepAudioSessionActive: Platform.OS === 'ios' };
@@ -212,12 +221,15 @@ function splitSource(source) {
     loudnessDb: Number.isFinite(loudnessDb) ? loudnessDb : undefined, loudness, untried: cached === true || unchecked === true };
 }
 
+/** Whether the audio of a song is on the device, and needs no connection. */
+const isOnDevice = track => !isMatchedSong(track) && getMusicProvider(track) === localMusicProvider;
+
 /** The audio of a track, as `splitSource` describes it, with the track it was resolved for. */
 export async function resolveSource(track, signal, { localTracks, audioQuality }) {
   const matched = isMatchedSong(track);
-  const isLocal = !matched && getMusicProvider(track) === localMusicProvider;
+  const isLocal = isOnDevice(track);
   // Native asset handles can change after an app update. Resolve local history by its stable ID.
-  const playbackTrack = isLocal ? localTracks.find(entry => entry.id === track.id) : track;
+  const playbackTrack = isLocal ? localTracks.find(entry => entry.id === track.id) : asHeard(track);
   if (!playbackTrack) throw new PlaybackUnavailableError('missing_source');
   const ask = () => (matched ? resolveYouTubeAudio(playbackTrack, signal, { light: audioQuality === 'light' })
     : resolvePlayback(playbackTrack, signal, { quality: audioQuality }));
@@ -334,6 +346,8 @@ export function usePlayback({
   coverAddress = trackArtwork,
   // Told when a song sounds from the reserve, and from where.
   onReserve,
+  // Whether there is a connection.
+  online = true,
 }) {
   // The audio engine runs exactly as it is written: the React Compiler leaves it alone.
   'use no memo';
@@ -389,6 +403,8 @@ export function usePlayback({
     const timer = setInterval(ask, askInterval);
     return () => clearInterval(timer);
   }, [ask, waiting]);
+  // Waiting to sound, and not only paused with nothing loaded ahead.
+  const stalled = waiting && isWaiting(nativeStatus);
   const nativeStatusRef = useRef(nativeStatus);
   const queue = useRef(initialPlaybackQueue);
   const phaseRef = useRef(emptyPhase);
@@ -409,6 +425,11 @@ export function usePlayback({
   // What calls off the next save, while there is one.
   const saveTimeout = useRef(null);
   const writes = useRef(Promise.resolve());
+  // Where the last song that was asked for again had stopped, the one that waits for the connection, and when this one came back
+  // (null while there is none).
+  const stall = useRef(null);
+  const cutOff = useRef(null);
+  const returnedAt = useRef(/** @type {number | null} */ (0));
   // The songs that sounded in a private session, for as long as the app is open.
   const unseen = useRef(new Set());
   const prepareAudioMode = useCallback(() => {
@@ -435,8 +456,8 @@ export function usePlayback({
   useEffect(() => previewVolume(volume), [previewVolume, volume]);
 
   useEffect(() => {
-    options.current = { localTracks, knownTracks, onEvent, openVideo, autoplay, audioQuality, recommendNext, normalizeVolume, crossfade, resumeAt, onResume, isPrivate, coverAddress, onReserve };
-  }, [localTracks, knownTracks, onEvent, openVideo, autoplay, audioQuality, recommendNext, normalizeVolume, crossfade, resumeAt, onResume, isPrivate, coverAddress, onReserve]);
+    options.current = { localTracks, knownTracks, onEvent, openVideo, autoplay, audioQuality, recommendNext, normalizeVolume, crossfade, resumeAt, onResume, isPrivate, coverAddress, onReserve, online };
+  }, [localTracks, knownTracks, onEvent, openVideo, autoplay, audioQuality, recommendNext, normalizeVolume, crossfade, resumeAt, onResume, isPrivate, coverAddress, onReserve, online]);
 
   const stopRamp = useCallback(index => {
     ramps.current[index]?.();
@@ -597,8 +618,9 @@ export function usePlayback({
 
   const dispatchQueue = useCallback(action => {
     const previous = queue.current;
-    if (action.type === 'refresh-metadata') {
-      const refreshed = refreshMetadata(previous, action.tracks, action.ids);
+    if (action.type === 'refresh-metadata' || action.type === 'describe') {
+      const refreshed = action.type === 'describe' ? playbackQueueReducer(previous, action) : refreshMetadata(previous, action.tracks, action.ids);
+      if (refreshed === previous) return;
       queue.current = refreshed;
       const active = observation.current;
       if (active && active.track.id === refreshed.current?.id) {
@@ -647,7 +669,7 @@ export function usePlayback({
         const left = changed && !next.current.live && !validSeconds(action.seconds) ? validSeconds(options.current.resumeAt?.(next.current)) : 0;
         if (left) options.current.onResume?.(left);
         const seconds = validSeconds(action.seconds) || left;
-        resume.current = { revision: next.revision, seconds };
+        resume.current = { revision: next.revision, seconds, goesOn: action.goesOn === true };
         updatePhase(next.revision, next.current ? 'resolving' : 'idle', seconds);
       }
     }
@@ -775,10 +797,70 @@ export function usePlayback({
     player.replace(null);
     player.clearLockScreenControls();
     observation.current = null;
-    setVideoReason({ revision, text: reason || 'No llegó el audio de la canción.' });
+    // Nothing went wrong, and nothing is said, when YouTube's player is what the listener wants.
+    setVideoReason({ revision, text: reason ?? 'No llegó el audio de la canción.' });
     updatePhase(revision, 'video', validSeconds(seconds));
     if (AppState.currentState === 'active') options.current.openVideo?.();
   }, [player, updatePhase]);
+
+  /** The song cannot go on: its player is emptied, and why is said. One of the network without a connection is not over: it goes on when there is one. */
+  const giveUp = useCallback((revision, seconds, message, goesOn = false) => {
+    request.current?.abort();
+    player.pause();
+    player.replace(null);
+    player.clearLockScreenControls();
+    const lost = options.current.online === false && !isOnDevice(queue.current.current);
+    cutOff.current = lost ? { revision, at: Date.now(), goesOn } : null;
+    updatePhase(revision, 'failed', seconds, lost ? lostError : message);
+  }, [player, updatePhase]);
+
+  /** The same, for a song that was already in the player. */
+  const breakOff = useCallback((active, message) => {
+    active.clearDeadline?.();
+    flushListening(options.current.onEvent, active);
+    giveUp(active.revision, active.position, message, active.started || active.goesOn);
+    saveSession();
+  }, [giveUp, saveSession]);
+
+  /** The song that waits for data that does not come is asked for again where it was, with a new link; one of the device, from its start. */
+  const unstall = useCallback(() => {
+    const active = observation.current;
+    if (!active || active.video || active.revision !== queue.current.revision || phaseRef.current.name !== 'ready' || !isWaiting(player.currentStatus ?? {})) return;
+    const { position: seconds, track } = active;
+    const again = stall.current?.id === track.id && Math.abs(stall.current.seconds - seconds) < samePlace;
+    if (again) {
+      stall.current = null;
+      breakOff(active, active.isLocal ? nativeError : connectionError);
+      return;
+    }
+    const from = active.isLocal || track.live ? 0 : seconds;
+    stall.current = { id: track.id, seconds: from };
+    if (active.uri) forgetAudioLink(active.uri);
+    dispatchQueue({ type: 'restart', seconds: from, goesOn: active.started || active.goesOn });
+  }, [breakOff, dispatchQueue, player]);
+
+  useEffect(() => {
+    if (!online) {
+      returnedAt.current = null;
+      return;
+    }
+    returnedAt.current ??= Date.now();
+    const cut = cutOff.current;
+    cutOff.current = null;
+    if (cut && cut.revision === queue.current.revision && phaseRef.current.name === 'failed' && Date.now() - cut.at < waitForConnection) {
+      dispatchQueue({ type: 'restart', seconds: phaseRef.current.seconds, goesOn: cut.goesOn });
+    }
+  }, [dispatchQueue, online]);
+
+  useEffect(() => {
+    if (!stalled || !online) return undefined;
+    const since = Date.now();
+    const patience = since - (returnedAt.current ?? 0) < stallDeadline ? stallAfterReturn : stallDeadline;
+    // A jump in the song starts the wait again.
+    return every(askInterval, () => {
+      if (Date.now() - Math.max(since, observation.current?.soughtAt ?? 0) >= patience) unstall();
+    });
+  }, [online, playbackRevision, stalled, unstall]);
 
   useEffect(() => {
     const { current: track, revision } = queue.current;
@@ -798,11 +880,7 @@ export function usePlayback({
         fallBackToVideo(revision, seconds, 'El audio no empezó a cargar en ' + loadDeadline / 1000 + ' s.');
         return;
       }
-      controller.abort();
-      player.pause();
-      player.replace(null);
-      player.clearLockScreenControls();
-      updatePhase(revision, 'failed', seconds, 'La canción tardó demasiado en cargar. Inténtalo de nuevo.');
+      giveUp(revision, seconds, 'La canción tardó demasiado en cargar. Inténtalo de nuevo.', resume.current?.goesOn);
     });
 
     async function prepare() {
@@ -822,6 +900,9 @@ export function usePlayback({
           clock.refresh();
         }
         const { nativeSource, format, lossless, fallbackUri, fallbackFormat, client: sourceClient, loudnessDb, loudness, untried, isLocal, playbackTrack, reserve } = resolved;
+        // What sounds may be the song of its record, and not the video it came by: that is what is shown, here and in the controls of the system.
+        const heard = asHeard(queue.current.current);
+        if (heard !== queue.current.current) dispatchQueue({ type: 'describe', songs: [heard] });
         const selectedTrack = isLocal ? playbackTrack : queue.current.current;
         // Half a minute of a song has nothing at the second the whole one was left.
         const from = reserve?.excerpt ? 0 : seconds;
@@ -835,6 +916,9 @@ export function usePlayback({
           loudnessDb,
           gain: normalizedGain(loudnessDb, options.current.normalizeVolume !== false),
           tryFallback: undefined,
+          isLocal, uri: nativeSource?.uri,
+          // The same song that was sounding, asked for again: it is not heard twice.
+          goesOn: resume.current?.revision === revision && resume.current.goesOn,
           // A link nobody tried (kept from earlier, or just received): if it does not open, a fresh one is asked for.
           untriedUri: untried ? nativeSource?.uri : undefined,
         };
@@ -897,15 +981,11 @@ export function usePlayback({
         stopAlternate();
         // Without a connection there is no video to go to: it is said, and the song can be tried again.
         if (playsFromYouTube(track) && error?.name === 'YouTubeAudioUnavailable' && !error.unreachable) {
-          fallBackToVideo(revision, seconds, error.message);
+          fallBackToVideo(revision, seconds, error.chosen ? '' : error.message);
           return;
         }
-        controller.abort();
-        player.pause();
-        player.replace(null);
-        player.clearLockScreenControls();
         const message = error?.name === 'PlaybackUnavailableError' ? error.message : error?.unreachable ? connectionError : nativeError;
-        updatePhase(revision, 'failed', seconds, message);
+        giveUp(revision, seconds, message, resume.current?.goesOn);
       }
     }
 
@@ -917,7 +997,14 @@ export function usePlayback({
       if (adopted && standbyRef.current === adopted) clearStandby();
       else adopted?.controller.abort();
     };
-  }, [playbackRevision, player, prepareAudioMode, updatePhase, fallBackToVideo, applyRate, clearStandby, decks, clock]);
+  }, [playbackRevision, player, prepareAudioMode, updatePhase, fallBackToVideo, applyRate, clearStandby, decks, clock, giveUp, dispatchQueue]);
+
+  // The songs that wait get the title, the cover and the length of their records as soon as those are found.
+  useEffect(() => onSongsFound(() => {
+    const { current, upNext } = queue.current;
+    const songs = upNext.filter(track => track.id !== current?.id && asHeard(track) !== track).map(asHeard);
+    if (songs.length) dispatchQueue({ type: 'describe', songs });
+  }), [dispatchQueue]);
 
   useEffect(() => {
     const active = observation.current;
@@ -947,13 +1034,7 @@ export function usePlayback({
           + (active.format?.label ? ' (' + [active.format.label, active.client].filter(Boolean).join(', ') + ')' : '') + ': ' + String(error || latest.error).slice(0, 160));
         return;
       }
-      flushListening(options.current.onEvent, active);
-      request.current?.abort();
-      player.pause();
-      player.replace(null);
-      player.clearLockScreenControls();
-      updatePhase(active.revision, 'failed', active.position, nativeError);
-      saveSession();
+      breakOff(active, nativeError);
       return;
     }
     if (currentPhase.name === 'preparing') {
@@ -1010,7 +1091,7 @@ export function usePlayback({
     active.playing = playing;
     if (playing && !active.started) {
       active.started = true;
-      tellListener(settings.onEvent, 'start', active);
+      if (!active.goesOn) tellListener(settings.onEvent, 'start', active);
       enrichRecording(active);
     }
     if (active.unreported >= listenInterval || stopped) flushListening(settings.onEvent, active);
@@ -1030,12 +1111,13 @@ export function usePlayback({
       return;
     }
     if (canContinueQueue(current) || (settings.autoplay && settings.recommendNext)) setFinishedRevision(active.revision);
-  }, [nativeStatus, phase, player, saveSession, scheduleSave, updatePhase, fallBackToVideo, enrichRecording, dispatchQueue, applyRate, decks]);
+  }, [nativeStatus, phase, player, saveSession, scheduleSave, updatePhase, fallBackToVideo, enrichRecording, dispatchQueue, applyRate, decks, breakOff]);
 
   /**
    * Skip without waiting: once the current song has really played for a moment, the links of the next ones are
    * resolved, one after the other (nothing is downloaded). It is the request each song needs anyway, made earlier;
-   * skipping on quickly makes none. The standby deck and the next button then find them ready.
+   * skipping on quickly makes none. The standby deck and the next button then find them ready. Of a song of YouTube Music
+   * that comes by its video it is only found out which recording is to be heard (songVersions.js).
    */
   const warmed = useRef(new Map());
   useEffect(() => {
@@ -1044,10 +1126,11 @@ export function usePlayback({
     if (!active?.started || active.video || active.revision !== current.revision || !nativeStatus.playing
       || validSeconds(nativeStatus.currentTime) < warmAfter) return;
     const upcoming = upcomingTracks(current, warmAhead).filter(track => !track.live && !track.metadataPending
-      && isYouTubeRecording(track) && standbyRef.current?.trackId !== track.id && !(warmed.current.get(track.id) > Date.now() - warmLifetime));
+      && (isYouTubeRecording(track) || youtubeVideoId(track)) && standbyRef.current?.trackId !== track.id && !(warmed.current.get(track.id) > Date.now() - warmLifetime));
     if (!upcoming.length) return;
     for (const track of upcoming) warmed.current.set(track.id, Date.now());
-    upcoming.reduce((done, track) => done.then(() => prepareYouTubeAudio(track, { light: options.current.audioQuality === 'light' })).catch(() => {}), Promise.resolve());
+    upcoming.reduce((done, track) => done.then(() => (youtubeVideoId(track) ? findHeard(track)
+      : prepareYouTubeAudio(track, { light: options.current.audioQuality === 'light' }))).catch(() => {}), Promise.resolve());
   }, [nativeStatus]);
 
   /**
@@ -1306,6 +1389,7 @@ export function usePlayback({
     if (active) {
       active.sampleAt = 0;
       active.position = target;
+      active.soughtAt = Date.now();
     }
     Promise.resolve(player.seekTo(target)).then(() => {
       if (active === observation.current) saveSession();

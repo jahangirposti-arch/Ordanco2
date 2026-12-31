@@ -44,7 +44,7 @@ const entityFields = [
   'providerId', 'album', 'isrc', 'isrcs', 'genres', 'genre', 'duration', 'position', 'releaseYear',
   'releaseDate', 'typeLabel', 'primaryType', 'type', 'country', 'area', 'begin', 'end', 'ended',
   'disambiguation', 'artworkUrl', 'artworkUrls', 'artworkLargeUrls', 'thumbnailUrl', 'thumbnailUrls',
-  'links', 'releases', 'releaseId', 'musicBrainzUrl', 'relation',
+  'links', 'releases', 'releaseId', 'musicBrainzUrl', 'relation', 'credits',
   // YouTube Music albums, playlists and artists.
   'creatorId', 'creditUrl', 'subscribers', 'trackCount', 'description',
 ];

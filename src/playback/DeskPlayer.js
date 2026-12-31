@@ -1,15 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { useTrackEntrance } from '../components/motion.js';
 import { useFolioTheme } from '../theme/appearance.js';
 import { deskGap } from '../theme/layout.js';
-import { motion, spacing } from '../theme/tokens.js';
+import { durations, motion, spacing } from '../theme/tokens.js';
 import { LyricsView } from './LyricsView.js';
 import { mayHaveLyrics } from './lyricLines.js';
 import { Controls } from './PlayerScreen.js';
 import { ArtworkStage } from './PlayerStage.js';
-import { SongTitle, SoundChip, TrackActions } from './SongHeading.js';
+import { SongTitles, SoundChip, TrackActions } from './SongHeading.js';
 
 // The columns make room for each other in this long, and what closes stays drawn until then.
 const moving = 420;
@@ -41,12 +40,11 @@ function Column({ x, width, open = true, still, children }) {
  * (`pane`). In a wide window the queue also has a column of its own past the lyrics, which its tool takes away and brings back.
  * Alone, the song is in the middle.
  */
-export function DeskPlayer({ audio, layout, saved, editable, onSave, onOpenCreator, onPage, coverRef, onOptions, crossfade, volume, pane, renderQueue }) {
+export function DeskPlayer({ audio, layout, saved, editable, onSave, onOpenCreator, onPage, coverRef, onOptions, crossfade, volume, reel, pane, renderQueue }) {
   const { reduceMotion } = useFolioTheme();
   const { width } = useWindowDimensions();
-  const { track, session } = audio;
+  const { track } = audio;
   const { playerPanelWidth: song, deskPaneWidth: side, deskQueueWidth: third } = layout;
-  const [entering, markSwipe] = useTrackEntrance(session.revision);
   const [beside, setBeside] = useState(true);
   const lyrics = pane === 'lyrics';
   const both = lyrics && third > 0;
@@ -68,10 +66,10 @@ export function DeskPlayer({ audio, layout, saved, editable, onSave, onOpenCreat
     <View style={ui.deck}>
       <Column x={start} width={song} still={reduceMotion}>
         <View style={ui.song}>
-          <View style={ui.cover}><ArtworkStage audio={audio} size={layout.playerArtSize} coverRef={coverRef} entering={entering} markSwipe={markSwipe} /></View>
+          <View style={ui.cover}><ArtworkStage audio={audio} size={layout.playerArtSize} coverRef={coverRef} reel={reel} /></View>
           <SoundChip audio={audio} onPress={() => onPage('sound')} />
           <View style={ui.title}>
-            <Animated.View key={track.id} entering={entering} style={ui.copy}><SongTitle track={track} compact={false} onOpenCreator={onOpenCreator} /></Animated.View>
+            <View style={ui.copy}><SongTitles reel={reel} compact={false} onOpenCreator={onOpenCreator} /></View>
             <TrackActions track={track} saved={saved} editable={editable} onSave={onSave} onOptions={onOptions} />
           </View>
           <Controls audio={audio} layout={layout} compact={false} crossfade={crossfade} volume={volume} pane={pane} withQueue={queue} onPage={open} />
@@ -91,9 +89,9 @@ const ui = StyleSheet.create({
   deck: { flex: 1, overflow: 'hidden' },
   column: { position: 'absolute', top: 0, bottom: spacing.lg, left: 0 },
   moves: { transitionProperty: ['transform', 'opacity'], transitionDuration: moving, transitionTimingFunction: motion.cssEaseOut },
-  still: { transitionProperty: 'opacity', transitionDuration: 160 },
+  still: { transitionProperty: 'opacity', transitionDuration: durations.fast },
   song: { flex: 1, justifyContent: 'center', gap: spacing.sm },
   cover: { alignItems: 'center', marginBottom: spacing.md },
   title: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  copy: { flex: 1, minWidth: 0, gap: 2 },
+  copy: { flex: 1, minWidth: 0 },
 });

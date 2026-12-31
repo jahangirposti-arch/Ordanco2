@@ -27,6 +27,19 @@ test('only a square cover that can be seen is one to grow out of', () => {
   assert.equal(coverPlace(undefined, 0, 160, 160, 12, screen), null);
 });
 
+test('the page of a genre grows out of its tile, which is wider than tall, and goes back into it', () => {
+  const place = coverPlace(20, 300, 172, 80, 18, screen, false);
+  const closed = cardFrame(0, still, screen, place);
+  // As wide as the tile, and clipped to its height: not to a square.
+  assert.ok(Math.abs(closed.scale * screen.width - 172) < 1e-9);
+  assert.ok(Math.abs((screen.height - closed.lift) * closed.scale - 80) < 1e-9);
+  assert.deepEqual(cardFrame(1, still, screen, place), { left: 0, top: 0, scale: 1, lift: 0, radius: 0 });
+  let lift;
+  liftCover(tileAt(20, 300, 172, 80), 'drawing', 18, screen, () => { lift = takeLift(); }, false);
+  assert.deepEqual([lift.square, lift.place.height], [false, 80]);
+  assert.equal(coverPlace(20, 830, 172, 80, 18, screen, false), null, 'mostly under the foot of the screen');
+});
+
 test('the cover is given once, to the page that opens right after the tap', () => {
   let opened = 0;
   liftCover(tileAt(20, 300, 160, 160), 'cover', 12, screen, () => { opened++; });

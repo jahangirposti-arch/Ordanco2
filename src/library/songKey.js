@@ -4,6 +4,11 @@ export function words(value) {
     .replace(/['’‘`´]/g, '').replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
+const nobody = new Set(['', 'tu musica', 'unknown', 'unknown artist', 'desconocido', 'artista desconocido', 'various artists', 'varios artistas']);
+
+/** What stands where an artist should be, and is none. @param {unknown} name */
+export const isNobody = name => nobody.has(words(name));
+
 /** The title without notes: "Yellow (2000 remaster)", "Yellow - Live" and "Yellow" read "yellow". @param {unknown} title */
 export function titleWords(title) {
   return words(String(title ?? '').replace(/\s*[([][^)\]]*[)\]]/g, ' ').replace(/\s[-–—]\s.*$/, ''));

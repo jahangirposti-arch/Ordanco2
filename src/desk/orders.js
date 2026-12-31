@@ -13,7 +13,7 @@ const settings = [
   ['desk', 'mouse-pointer', 'Ajustes de ratón y teclado', 'clic rueda atajos teclas'],
   ['windows', 'monitor', 'Ajustes de Windows', 'arrancar inicio segundo plano cerrar'],
   ['library', 'layers', 'Ajustes de la biblioteca', 'secciones copia'],
-  ['sources', 'radio', 'Fuentes de música', 'catálogo youtube audius musicbrainz'],
+  ['sources', 'activity', 'Estado del catálogo', 'fuentes servicios conexión funciona vídeo'],
   ['privacy', 'shield', 'Privacidad', 'historial borrar datos ocultas'],
   ['accessibility', 'eye', 'Accesibilidad', 'contraste movimiento animaciones transparencia'],
   ['storage', 'hard-drive', 'Almacenamiento', 'espacio caché archivos copia de seguridad restaurar'],

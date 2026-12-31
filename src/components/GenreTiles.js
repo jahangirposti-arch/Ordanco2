@@ -3,12 +3,12 @@ import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useFolioTheme } from '../theme/appearance.js';
 import { heroColor } from '../theme/styles.js';
-import { corner, durations, genreTones, spacing, type } from '../theme/tokens.js';
-import { BrandArcs } from './BrandArcs.js';
+import { corner, durations, spacing, type } from '../theme/tokens.js';
+import { GenreArt } from './GenreArt.js';
 import { PressableScale } from './motion.js';
+import { useCoverLift } from './useCoverLift.js';
 
 const tileHeight = 84;
-const arcsSize = 116;
 // In the window of a computer there are as many in a row as fit, none narrower than this.
 const narrowest = 158;
 const arriving = FadeIn.duration(durations.base);
@@ -20,30 +20,35 @@ export function genreColumns(layout) {
   return layout.contentWidth >= 700 ? 4 : 2;
 }
 
+/** One of them. Its page grows out of it (RouteScreen), and goes back into it. */
+function GenreTile({ title, look, width, largeText, onPress }) {
+  const { scheme } = useFolioTheme();
+  const drawn = (
+    <View style={[ui.tile, { width }]}>
+      <GenreArt look={look} scheme={scheme} />
+      <Text style={ui.title} numberOfLines={largeText ? undefined : 2}>{title}</Text>
+    </View>
+  );
+  const { view, press } = useCoverLift({ cover: drawn, radius: corner.lg, square: false, onPress });
+  return (
+    <PressableScale accessibilityRole="button" accessibilityLabel={`Explorar ${title}`} style={{ width }} onPress={press}>
+      <View ref={view} collapsable={false}>{drawn}</View>
+    </PressableScale>
+  );
+}
+
 /**
- * Genres and moods to explore: a tile of a colour of its own for each, with its name at the top and the arcs of the logo in its
- * corner. The colours are the app's and not the catalogue's, so that they belong with the rest.
+ * Genres and moods to explore: a tile of a colour of its own for each, with its name at the top and the arcs of the logo running
+ * off its corner. The colours are the app's and not the catalogue's, so that they belong with the rest. `onOpen` is given the place
+ * of the tile, which is also how its page looks (GenreArt).
  * @param {{ items: { id: string, title: string }[], layout: any, onOpen: (at: number) => void }} props
  */
 export function GenreTiles({ items, layout, onOpen }) {
-  const { scheme } = useFolioTheme();
-  const tones = genreTones(scheme);
   const columns = genreColumns(layout);
   const width = Math.floor((layout.contentWidth - spacing.sm * (columns - 1)) / columns);
   return (
     <Animated.View entering={arriving} style={ui.grid}>
-      {items.map((item, at) => {
-        const { ground, arcs, veil } = tones[at % tones.length];
-        return (
-          <PressableScale key={item.id} accessibilityRole="button" accessibilityLabel={`Explorar ${item.title}`} onPress={() => onOpen(at)} style={{ width }}>
-            <View style={[ui.tile, { backgroundColor: ground }]}>
-              {/* The two arcs of the logo running off the corner. */}
-              <View pointerEvents="none" style={[ui.arcs, { opacity: veil }]}><BrandArcs size={arcsSize} tint={arcs} /></View>
-              <Text style={ui.title} numberOfLines={layout.largeText ? undefined : 2}>{item.title}</Text>
-            </View>
-          </PressableScale>
-        );
-      })}
+      {items.map((item, at) => <GenreTile key={item.id} title={item.title} look={at} width={width} largeText={layout.largeText} onPress={() => onOpen(at)} />)}
     </Animated.View>
   );
 }
@@ -64,6 +69,4 @@ const ui = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   tile: { minHeight: tileHeight, padding: spacing.md, borderRadius: corner.lg, borderCurve: 'continuous', overflow: 'hidden' },
   title: { ...type.headline, color: heroColor.text },
-  // Under the first line of the name, so that a long one does not run through them.
-  arcs: { position: 'absolute', top: 36, right: -34 },
 });

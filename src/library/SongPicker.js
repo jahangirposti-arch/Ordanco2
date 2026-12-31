@@ -1,5 +1,5 @@
 import React, { use, useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlashList } from '@shopify/flash-list';
@@ -8,12 +8,13 @@ import { splitTitle } from '../catalog/cleanTitle.js';
 import { useCatalogResults } from '../catalog/useCatalogResults.js';
 import { Artwork } from '../components/Artwork.js';
 import { ActionButton, EmptyState, Filters, IconButton, TextButton } from '../components/Controls.js';
+import { SheetScroll, useSheetEnd } from '../components/GlassSheet.js';
 import { impact, success } from '../components/haptics.js';
 import { SavedCheck } from '../components/SavedCheck.js';
 import { RowSkeleton } from '../components/Skeletons.js';
 import { NowPlaying } from '../playback/nowPlaying.js';
 import { recordingIndex, sameRecording } from '../playback/recordingIdentity.js';
-import { useFolioTheme } from '../theme/appearance.js';
+import { useFolioTheme, useWell } from '../theme/appearance.js';
 import { artworkRadius, spacing, touch } from '../theme/tokens.js';
 import { useLayout } from '../theme/useLayout.js';
 import { PlaylistCover } from './PlaylistCover.js';
@@ -24,6 +25,9 @@ import { playlistView } from './playlistView.js';
 // How long after the last letter the catalog is asked, and how many of the listener's own songs come before its results.
 const pause = 320;
 const ownFirst = 4;
+
+// Always the same one: the list would start again with another. In a window there is no sheet to pull.
+const scroller = Platform.OS === 'web' ? undefined : props => <SheetScroll {...props} />;
 
 /** The head of the window: which playlist the songs go to, how many it has and how many are new since it opened. */
 export function SongPickerHead({ list, tracksById, onClose, style }) {
@@ -94,7 +98,9 @@ function PickNote({ title, text, action, onAction }) {
  */
 export function SongPicker({ list, tracks, actions, seeds, nav }) {
   const { color, styles, scheme } = useFolioTheme();
+  const well = useWell();
   const { gutter } = useLayout();
+  const end = useSheetEnd();
   const now = use(NowPlaying);
   const { tracksById, editable } = actions;
   const [query, setQuery] = useState('');
@@ -188,7 +194,7 @@ export function SongPicker({ list, tracks, actions, seeds, nav }) {
   return (
     <View style={styles.grow}>
       <View style={[ui.controls, { paddingHorizontal: gutter }]}>
-        <View style={[styles.search, focused && styles.searchFocused]}>
+        <View style={[styles.search, well, focused && styles.searchFocused]}>
           <Feather accessible={false} name="search" size={18} color={color.soft} />
           <TextInput accessibilityLabel="Buscar canciones para añadir" placeholder="Buscar canciones o artistas" value={query} autoCorrect={false} autoCapitalize="none"
             onChangeText={text => { setQuery(text); setAllOwn(false); }} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
@@ -203,9 +209,9 @@ export function SongPicker({ list, tracks, actions, seeds, nav }) {
       ) : (
         <FlashList key={term ? 'search' : section} data={items} renderItem={renderItem} extraData={[inside, now, editable]} keyExtractor={item => item.key}
           getItemType={item => (item.entry ? 'song' : item.loading ? 'loading' : 'note')} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
-          maintainVisibleContentPosition={{ disabled: true }}
+          maintainVisibleContentPosition={{ disabled: true }} renderScrollComponent={scroller}
           onEndReached={() => { if (term && request.hasNextPage && !request.isFetching && !request.isError) request.fetchNextPage(); }} onEndReachedThreshold={.6}
-          contentContainerStyle={{ paddingHorizontal: gutter, paddingTop: spacing.xs, paddingBottom: spacing.xl }} />
+          contentContainerStyle={{ paddingHorizontal: gutter, paddingTop: spacing.xs, paddingBottom: end }} />
       )}
     </View>
   );

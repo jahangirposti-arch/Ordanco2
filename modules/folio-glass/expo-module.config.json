@@ -1,0 +1,6 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "modules": ["fm.folio.glass.FolioGlassModule"]
+  }
+}

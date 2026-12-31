@@ -39,7 +39,7 @@ test('migrates legacy favorites, playlists and imported files while preserving o
     announceSongs: false,
     wave: 'mixed',
     livingCovers: true, tastes: [],
-    nightstand: true, nightCover: true, nightTheme: 'dark', emptyIsland: false,
+    nightstand: true, nightCover: true, nightTheme: 'dark', emptyIsland: false, officialPlayer: false,
     deskPanel: 'queue',
   });
   assert.deepEqual(library.hidden, []);
@@ -318,6 +318,20 @@ test('a backup with details that are not what they should be is put back without
   const restored = restoreLibraryBackup(initialLibrary, JSON.stringify(backup));
   assert.deepEqual(restored.savedAlbums, [sound, { id: 'MPREb_brokenalbum', kind: 'album', year: 2021 }]);
   assert.deepEqual(restored.followedArtists, [{ id: 'UC1234567890ab', handle: 'night' }]);
+});
+
+test('a playlist of the catalogue saved with what a service wrote of itself loses only that', () => {
+  const backup = createLibraryBackup(initialLibrary);
+  const own = { id: 'VLPLofaperson01', kind: 'playlist', title: 'Para conducir', artist: 'Ana Pérez', description: 'De noche.' };
+  Object.assign(backup.library, {
+    savedAlbums: [own, { id: 'VLRDCLAK5uy_one', kind: 'playlist', title: 'Éxitos de YouTube Music', artist: 'YouTube Music', description: 'Lo que suena. Solo en YouTube Music.' },
+      { id: 'MPREb_soundalbum', kind: 'album', title: 'Live at YouTube', artist: 'Night Group' }],
+  });
+  const { savedAlbums } = restoreLibraryBackup(initialLibrary, JSON.stringify(backup));
+  assert.deepEqual(savedAlbums[0], own);
+  assert.deepEqual(savedAlbums[1], { id: 'VLRDCLAK5uy_one', kind: 'playlist', title: 'Éxitos', artist: undefined, description: 'Lo que suena.' });
+  // The name of a record is its own.
+  assert.equal(savedAlbums[2].title, 'Live at YouTube');
 });
 
 test('radio stations add listening time but never count as songs or artists', () => {

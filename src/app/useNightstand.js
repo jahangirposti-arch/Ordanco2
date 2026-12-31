@@ -8,7 +8,7 @@ import { useBattery } from '../playback/useBattery.js';
 const phone = 600;
 
 /**
- * Opens Modo mesilla by itself (`onOpen`) when the phone is left lying and charging with the app in front. `enabled` is whether the
+ * Opens Modo coche y mesilla by itself (`onOpen`) when the phone is left lying and charging with the app in front. `enabled` is whether the
  * listener wants it to, and `free` whether there is nothing else on the screen that is being looked at.
  * @returns {() => void} to be told that it was closed by hand
  */

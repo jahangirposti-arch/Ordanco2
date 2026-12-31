@@ -1,9 +1,9 @@
 import React from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { shortcutGroups } from '../app/shortcuts.js';
 import { useFolioTheme } from '../theme/appearance.js';
-import { alpha, elevation } from '../theme/tokens.js';
-import { DeskKey } from './DeskKey.js';
+import { alpha } from '../theme/tokens.js';
+import { DeskSheet } from './DeskSheet.js';
 
 /** A combination as it looks on the keyboard: one cap for each key. */
 export function Keycaps({ keys }) {
@@ -37,39 +37,25 @@ const columns = [['Música', 'Canciones'], ['Ventana', 'Biblioteca']].map(titles
 
 /** All the keys of the app, by what they are for (F1). */
 export function ShortcutSheet({ onClose }) {
-  const { color, styles, reduceMotion } = useFolioTheme();
-  const { width, height } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const two = width >= 820;
   return (
-    <Modal transparent visible animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={onClose}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Cerrar" tabIndex={-1} onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: color.scrim }]} />
-      <View pointerEvents="box-none" style={ui.place}>
-        <View style={[ui.card, elevation(2, color), { width: Math.min(two ? 860 : 440, width - 32), maxHeight: height - 72, backgroundColor: color.elevated, borderColor: color.lineStrong }]}>
-          <View style={ui.head}>
-            <Text accessibilityRole="header" style={[styles.grow, ui.heading, { color: color.ink }]}>Atajos de teclado y ratón</Text>
-            <DeskKey icon="x" iconSize={18} size={32} label="Cerrar" onPress={onClose} />
-          </View>
-          <ScrollView style={ui.scroll} contentContainerStyle={[ui.groups, two && ui.two]}>
-            {columns.map(groups => (
-              <View key={groups[0].title} style={[ui.column, two && ui.half]}>{groups.map(group => <Group key={group.title} {...group} />)}</View>
-            ))}
-          </ScrollView>
-        </View>
-      </View>
-    </Modal>
+    <DeskSheet title="Atajos de teclado y ratón" width={two ? 860 : 440} onClose={onClose}>
+      <ScrollView style={ui.scroll} contentContainerStyle={[ui.groups, two && ui.two]}>
+        {columns.map(groups => (
+          <View key={groups[0].title} style={[ui.column, two && ui.half]}>{groups.map(group => <Group key={group.title} {...group} />)}</View>
+        ))}
+      </ScrollView>
+    </DeskSheet>
   );
 }
 
 const ui = StyleSheet.create({
-  place: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-  card: { borderRadius: 14, borderWidth: 1, overflow: 'hidden' },
-  head: { flexDirection: 'row', alignItems: 'center', paddingStart: 22, paddingEnd: 12, paddingTop: 14, paddingBottom: 6 },
   scroll: { flexShrink: 1 },
-  groups: { paddingHorizontal: 22, paddingBottom: 22, gap: 18 },
+  groups: { paddingHorizontal: 20, paddingBottom: 22, gap: 18 },
   two: { flexDirection: 'row', columnGap: 36 },
   column: { gap: 18 },
   half: { flex: 1, minWidth: 0 },
-  heading: { fontSize: 18, lineHeight: 24, fontWeight: '700' },
   title: { fontSize: 12, lineHeight: 16, fontWeight: '700', paddingVertical: 6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 33, borderBottomWidth: 1 },
   does: { flex: 1, fontSize: 13.5, lineHeight: 18 },

@@ -11,7 +11,7 @@ import { closestKnownTerm, groupTracks, matchTrackGroups, mergeSearchSources } f
 import { useCatalogResults } from '../catalog/useCatalogResults.js';
 import { Artwork, ArtworkCollage } from '../components/Artwork.js';
 import { getMoods } from '../services/youtubeMusic.js';
-import { isMusicBrainzConfigured, searchArtists as searchMusicBrainzArtists, searchRecordings, searchReleaseGroups } from '../services/musicBrainzService.js';
+import { isBusy, isMusicBrainzConfigured, searchArtists as searchMusicBrainzArtists, searchRecordings, searchReleaseGroups } from '../services/musicBrainzService.js';
 import { Columns } from '../components/Columns.js';
 import { ActionButton, EmptyState, Filters, IconButton, SectionHeader, SegmentedControl, TextButton } from '../components/Controls.js';
 import { RowSkeleton } from '../components/Skeletons.js';
@@ -107,14 +107,14 @@ export const SearchScreen = React.memo(function SearchScreen({
   const searchMusicBrainz = musicBrainzSearch[kind] ?? searchRecordings;
   const musicBrainz = useInfiniteQuery({
     queryKey: ['musicbrainz-search', submission?.id, kind, submitted],
-    // It allows one request per second, so it is asked once the first results are in.
+    // It allows one request per second, so it is asked once the first results are in. It may take a while when it is full: nothing waits for it.
     enabled: catalogEnabled && Boolean(musicBrainzSearch[kind]) && !waiting && isMusicBrainzConfigured(),
-    queryFn: ({ signal, pageParam }) => searchMusicBrainz(submitted, signal, pageParam, { fresh: true }),
+    queryFn: ({ signal, pageParam }) => searchMusicBrainz(submitted, signal, pageParam),
     initialPageParam: 0,
     getNextPageParam: page => page.nextOffset,
     gcTime: 0, staleTime: Infinity, refetchOnWindowFocus: false,
-    retry: (count, error) => error?.status !== 404 && count < 1,
-    retryDelay: (_, error) => [429, 503].includes(error?.status) ? 6000 : 1500,
+    retry: (count, error) => count < 1 && error?.status !== 404 && !isBusy(error),
+    retryDelay: 1500,
   });
   const pages = musicBrainz.data?.pages;
   const canRemember = library.preferences.historyEnabled && !isPrivateSession(library);
@@ -180,17 +180,20 @@ export const SearchScreen = React.memo(function SearchScreen({
     action(entry);
   }
 
-  const requests = radioMode ? (term ? (enabled ? [radio.request] : []) : [radioBrowse.request])
-    : enabled ? [youtube.request, audius.request, musicBrainz] : [];
+  const prompt = radioMode ? (term ? (enabled ? [radio.request] : []) : [radioBrowse.request])
+    : enabled ? [youtube.request, audius.request] : [];
+  const requests = enabled && !radioMode ? [...prompt, musicBrainz] : prompt;
   const offline = requests.some(request => request.isPaused);
-  const pending = (!!term && !enabled) || requests.some(request => request.isLoading);
+  const pending = (!!term && !enabled) || prompt.some(request => request.isLoading);
   const loadingMore = requests.some(request => request.isFetchingNextPage);
   const loading = pending || loadingMore;
-  const failures = requests.filter(request => request.isError && !request.isPaused);
+  const failures = prompt.filter(request => request.isError && !request.isPaused);
   // A missing complement goes unsaid; what matters is the lead catalog, or having nothing to show.
   const failed = failures.length > 0 && !pending && (radioMode || !entries.length || youtube.request.isError);
   const more = waiting ? [] : requests.filter(request => request.hasNextPage && !request.isFetching && !request.isPaused && !request.isError);
   const emptyResults = !!term && !entries.length && !loading && !offline && !failures.length && !more.length;
+  // Rare music is often only in the records, which are the last to answer.
+  const searching = emptyResults && musicBrainz.isLoading;
   const correction = useMemo(() => emptyResults ? closestKnownTerm(term, [
     ...library.searchHistory, ...library.followedArtists.map(artist => artist.name),
     ...deviceTracks.map(entry => entry.artist), ...deviceTracks.map(entry => entry.title),
@@ -232,7 +235,7 @@ export const SearchScreen = React.memo(function SearchScreen({
       {/* What to look for is asked once there is something to look for. */}
       {onTable && !term ? <SegmentedControl items={exploreKinds} value={radioMode ? 'radio' : 'songs'} onChange={onKind} label="Qué explorar" />
         : keyboardOpen || term || kind !== 'songs' ? <SegmentedControl items={searchKinds} value={kind} onChange={onKind} label="Tipo de resultado" /> : null}
-      {reserved ? <Text accessibilityLiveRegion="polite" style={styles.muted}>El catálogo principal no responde ahora. Mientras, se busca en Deezer.</Text> : null}
+      {reserved ? <Text accessibilityLiveRegion="polite" style={styles.muted}>Ahora mismo puede haber menos resultados de lo normal.</Text> : null}
       {radioMode && !term ? <Filters value={radioTag} onChange={setRadioTag} items={[{ id: '', label: 'Populares' }, ...radioGenres]} /> : null}
       {suggestions.length ? (
         <View style={styles.inlineActions}>
@@ -268,7 +271,7 @@ export const SearchScreen = React.memo(function SearchScreen({
       {moods.data?.length ? <MoodGrid whole={layout.desk} titled={!onTable} moods={moods.data} layout={layout} nav={nav} /> : <>
         {onTable ? null : <SectionHeader title={moods.isLoading ? 'Ánimos y géneros' : 'Explorar géneros'} caption={moods.isLoading ? 'Playlists para cada momento' : 'Lo más escuchado ahora'} />}
         {moods.isLoading ? <GenreTilesSkeleton layout={layout} count={layout.desk ? 24 : 8} />
-          : <GenreTiles items={otherGenres} layout={layout} onOpen={at => nav.openGenre(audiusGenres[at])} />}
+          : <GenreTiles items={otherGenres} layout={layout} onOpen={at => nav.openGenre(audiusGenres[at], at)} />}
       </>}
     </>
   ) : null;
@@ -302,7 +305,8 @@ export const SearchScreen = React.memo(function SearchScreen({
             }}>Ver más resultados</ActionButton>
           </View> : null}
           {emptyResults ? (
-            <EmptyState icon="search" title={`Sin resultados para «${term}»`} text="Revisa la ortografía o prueba con otro tipo de resultado.">
+            <EmptyState icon="search" title={searching ? `Nada aún para «${term}»` : `Sin resultados para «${term}»`}
+              text={searching ? 'Sigo buscando en el resto del catálogo…' : 'Revisa la ortografía o prueba con otro tipo de resultado.'}>
               {correction ? <TextButton onPress={() => { onQuery(correction); submit(correction); }}>{`¿Querías decir «${correction}»?`}</TextButton> : null}
             </EmptyState>
           ) : null}

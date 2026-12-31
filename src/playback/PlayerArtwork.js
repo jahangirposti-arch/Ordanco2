@@ -25,8 +25,11 @@ const coverWait = 900;
 const settling = 1100;
 const closer = .12;
 const focusBlur = (Platform.OS === 'ios' ? blur.ambientIOS : blur.ambientAndroid) / 3;
-// While a finger drags the cover sideways it leans this far, at most, towards where it is taken.
-const lean = 34;
+// The covers of the reel lie one on another, the first on top: one goes away with the finger, whole, and the next one is under it,
+// in the shade, and comes out more slowly.
+const under = .32;
+const shade = .6;
+const edgeWidth = 26;
 
 /**
  * The camera over the cover (see coverMotion.js). While `alive` its `clock` runs and `life` wakes up to 1; when the music
@@ -71,9 +74,10 @@ function CoverLight({ camera: { clock, life }, width, height }) {
  * along a path of its own for every song, and a soft light crosses it. Only transforms and an opacity run, on the UI
  * thread, over the image already loaded. Paused, with Reduce Motion, or with the ambient player turned off, it settles and
  * stands still (a video still keeps its closer crop). `camera` comes from useCoverCamera. On a computer a cover drawn by its
- * graphics card goes over it (LivingCover), and beats with the music while it is `playing`.
+ * graphics card goes over it (LivingCover), and beats with the music while it is `playing`: not over one that only waits for its
+ * turn on the reel (`living` false).
  */
-export const PlayerArtwork = React.memo(function PlayerArtwork({ track, size, coverRef, camera, playing = false }) {
+export const PlayerArtwork = React.memo(function PlayerArtwork({ track, size, coverRef, camera, playing = false, living = true }) {
   const { styles } = useFolioTheme();
   const { clock, life } = camera;
   // A video still is cropped closer, and moves only sideways, so the bands of a letterboxed video stay outside.
@@ -91,7 +95,7 @@ export const PlayerArtwork = React.memo(function PlayerArtwork({ track, size, co
           <Artwork track={track} size={size} radius={0} highResolution />
         </Animated.View>
         <CoverLight camera={camera} width={size} height={size} />
-        <LivingCover track={track} size={size} playing={playing} zoom={base} />
+        {living ? <LivingCover track={track} size={size} playing={playing} zoom={base} /> : null}
       </View>
     </View>
   );
@@ -105,25 +109,51 @@ export function CoverVeil({ tone, style }) {
   return <LinearGradient pointerEvents="none" colors={veil.map(value => alpha(tone, value))} locations={veilStops} style={style} />;
 }
 
-/** One cover of the stack, unseen until its picture has arrived (see coverLayers.js). */
-function CoverLayer({ layer: { key, track, revealed }, width, height, change, camera: { clock, life }, swipe }) {
-  const shown = useRef(revealed);
-  const opacity = useSharedValue(revealed ? 1 : 0);
-  const settled = useSharedValue(revealed ? 1 : 0);
-  // Only a cover that takes the place of another comes into focus: the first one is already there with the player.
-  const [focus] = useState(() => (revealed ? null : artworkSource(track, 120)));
+/** One cover of the reel, from edge to edge: the slow camera moves it inside of its frame, and the reel moves the frame. */
+function ReelCover({ song: { track, at }, place, width, height, camera: { clock, life }, onLoad, children }) {
   const seed = coverSeed(track.id);
   const still = isVideoStill(track.artworkUrl);
   // A wide still already loses its sides in this tall frame: it is enlarged only enough to thin a letterbox band,
   // and the header's shade and the fade cover what is left of one.
   const base = still ? 1.1 : 1.02;
-  const motion = useAnimatedStyle(() => {
-    const { x, y, rotate, zoom } = coverPose(clock.get(), seed, life.get(), width, height, still);
-    // It leans with the finger, and grows by as much as it leans, so no edge of it ever shows.
-    const pull = Math.max(-lean, Math.min(lean, swipe.get() * .16));
-    const grown = base * zoom * (1 + 2 * Math.abs(pull) / width) * (1 + closer * (1 - settled.get()));
-    return { opacity: opacity.get(), transform: [{ translateX: x + pull * .8 }, { translateY: y }, { rotate: `${rotate}deg` }, { scale: grown }] };
+  const passing = useAnimatedStyle(() => {
+    const away = at - place.get();
+    return { opacity: Math.abs(away) < 1 ? 1 : 0, transform: [{ translateX: away * width * (away > 0 ? under : 1) }] };
   });
+  const posed = useAnimatedStyle(() => {
+    // Out of sight it stands still, and nothing is worked out for it.
+    if (Math.abs(at - place.get()) >= 1) return { transform: [{ translateX: 0 }, { translateY: 0 }, { rotate: '0deg' }, { scale: base }] };
+    const { x, y, rotate, zoom } = coverPose(clock.get(), seed, life.get(), width, height, still);
+    return { transform: [{ translateX: x }, { translateY: y }, { rotate: `${rotate}deg` }, { scale: base * zoom }] };
+  });
+  const shaded = useAnimatedStyle(() => ({ opacity: interpolate(at - place.get(), [0, 1], [0, shade], 'clamp') }));
+  const lifted = useAnimatedStyle(() => ({ opacity: at < place.get() ? 1 : 0 }));
+  return (
+    <Animated.View style={[ui.layer, { width, height }, passing]}>
+      <View style={ui.cut}>
+        <Animated.View style={posed}><Artwork track={track} size={width} height={height} radius={0} highResolution plain onLoad={onLoad} /></Animated.View>
+        {children}
+        <Animated.View style={[StyleSheet.absoluteFill, ui.shaded, shaded]} />
+      </View>
+      {/* What it throws on the one under it. */}
+      <Animated.View style={[ui.edge, { left: width, height }, lifted]}>
+        <LinearGradient colors={['rgba(0, 0, 0, .42)', 'rgba(0, 0, 0, .12)', 'rgba(0, 0, 0, 0)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
+/** The covers of one line of the reel, unseen until the picture of the song that plays has arrived (see coverLayers.js). */
+function CoverLayer({ layer: { key, track: { songs }, revealed }, width, height, change, camera, place }) {
+  const shown = useRef(revealed);
+  const opacity = useSharedValue(revealed ? 1 : 0);
+  const settled = useSharedValue(revealed ? 1 : 0);
+  // Only a cover that takes the place of another comes into focus: the first one is already there with the player.
+  const [first] = useState(() => {
+    const { key: own, track } = songs.find(song => song.current);
+    return { key: own, focus: revealed ? null : artworkSource(track, 120) };
+  });
+  const arriving = useAnimatedStyle(() => ({ opacity: opacity.get(), transform: [{ scale: 1 + closer * (1 - settled.get()) }] }));
   const blurred = useAnimatedStyle(() => ({ opacity: interpolate(settled.get(), [0, .85], [1, 0], 'clamp') }));
   const reveal = useCallback(() => {
     if (shown.current) return;
@@ -139,11 +169,15 @@ function CoverLayer({ layer: { key, track, revealed }, width, height, change, ca
     return () => clearTimeout(late);
   }, [reveal]);
   return (
-    <Animated.View style={[ui.layer, { width, height }, motion]}>
-      <Artwork track={track} size={width} height={height} radius={0} highResolution plain onLoad={reveal} />
-      {focus ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, blurred]}>
-        <Image accessible={false} source={focus} contentFit="cover" cachePolicy="memory-disk" blurRadius={focusBlur} style={StyleSheet.absoluteFill} />
-      </Animated.View> : null}
+    <Animated.View style={[ui.layer, { width, height }, arriving]}>
+      {/* The first on top. */}
+      {songs.slice().reverse().map(song => (
+        <ReelCover key={song.key} song={song} place={place} width={width} height={height} camera={camera} onLoad={song.current ? reveal : undefined}>
+          {first.focus && song.key === first.key ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, blurred]}>
+            <Image accessible={false} source={first.focus} contentFit="cover" cachePolicy="memory-disk" blurRadius={focusBlur} style={StyleSheet.absoluteFill} />
+          </Animated.View> : null}
+        </ReelCover>
+      ))}
     </Animated.View>
   );
 }
@@ -151,19 +185,21 @@ function CoverLayer({ layer: { key, track, revealed }, width, height, change, ca
 /**
  * The cover edge to edge at the top of Now Playing, as on the iPhone lock screen: sharp, alive with the same slow
  * camera and light, under the status bar and the header. It draws in the background layer; the player's shade dissolves its foot
- * where the title begins, and the page lays its controls over it. The next song's cover comes into focus over this one, and
- * `swipe` (points the finger has dragged, a shared value) makes it lean towards where it is taken.
+ * where the title begins, and the page lays its controls over it. The covers of the songs beside it are on the reel (SongReel):
+ * the finger takes this one away from over the next. That of a song from anywhere else comes into focus over this one.
  */
-export function ImmersiveCover({ track, playing, swipe }) {
+export function ImmersiveCover({ songs, place, playing }) {
   const { reduceMotion, livingCovers } = useFolioTheme();
   const { width, height } = useWindowDimensions();
   const coverHeight = immersiveCoverHeight(width, height, useSafeAreaInsets().bottom);
   const camera = useCoverCamera(playing && !reduceMotion && livingCovers !== false);
-  const [layers, change] = useReducer(coverLayersReducer, track, firstLayer);
-  if (layers.at(-1).track !== track) change({ type: 'track', track });
+  // To the stack a whole line of the reel is one song, whose details change as it goes by.
+  const line = useMemo(() => ({ id: songs[0].line, songs }), [songs]);
+  const [layers, change] = useReducer(coverLayersReducer, line, firstLayer);
+  if (layers.at(-1).track !== line) change({ type: 'track', track: line });
   return (
     <View pointerEvents="none" style={[ui.immersive, { height: coverHeight }]}>
-      {layers.map(layer => <CoverLayer key={layer.key} layer={layer} width={width} height={coverHeight} change={change} camera={camera} swipe={swipe} />)}
+      {layers.map(layer => <CoverLayer key={layer.key} layer={layer} width={width} height={coverHeight} change={change} camera={camera} place={place} />)}
       <CoverLight camera={camera} width={width} height={coverHeight} />
       {/* The header stays legible over the top of the cover. */}
       <LinearGradient colors={['rgba(0, 0, 0, .5)', 'rgba(0, 0, 0, 0)']} style={[ui.top, { height: Math.round(coverHeight * .3) }]} />
@@ -174,6 +210,9 @@ export function ImmersiveCover({ track, playing, swipe }) {
 const ui = StyleSheet.create({
   immersive: { position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden' },
   layer: { position: 'absolute', top: 0, left: 0 },
+  cut: { flex: 1, overflow: 'hidden' },
+  shaded: { backgroundColor: '#000000' },
+  edge: { position: 'absolute', top: 0, width: edgeWidth },
   top: { position: 'absolute', top: 0, left: 0, right: 0 },
   light: { position: 'absolute', left: 0 },
   frame: { borderRadius: coverRadius, borderCurve: 'continuous', overflow: 'hidden' },

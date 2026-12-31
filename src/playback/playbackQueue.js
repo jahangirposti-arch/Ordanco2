@@ -19,6 +19,8 @@ import { sameRecording, uniqueRecordings } from './recordingIdentity.js';
  * } | {
  *   type: 'enqueue-many', tracks: FolioTrack[]
  * } | {
+ *   type: 'describe', songs: FolioTrack[]
+ * } | {
  *   type: 'put-back', upNext: FolioTrack[], order: FolioTrack[]
  * } | {
  *   type: 'next', automatic?: boolean, revision?: number
@@ -129,11 +131,13 @@ function advance(state, automatic, revision) {
   return { ...playSession({ ...state, history: [] }, first, order, (state.revision + 1) / 7919 % 1), repeat: state.repeat };
 }
 
+/** Back to the song before. The one that is left waits first in the queue: "next" goes back to it, and not past it. */
 /** @param {PlaybackQueue} state */
 function previous(state) {
   if (!state.history.length) return restart(state);
   const current = state.history[state.history.length - 1];
-  return startTrack(state, current, state.history.slice(0, -1), state.upNext);
+  const back = startTrack(state, current, state.history.slice(0, -1), state.upNext);
+  return state.current ? schedule(back, state.current, true, true) : back;
 }
 
 /** How many songs at the head of the queue the listener put there by hand. */
@@ -273,6 +277,19 @@ function putBack(state, upNext, order) {
   return { ...state, upNext: together, order: uniqueRecordings(same ? [...old, ...state.order] : [...state.order, ...together]) };
 }
 
+/**
+ * What is known now of some songs, wherever they are in the queue: what plays, the place of each one and who put it there stay as they are.
+ * @param {PlaybackQueue} state @param {FolioTrack[]} songs
+ */
+function describe(state, songs) {
+  const known = new Map((Array.isArray(songs) ? songs : []).map(song => [song.id, song]));
+  /** @template {FolioTrack} T @param {T[]} list @returns {T[]} */
+  const update = list => (list.some(track => known.has(track.id)) ? list.map(track => ({ ...track, ...known.get(track.id) })) : list);
+  const [current = null] = state.current ? update([state.current]) : [];
+  const next = { ...state, current, history: update(state.history), heard: update(state.heard), order: update(state.order), upNext: update(state.upNext) };
+  return current === state.current && next.history === state.history && next.heard === state.heard && next.order === state.order && next.upNext === state.upNext ? state : next;
+}
+
 /** @param {PlaybackQueue} state @param {unknown} repeat */
 function setRepeat(state, repeat) {
   const mode = repeatModes.find(value => value === repeat);
@@ -341,6 +358,8 @@ export function playbackQueueReducer(state, action) {
       return clearUpNext(state);
     case 'put-back':
       return putBack(state, action.upNext, action.order);
+    case 'describe':
+      return describe(state, action.songs);
     case 'set-repeat':
       return setRepeat(state, action.repeat);
     case 'cycle-repeat':

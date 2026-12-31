@@ -3,7 +3,7 @@
     "name": "Ondarco",
     "slug": "folio-fm",
     "scheme": "ondarco",
-    "version": "2.0",
+    "version": "3.0.0",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#061B1B",
@@ -60,6 +60,8 @@
       "expo-image",
       "./plugins/withLongPathNativeBuild.js",
       "./plugins/withHomeNetwork.js",
+      "./plugins/withMusicBehind.js",
+      "./plugins/withOwnBars.js",
       [
         "expo-splash-screen",
         {
@@ -78,6 +80,12 @@
           "cameraPermission": "Ondarco usa la cámara para leer el código QR de Ondarco en el ordenador o el enlace de una playlist.",
           "microphonePermission": false,
           "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
         }
       ]
     ],

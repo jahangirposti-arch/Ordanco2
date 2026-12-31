@@ -11,13 +11,15 @@ const slowly = 3500;
 /** @param {{ now?: () => number }} [options] */
 export function createHealth({ now = Date.now } = {}) {
   let failing = false;
+  let asked = false;
   let until = 0;
   let strikes = 0;
   /** @type {Set<() => void>} */
   const listeners = new Set();
   /** @param {boolean} next */
   function tell(next) {
-    if (next === failing) return;
+    if (asked && next === failing) return;
+    asked = true;
     failing = next;
     listeners.forEach(listener => listener());
   }
@@ -45,6 +47,8 @@ export function createHealth({ now = Date.now } = {}) {
     get resting() { return until > now() || lifeline().off; },
     /** Whether the last that is known of it is that it fails. */
     get failing() { return failing || lifeline().off; },
+    /** Whether something is known of it since the app opened. */
+    get asked() { return asked; },
     /** @param {() => void} listener */
     subscribe(listener) {
       listeners.add(listener);

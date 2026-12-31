@@ -7,7 +7,6 @@ import { getArtist, getArtistReleaseGroups, isMbid, isMusicBrainzConfigured, sea
 import { searchKey } from './localSearch.js';
 
 const quote = value => '"' + value.replace(/["\\]/g, character => '\\' + character) + '"';
-const musicalRelation = /member of band|collaboration|supporting musician|conductor position|vocal supporting musician|instrumental supporting musician|founder/i;
 const empty = { artists: [], albums: [], songs: [], fromFavorites: [] };
 const unique = entries => [...new Map(entries.filter(Boolean).map(entry => [entry.id, entry])).values()];
 
@@ -48,7 +47,7 @@ async function loadDiscovery(seeds, signal, offline) {
     if (seed.favoriteSong) fromFavorites.push(...recordings);
     if (detail) {
       entities.push(detail);
-      artists.push(...(detail.related ?? []).filter(other => musicalRelation.test(other.relation ?? '')));
+      artists.push(...(detail.related ?? []));
     }
   }
   if (!offline && seeds.genre && artists.length < 2) {

@@ -4,6 +4,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Artwork, ArtworkCollage, drawnCovers, pictureSource } from '../components/Artwork.js';
+import { FitText } from '../components/FitText.js';
 import { contrast } from '../theme/coverTone.js';
 import { alpha } from '../theme/tokens.js';
 import { faceStyle } from './coverFaces.js';
@@ -25,8 +26,8 @@ function Title({ design, unit, ink, scale = 12, lines = 2, centered = false }) {
   const { font, ready } = useCoverFont(design.font);
   const type = unit * titleSize(text, font, centered ? 88 : 84, lines, scale);
   // Written again with another face it is another text: a system keeps what it measured with the first one.
-  return text ? <Text key={font + ready} numberOfLines={lines} adjustsFontSizeToFit minimumFontScale={.5} allowFontScaling={false}
-    style={[faceStyle(font, type), centered && ui.centeredText, { color: ink }, !ready && ui.unread]}>{text}</Text> : null;
+  return text ? <FitText key={font + ready} numberOfLines={lines} adjustsFontSizeToFit minimumFontScale={.5} allowFontScaling={false}
+    style={[faceStyle(font, type), centered && ui.centeredText, { color: ink }, !ready && ui.unread]}>{text}</FitText> : null;
 }
 
 function Subtitle({ design, unit, ink, centered = false }) {

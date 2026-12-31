@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { beforeEach } from 'node:test';
 import {
-  attachAudioSession, audioClients, forgetAudioLink, getYouTubeAudio, learnVisitorIdentity, makeVisitorData, onVisitorIdentity, pickAudioFormats,
+  attachAudioSession, audioClients, forgetAudioLink, getYouTubeAudio, keepToVisiblePlayer, learnVisitorIdentity, makeVisitorData, onVisitorIdentity, pickAudioFormats,
   resetAudioState, resetVisitorData, visitorIdentity, warmYouTube,
 } from '../src/services/youtubeAudio.js';
 import { throughGate } from '../src/services/youtubeGate.js';
@@ -48,6 +48,20 @@ function youtube({ players = {}, streams = {} }) {
   };
   return { fetchImpl, requests };
 }
+
+test('with only the player of YouTube, its audio is not asked for, not even when a link was ready', async t => {
+  t.after(() => keepToVisiblePlayer(false));
+  const { fetchImpl, requests } = youtube({ players: { ANDROID_VR: playable([aac]) }, streams: { [aac.url]: 206 } });
+  const ask = () => getYouTubeAudio(videoId, { platform: 'android', fetchImpl, clients: checked });
+  assert.equal((await ask()).uri, aac.url);
+  const before = requests.length;
+  keepToVisiblePlayer(true);
+  // It is the error that opens the visible player, and says that nothing went wrong.
+  await assert.rejects(ask(), error => error.name === 'YouTubeAudioUnavailable' && error.chosen && error.reached && !error.videoGone && !error.unreachable);
+  assert.equal(requests.length, before);
+  keepToVisiblePlayer(false);
+  assert.equal((await ask()).uri, aac.url);
+});
 
 test('audio formats keep direct audio URLs the platform plays, original language and full range first', () => {
   assert.deepEqual(pickAudioFormats({ adaptiveFormats: [video, opus, ciphered, aac] }, 'android').map(format => format.itag), [140, 251]);

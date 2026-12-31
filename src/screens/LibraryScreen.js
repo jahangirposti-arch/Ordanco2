@@ -11,10 +11,10 @@ import { CollectionRow, CreatorRow, PendingReference } from '../components/Music
 import { SlidingList } from '../components/SlidingList.js';
 import { PlaylistCover, playlistTone } from '../library/PlaylistCover.js';
 import { lastAddedFirst, playCounts, sortLibrary } from '../library/librarySort.js';
+import { FolderCover, folderTone } from '../library/FolderCover.js';
 import { playlistView, sortTitle } from '../library/playlistView.js';
 import { SongColumns, deskStore, useDesk } from '../desk/index.js';
-import { isTable } from '../theme/layout.js';
-import { FolderCover } from './FolderScreen.js';
+import { coverGrid, isTable } from '../theme/layout.js';
 import { uniqueRecordings } from '../playback/recordingIdentity.js';
 import { longPress } from '../components/longPress.js';
 import { selection } from '../components/haptics.js';
@@ -133,11 +133,11 @@ export const LibraryScreen = React.memo(function LibraryScreen({
   const column = table && songSort ? songSort : 'added';
   const said = column === 'added' ? orders[sort].said : 'por ' + sortTitle(column).toLowerCase();
   const grid = gridSections.has(collection) && library.preferences.libraryView !== 'list';
-  // A face and a name take less than a cover with its two lines.
-  const faces = collection === 'Artistas';
-  const columns = !grid ? 1 : layout.desk && !layout.largeText ? layout.shelfCount + (faces ? 1 : 0) : layout.largeText ? (layout.contentWidth >= 520 ? 2 : 1)
-    : layout.contentWidth >= 800 ? 5 : layout.contentWidth >= 600 ? 4 : layout.contentWidth >= (faces ? 320 : 420) ? 3 : 2;
-  const tileSize = Math.max(0, Math.floor((layout.contentWidth - spacing.md * (columns - 1)) / columns));
+  // The section that was last changed from a grid to a list or back: its rows arrive in their new places.
+  const [laidOut, setLaidOut] = useState('');
+  const covers = coverGrid(layout, collection === 'Artistas');
+  const columns = grid ? covers.columns : 1;
+  const tileSize = covers.size;
 
   const data = useMemo(() => {
     switch (collection) {
@@ -171,15 +171,15 @@ export const LibraryScreen = React.memo(function LibraryScreen({
     // Offset each grid cell so the gaps between covers stay equal whatever the column count.
     const cell = [ui.cell, { paddingStart: (index % columns) * spacing.md / columns }];
     if (row.type === 'pending') return <PendingReference id={row.id} kind={row.kind} onRemove={row.onRemove} />;
-    if (row.type === 'track') return nav.renderTracks([item], playable, false);
+    if (row.type === 'track') return nav.renderTracks([item], playable);
     if (row.type === 'folder') {
       const count = item.ids.length;
       const detail = count + (count === 1 ? ' playlist' : ' playlists');
-      if (grid) return <View style={cell}><CoverTile title={item.title} detail={`Carpeta · ${detail}`} size={tileSize} label={`Abrir la carpeta ${item.title}, ${detail}`}
-        onPress={() => nav.openFolder(item.id)} onLongPress={() => nav.showDialog('folder', nav.folderSheet(item))} cover={<FolderCover folder={item} lists={library.lists} tracksById={tracksById} size={tileSize} />} /></View>;
+      if (grid) return <View style={cell}><CoverTile opens tone={() => folderTone(item, library.lists, tracksById)} title={item.title} detail={`Carpeta · ${detail}`} size={tileSize} label={`Abrir la carpeta ${item.title}, ${detail}`}
+        onPress={() => nav.openFolder(item.id)} onLongPress={() => nav.showFolderMenu(item)} cover={<FolderCover folder={item} lists={library.lists} tracksById={tracksById} size={tileSize} />} /></View>;
       return (
         <Pressable accessibilityRole="button" accessibilityLabel={`Abrir la carpeta ${item.title}, ${detail}`} onPress={() => nav.openFolder(item.id)}
-          {...longPress(() => nav.showDialog('folder', nav.folderSheet(item)))}
+          {...longPress(() => nav.showFolderMenu(item))}
           style={({ pressed }) => [styles.trackRow, styles.creatorRow, pressed && styles.pressed]}>
           <FolderCover folder={item} lists={library.lists} tracksById={tracksById} size={52} />
           <View style={styles.grow}>
@@ -219,7 +219,7 @@ export const LibraryScreen = React.memo(function LibraryScreen({
     const artistPin = pinned.includes(item.id);
     if (grid) return <View style={cell}><CoverTile centered title={item.name} detail={artistPin ? 'Fijado' : undefined} size={tileSize} label={'Ver artista: ' + item.name + (artistPin ? ', fijado' : '')}
       onPress={openArtist} onLongPress={() => nav.showEntryMenu(item)} cover={<CreatorAvatar creator={item} size={tileSize} />} /></View>;
-    return <CreatorRow creator={item} onPress={openArtist} onLongPress={() => nav.showEntryMenu(item)} caption={artistPin ? 'Fijado · Artista' : undefined} />;
+    return <CreatorRow creator={item} onPress={openArtist} onLongPress={() => nav.showEntryMenu(item)} caption={artistPin ? 'Fijado · Artista' : 'Artista'} />;
   }
 
   const emptyCopy = {
@@ -232,7 +232,7 @@ export const LibraryScreen = React.memo(function LibraryScreen({
   const emptyText = onlyOffline && collection === 'Canciones' && !query.trim() ? ['Nada para escuchar sin conexión', 'Añade archivos de audio en Archivos y podrás oírlos siempre.', 'wifi-off']
     : query.trim() ? ['Sin resultados', `Nada coincide con «${query.trim()}».`, 'search'] : emptyCopy;
 
-  const chooseOrder = () => showMenu('Orden de la biblioteca', sorts.map(id => ({ icon: orders[id].icon, label: orders[id].label, active: id === sort && column === 'added', onPress: () => {
+  const chooseOrder = () => showMenu('Orden de la biblioteca', sorts.map(id => ({ icon: orders[id].icon, label: orders[id].label, chosen: id === sort && column === 'added', onPress: () => {
     if (column !== 'added') deskStore.set({ songSort: '' });
     if (id === sort) return;
     selection();
@@ -274,7 +274,7 @@ export const LibraryScreen = React.memo(function LibraryScreen({
         ) : null}
         {gridSections.has(collection) ? (
           <IconButton icon={grid ? 'list' : 'grid'} iconSize={20} label={grid ? 'Ver como lista' : 'Ver como cuadrícula'}
-            onPress={() => nav.setPreference({ libraryView: grid ? 'list' : 'grid' })} />
+            onPress={() => { setLaidOut(collection); nav.setPreference({ libraryView: grid ? 'list' : 'grid' }); }} />
         ) : null}
         {/* The songs are played from the same row, so that the first of them is as near as it can be. */}
         {songSections.has(collection) && playable.length ? <>
@@ -295,7 +295,7 @@ export const LibraryScreen = React.memo(function LibraryScreen({
 
   return (
     <View style={[styles.grow, ui.column, { maxWidth: frame.maxWidth }]}>
-      <SlidingList {...scrollProps} key={`columns-${columns}`} data={data} view={[collection, artistFilter, onlyOffline, query].join()} numColumns={columns}
+      <SlidingList {...scrollProps} key={`columns-${columns}`} arrives={laidOut === collection} data={data} view={[collection, artistFilter, onlyOffline, query].join()} numColumns={columns}
         keyExtractor={rowKey} renderItem={renderItem}
         contentContainerStyle={{ paddingHorizontal: frame.paddingHorizontal, paddingTop: frame.paddingTop, paddingBottom: 32 + bottomInset }}
         scrollIndicatorInsets={{ bottom: bottomInset }} ListHeaderComponent={header} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"

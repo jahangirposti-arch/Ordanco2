@@ -51,7 +51,7 @@ test('the Search landing page and its results, of every catalog, share one list'
     '../theme/appearance.js': { useNativeGlass: () => false, useFolioTheme: () => ({ color: {}, styles: {} }) },
     '../theme/tokens.js': { corner: {}, spacing: {}, touch: {}, keyRadius: size => size / 2, buttonSize: {}, songRow: {} },
     '../components/SearchField.js': { SearchField: 'SearchField' },
-    '../components/Controls.js': { SegmentedControl: 'Kinds' },
+    '../components/Controls.js': { SegmentedControl: 'Kinds', Filters: 'Filters' },
     '../catalog/searchKinds.js': { searchKinds },
     '../library/listeningLibrary.js': { searchSuggestions: () => [] },
     '../services/musicBrainzService.js': { searchRecordings() {}, isMusicBrainzConfigured: () => true },
@@ -62,7 +62,7 @@ test('the Search landing page and its results, of every catalog, share one list'
     } },
     '../catalog/providers/audius.js': { audiusGenres: ['Electronic'] },
     '../catalog/localSearch.js': { matchLocalTracks: () => [] },
-    '../catalog/searchEntries.js': { mergeSearchSources },
+    '../catalog/searchEntries.js': { mergeSearchSources, closestKnownTerm: () => null },
   });
   state = [];
   function render(query, keyboardOpen, fieldBelow = false) {
@@ -108,7 +108,10 @@ test('the Search landing page and its results, of every catalog, share one list'
   // Nothing shows until YouTube Music answers, so its results never push others down.
   waiting = true;
   assert.equal(render('Azul', false).props.data.length, 0);
+  // Then all of it is one list, without saying where each thing is from nor letting it be chosen.
   waiting = false;
+  assert.deepEqual([...render('Azul', false).props.data].map(entry => entry.id), ['youtube:song', 'audius:song']);
+  assert.equal(has(render('Azul', false), 'Filters'), false);
 });
 
 test('the field of Buscar takes the place of the tabs only on a phone held upright, with text of a usual size', () => {

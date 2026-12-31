@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useChromeScroll } from '../app/chrome.js';
 import { CatalogResults } from '../catalog/CatalogResults.js';
 import { youtubeMusicProvider } from '../catalog/providers/youtubeMusic.js';
+import { audienceText } from '../catalog/unbranded.js';
 import { useCatalogResults } from '../catalog/useCatalogResults.js';
 import { artistProfileQuery } from '../components/ArtistAvatar.js';
 import { AmbientLight } from '../components/AmbientLight.js';
@@ -135,11 +136,11 @@ function ArtistPage({ artist, layout, nav, actions, library, summary, section, o
   const tracks = device ? artist.tracks : popular.entries;
   const current = sections?.some(item => item.id === section) ? section : 'creator';
   const meta = [
-    Number.isFinite(artist.followerCount) ? `${compact.format(artist.followerCount)} seguidores` : artist.subscribers,
+    Number.isFinite(artist.followerCount) ? `${compact.format(artist.followerCount)} seguidores` : audienceText(artist.subscribers),
     Number.isFinite(artist.trackCount) ? count(artist.trackCount, 'canción', 'canciones') : device ? count(tracks.length, 'canción', 'canciones') : null,
   ].filter(Boolean).join(' · ');
   const listening = artistListening(summary, artist);
-  const options = <GlassButton icon="more-horizontal" label={`Más opciones de ${artist.name}`} onPress={() => nav.showEntryMenu(artist, { page: true, songs: tracks })} />;
+  const options = <GlassButton icon="more-horizontal" label={`Opciones de ${artist.name}`} onPress={() => nav.showEntryMenu(artist, { songs: tracks })} />;
   const header = (
     <ArtistHeader artist={artist} meta={meta} listening={listening} tracks={tracks} nav={nav} immersive={immersive}>
       {providerId === 'youtube' ? <ArtistRadio artist={artist} nav={nav} /> : null}

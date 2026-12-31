@@ -131,7 +131,7 @@ export function YouTubePlayer({ audio, layout: window, presented = true, ...scre
         ? 'Las versiones de esta canción no permiten reproducirse aquí.'
         : 'No encontramos esta canción con el mismo título, artista y duración.' });
     }).catch(error => {
-      if (!abort.signal.aborted) setResponse({ attempt, error: /^(?:YouTube|Faltan? |No se pudo consultar YouTube)/.test(error?.message)
+      if (!abort.signal.aborted) setResponse({ attempt, error: /^(?:El catálogo|Faltan? )/.test(error?.message)
         ? error.message : 'No se pudo consultar el catálogo. Comprueba tu conexión e inténtalo de nuevo.' });
     });
     return () => abort.abort();

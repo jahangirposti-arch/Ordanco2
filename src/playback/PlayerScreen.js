@@ -12,7 +12,7 @@ import { selection } from '../components/haptics.js';
 import { useTrackEntrance } from '../components/motion.js';
 import { useFolioTheme } from '../theme/appearance.js';
 import { immersiveCoverHeight, paneHeader, playerHeader, playerSpaces } from '../theme/layout.js';
-import { curves, durations, spacing } from '../theme/tokens.js';
+import { curves, durations, spacing, springs } from '../theme/tokens.js';
 import { mayHaveLyrics } from './lyricLines.js';
 import { LyricsView, useLyrics } from './LyricsView.js';
 import { CoverVeil, coverRadius } from './PlayerArtwork.js';
@@ -21,8 +21,8 @@ import { NoticeHost } from '../app/DockNotice.js';
 import { usePlaybackNotice } from './LoadingRing.js';
 import { LandingCover } from './PlayerSheet.js';
 import { PlayerTools } from './PlayerTools.js';
-import { paneCoverFrame, paneSpring, restingCover } from './playerPane.js';
-import { SongTitle, SoundChip, TrackActions, actionGap, actionSize } from './SongHeading.js';
+import { paneCoverFrame, restingCover } from './playerPane.js';
+import { SongTitles, SoundChip, TrackActions, actionGap, actionSize } from './SongHeading.js';
 import { Transport } from './Transport.js';
 import { VolumeControl } from './VolumeSlider.js';
 
@@ -49,26 +49,16 @@ export function Controls({ audio, layout, compact, crossfade, volume, pane, with
   );
 }
 
-/** The title leaves with the finger that changes the song, and the next one comes in from the side it was called from. */
-function useFollowing(swipe) {
-  const still = useSharedValue(0);
-  const pull = swipe ?? still;
-  const following = useAnimatedStyle(() => ({ opacity: 1 - Math.min(.6, Math.abs(pull.get()) / 300), transform: [{ translateX: pull.get() * .4 }] }));
-  return [pull, following];
-}
-
 /**
  * Where the player does not fit whole or has a video in it: tablets, lying down, large text. The cover and the controls
  * are a page that scrolls, and the lyrics and the queue open as pages of their own (PlayerModal).
  */
 function ScrollingPlayer({ audio, layout, saved, editable, onSave, onOpenCreator, onPage, coverRef, renderStage, immersive, onOptions, crossfade,
-  volume, swipe, list, onScroll }) {
+  volume, reel, list, onScroll }) {
   const { styles } = useFolioTheme();
-  const { track, session } = audio;
+  const { track } = audio;
   const { splitPlayer, playerPanelWidth, largeText } = layout;
   const compact = immersive || renderStage ? layout.compactPlayer : layout.compactFramedPlayer;
-  const [entering, markSwipe] = useTrackEntrance(session.revision);
-  const [pull, following] = useFollowing(swipe);
   const content = (
     <Animated.ScrollView style={styles.grow} contentContainerStyle={[
       styles.playerStage, compact && styles.playerStageCompact, immersive && ui.immersiveContent, { paddingHorizontal: layout.gutter },
@@ -77,16 +67,12 @@ function ScrollingPlayer({ audio, layout, saved, editable, onSave, onOpenCreator
         compact && !splitPlayer && styles.playerDeckCompact, { maxWidth: layout.playerWidth }]}>
         {/* A video is as wide as the controls: it is never as tall as a cover. */}
         {renderStage ? renderStage(splitPlayer ? layout.playerArtSize : playerPanelWidth)
-          : immersive ? <ImmersiveStage audio={audio} swipe={pull} markSwipe={markSwipe} compact={compact} scrolling />
-          : <ArtworkStage audio={audio} size={layout.playerArtSize} coverRef={coverRef} entering={entering} markSwipe={markSwipe} />}
+          : immersive ? <ImmersiveStage reel={reel} compact={compact} scrolling />
+          : <ArtworkStage audio={audio} size={layout.playerArtSize} coverRef={coverRef} reel={reel} />}
         <View style={[ui.panel, compact && ui.panelCompact, { width: playerPanelWidth }]}>
           <SoundChip audio={audio} onPress={() => onPage('sound')} />
           <View style={[ui.titleRow, compact && ui.titleRowCompact]}>
-            <Animated.View style={[ui.titleCopy, following]}>
-              <Animated.View key={track.id} entering={entering} style={ui.titleText}>
-                <SongTitle track={track} compact={compact} largeText={largeText} onOpenCreator={onOpenCreator} />
-              </Animated.View>
-            </Animated.View>
+            <View style={ui.titleCopy}><SongTitles reel={reel} compact={compact} largeText={largeText} onOpenCreator={onOpenCreator} /></View>
             <TrackActions track={track} saved={saved} editable={editable} onSave={onSave} onOptions={onOptions} />
           </View>
           <Controls audio={audio} layout={layout} compact={compact} crossfade={crossfade} volume={volume} onPage={onPage} />
@@ -114,7 +100,7 @@ function useFrame() {
  * never drawn under a view that is fading, so the buttons of the lyrics, which are made of it, only move.
  */
 function StagedPlayer({ audio, layout, saved, editable, onSave, onOpenCreator, onPage, coverRef, immersive, onOptions, crossfade, volume,
-  notice, swipe, pane, renderQueue }) {
+  notice, reel, pane, renderQueue }) {
   const { color, styles, reduceMotion } = useFolioTheme();
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
@@ -122,8 +108,7 @@ function StagedPlayer({ audio, layout, saved, editable, onSave, onOpenCreator, o
   const width = layout.playerPanelWidth;
   const compact = immersive ? layout.compactPlayer : layout.compactFramedPlayer;
   const spaces = playerSpaces(compact);
-  const [entering, markSwipe] = useTrackEntrance(session.revision);
-  const [pull, following] = useFollowing(swipe);
+  const [entering] = useTrackEntrance(session.revision);
 
   const [box, onBox] = useFrame();
   const [area, onArea] = useFrame();
@@ -145,9 +130,9 @@ function StagedPlayer({ audio, layout, saved, editable, onSave, onOpenCreator, o
       'worklet';
       if (finished && target === 0) scheduleOnRN(setShown, null);
     };
-    open.set(reduceMotion ? withTiming(target, { duration: durations.fast }, arrived) : withSpring(target, paneSpring, arrived));
+    open.set(reduceMotion ? withTiming(target, { duration: durations.fast }, arrived) : withSpring(target, springs.settle, arrived));
   }, [open, pane, reduceMotion]);
-  useEffect(() => { away.set(reduceMotion ? Number(full) : withSpring(Number(full), paneSpring)); }, [away, full, reduceMotion]);
+  useEffect(() => { away.set(reduceMotion ? Number(full) : withSpring(Number(full), springs.settle)); }, [away, full, reduceMotion]);
 
   // Everything the cover needs to travel, in the points of this page, which starts under the status bar.
   const artSize = Math.floor(Math.min(layout.playerArtSize, area?.height ?? layout.playerArtSize));
@@ -166,7 +151,8 @@ function StagedPlayer({ audio, layout, saved, editable, onSave, onOpenCreator, o
   });
   // Near its place an edge-to-edge cover has the foot it has there, faded into the page.
   const landing = useAnimatedStyle(() => ({ opacity: interpolate(open.get(), [0, .45], [1, 0], 'clamp') }));
-  const largeCover = useAnimatedStyle(() => ({ opacity: reduceMotion ? 1 - open.get() : open.get() < .07 ? 1 : 0 }));
+  // One that fills the screen goes on behind the panes.
+  const largeCover = useAnimatedStyle(() => ({ opacity: immersive ? 1 : reduceMotion ? 1 - open.get() : open.get() < .07 ? 1 : 0 }));
   const smallCover = useAnimatedStyle(() => ({ opacity: reduceMotion ? open.get() : interpolate(open.get(), [.9, .99], [0, 1], 'clamp') }));
   const largeTitle = useAnimatedStyle(() => ({ opacity: interpolate(open.get(), [0, .4], [1, 0], 'clamp'), transform: [{ translateY: reduceMotion ? 0 : -28 * open.get() }] }));
   // Not before the cover has made room for it.
@@ -200,9 +186,9 @@ function StagedPlayer({ audio, layout, saved, editable, onSave, onOpenCreator, o
       </Animated.View>
 
       <View pointerEvents="box-none" style={[ui.column, { paddingTop: playerHeader + spaces.top, paddingBottom: spaces.bottom }]}>
-        <Animated.View pointerEvents={pane ? 'none' : 'auto'} onLayout={onArea} style={[ui.area, immersive ? null : largeCover]}>
-          {immersive ? <ImmersiveStage audio={audio} swipe={pull} markSwipe={markSwipe} compact={compact} />
-            : <ArtworkStage audio={audio} size={artSize} coverRef={coverRef} entering={entering} markSwipe={markSwipe} idle={Boolean(pane)} />}
+        <Animated.View pointerEvents={pane ? 'none' : 'auto'} onLayout={onArea} style={[ui.area, largeCover]}>
+          {immersive ? <ImmersiveStage reel={reel} compact={compact} />
+            : <ArtworkStage audio={audio} size={artSize} coverRef={coverRef} reel={reel} idle={Boolean(pane)} />}
         </Animated.View>
         <Animated.View pointerEvents={pane || notice ? 'none' : 'auto'} accessibilityElementsHidden={Boolean(pane)} importantForAccessibility={pane ? 'no-hide-descendants' : 'auto'}
           style={[{ width, marginTop: immersive ? 0 : spaces.gap, marginBottom: compact ? 8 : 12 }, largeTitle]}>
@@ -212,11 +198,7 @@ function StagedPlayer({ audio, layout, saved, editable, onSave, onOpenCreator, o
         <View pointerEvents="box-none" onLayout={onHeading} style={[ui.titleRow, { width }]}>
           <Animated.View pointerEvents={pane ? 'none' : 'auto'} accessibilityElementsHidden={Boolean(pane)} importantForAccessibility={pane ? 'no-hide-descendants' : 'auto'}
             style={[ui.titleCopy, largeTitle]}>
-            <Animated.View style={following}>
-              <Animated.View key={track.id} entering={entering} style={ui.titleText}>
-                <SongTitle track={track} compact={compact} onOpenCreator={onOpenCreator} />
-              </Animated.View>
-            </Animated.View>
+            <SongTitles reel={reel} compact={compact} onOpenCreator={onOpenCreator} />
           </Animated.View>
           <Animated.View style={lifted}>
             <TrackActions track={track} saved={saved} editable={editable} onSave={onSave} onOptions={onOptions} />
@@ -263,8 +245,8 @@ function StagedPlayer({ audio, layout, saved, editable, onSave, onOpenCreator, o
 
 /**
  * The body of "En reproducción". `renderStage(size)` replaces the cover, as the YouTube player does; everything else stays
- * the same. `onOptions` adds its button beside the title; `crossfade` (seconds) shows the "MIX" badge; `swipe` is the shared
- * value that moves an edge-to-edge cover. `volume` (`{ value, onChange }`) adds the slider of the app's own level. `coverRef` finds the framed cover. `staged` is the phone's layout, where `pane`
+ * the same. `onOptions` adds its button beside the title; `crossfade` (seconds) shows the "MIX" badge; `reel` has the songs beside
+ * this one, which a swipe brings in (SongReel). `volume` (`{ value, onChange }`) adds the slider of the app's own level. `coverRef` finds the framed cover. `staged` is the phone's layout, where `pane`
  * ('lyrics' or 'queue') opens inside, and `renderQueue(padding, covered)` draws the queue. In the other one `list` is the native gesture of the page's
  * own scroll and `onScroll` follows it: dragging down from its top takes the whole player along (PlayerSheet).
  */
@@ -282,7 +264,6 @@ const ui = StyleSheet.create({
   // The name of the chorus rises a little over the timeline, and must not touch the artist's.
   titleRowCompact: { paddingBottom: 6 },
   titleCopy: { flex: 1, minWidth: 0 },
-  titleText: { gap: 2 },
   statusSlot: { minHeight: 20, justifyContent: 'center' },
   // Lying down there is no room to spare: the notice is written over the gap between the controls and the bar.
   statusSlotLying: { height: 0, minHeight: 0 },

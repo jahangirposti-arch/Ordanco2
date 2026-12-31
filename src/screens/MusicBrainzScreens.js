@@ -3,15 +3,18 @@ import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View, useWindo
 import Feather from '@expo/vector-icons/Feather';
 import { useQuery } from '@tanstack/react-query';
 import { formatTime } from '../catalog/catalog.js';
+import { countryNames } from '../catalog/countryNames.js';
 import { Artwork, artworkTone } from '../components/Artwork.js';
 import { ActionButton, BackButton, Chip, GlassButton, ListGroup, PlayButton, RoundAction, SectionHeader, SettingRow, TextButton } from '../components/Controls.js';
 import { CoverHeading, CoverPage, ImmersivePage, PictureTheme, TopActions, useEdgeToEdge } from '../components/ImmersivePage.js';
 import { PageAction, PageActions, SmartShuffle } from '../components/PageActions.js';
 import { CoverTile } from '../components/CoverShelf.js';
+import { CreditLines } from '../components/SongCard.js';
+import { releaseDay } from '../components/songFile.js';
 import { RowSkeleton } from '../components/Skeletons.js';
 import { findPlayableSource, findPlayableSources, withMusicBrainzArtwork } from '../services/audioSourceService.js';
 import {
-  getArtist, getArtistImage, getArtistRecordings, getArtistReleaseGroups, getRecording, getReleaseGroup, musicBrainzLinks,
+  getArtist, getArtistImage, getArtistRecordings, getArtistReleaseGroups, getRecording, getReleaseGroup, isBusy, musicBrainzLinks,
 } from '../services/musicBrainzService.js';
 import { discographySections } from '../services/discography.js';
 import { isSameRecording } from '../services/recordingMatch.js';
@@ -26,7 +29,7 @@ import { ArtistHeader, FollowAction, PlainArtist, portraitPage } from './ArtistS
 const artistTypes = { Person: 'Artista', Group: 'Grupo', Orchestra: 'Orquesta', Choir: 'Coro', Character: 'Personaje', Other: 'Otro' };
 
 function errorMessage(error) {
-  if (error?.status === 503 || error?.status === 429) return 'Hay demasiadas consultas ahora mismo. Vuelve a intentarlo en unos segundos.';
+  if (isBusy(error)) return 'Hay demasiadas consultas ahora mismo. Vuelve a intentarlo en unos segundos.';
   if (error?.status === 404) return 'Esta ficha ya no está disponible.';
   if (error?.name === 'AbortError') return 'La consulta tardó demasiado. Comprueba tu conexión e inténtalo de nuevo.';
   return 'No se pudo cargar. Comprueba tu conexión e inténtalo de nuevo.';
@@ -75,9 +78,8 @@ function MusicBrainzLink({ url }) {
   const { styles } = useFolioTheme();
   return (
     <View style={ui.footer}>
-      <ActionButton icon="external-link" role="link" onPress={() => Linking.openURL(url).catch(() => setFailed(true))}>Ver en MusicBrainz</ActionButton>
-      {failed ? <Text style={styles.notice}>No se pudo abrir MusicBrainz.</Text> : null}
-      <Text style={[styles.faint, ui.credit]}>Datos de MusicBrainz (CC0) · Portadas de Cover Art Archive</Text>
+      <ActionButton icon="external-link" role="link" onPress={() => Linking.openURL(url).catch(() => setFailed(true))}>Ver la ficha en la web</ActionButton>
+      {failed ? <Text style={styles.notice}>No se pudo abrir la ficha.</Text> : null}
     </View>
   );
 }
@@ -94,10 +96,10 @@ function AudioSource({ recording, nav, localTracks }) {
   const track = local ? withMusicBrainzArtwork(recording, local) : source.data;
   return (
     <View style={[ui.source, { backgroundColor: color.wash }]}>
-      <Text style={styles.overline}>Fuente de audio</Text>
+      <Text style={styles.overline}>Otra copia</Text>
       {!track && source.isPaused ? <Text style={styles.muted}>Sin conexión. Comprueba tus archivos o vuelve a intentarlo al reconectar.</Text>
         : !track && source.isPending ? (
-        <View accessible accessibilityLabel="Buscando una fuente de audio" style={ui.loading}>
+        <View accessible accessibilityLabel="Buscando otra copia" style={ui.loading}>
           <ActivityIndicator color={color.accent} />
           <Text style={styles.muted}>Buscando esta grabación…</Text>
         </View>
@@ -108,12 +110,12 @@ function AudioSource({ recording, nav, localTracks }) {
           <View style={ui.sourceActions}>
             <PlayButton label={`Reproducir ${recording.title}`} onPress={() => nav.play(track, [track])} />
             <RoundAction icon="list" label="Añadir a la cola" onPress={() => nav.enqueueAll([track])} />
-            <RoundAction icon="more-horizontal" label="Más opciones" onPress={() => nav.showTrackOptions(track)} />
+            <RoundAction icon="more-horizontal" label="Opciones de canción" onPress={() => nav.showTrackOptions(track)} />
           </View>
         </>
       ) : (
         <>
-          <Text style={styles.trackTitle}>{source.isError ? 'No se pudieron consultar los catálogos' : 'Disponible para escuchar'}</Text>
+          <Text style={styles.trackTitle}>{source.isError ? 'No se pudo consultar el catálogo' : 'Disponible para escuchar'}</Text>
           <Text style={styles.muted}>
             {source.isError ? 'Comprueba tu conexión e inténtalo de nuevo.'
               : 'No está esa grabación exacta. Ondarco busca la misma canción por título, artista y duración.'}
@@ -126,8 +128,11 @@ function AudioSource({ recording, nav, localTracks }) {
   );
 }
 
+// What is not there will not be there a second later, and a full service has already been asked for a good while.
+const retry = (count, error) => count < 1 && error?.status !== 404 && !isBusy(error);
+
 function useEntityDetail(entry, key, load, canRemember) {
-  const query = useQuery({ queryKey: [key, entry.mbid], queryFn: ({ signal }) => load(entry.mbid, signal) });
+  const query = useQuery({ queryKey: [key, entry.mbid], retry, queryFn: ({ signal }) => load(entry.mbid, signal) });
   useEffect(() => {
     if (query.data && canRemember) rememberMusicEntities([query.data]).catch(() => {});
   }, [query.data, canRemember]);
@@ -166,18 +171,21 @@ function RecordingDetail({ entry, layout, nav, localTracks, library, actions, ca
       <LibraryButtons entry={recording} library={library} actions={actions} nav={nav} />
       <ActionButton icon="play" strong onPress={() => nav.playMusicBrainz(recording)}>Reproducir</ActionButton>
       {showAlternatives ? <AudioSource recording={recording} nav={nav} localTracks={localTracks} />
-        : <ActionButton icon="headphones" onPress={() => setShowAlternatives(true)}>Otras fuentes de audio</ActionButton>}
+        : <ActionButton icon="headphones" onPress={() => setShowAlternatives(true)}>Buscar otra copia</ActionButton>}
       <SectionHeader title="Información" />
       <ListGroup>
         <SettingRow key="title" label="Título" value={recording.title} />
         <SettingRow key="artist" label="Artista" value={recording.artist} />
         {recording.duration ? <SettingRow key="length" label="Duración" value={formatTime(recording.duration)} /> : null}
-        {recording.releaseDate ? <SettingRow key="date" label="Primera publicación" value={recording.releaseDate} /> : null}
+        {recording.releaseDate ? <SettingRow key="date" label="Primera publicación" value={releaseDay(recording.releaseDate)} /> : null}
         {recording.isrc ? <SettingRow key="isrc" label="ISRC" value={recording.isrc} /> : null}
         {recording.genres?.length ? <SettingRow key="genres" label="Géneros" value={recording.genres.join(', ')} /> : null}
-        <SettingRow key="mbid" label="MBID" detail={recording.mbid} />
       </ListGroup>
       <QueryState query={query} label="la canción" />
+      {recording.credits?.length ? <>
+        <SectionHeader title="Créditos" />
+        <CreditLines credits={recording.credits} />
+      </> : null}
       {recording.releases?.length ? <>
         <SectionHeader title="Publicada en" />
         <ListGroup>
@@ -219,24 +227,30 @@ function AlbumDetail({ entry, layout, nav, localTracks, library, actions, canRem
     setProgress(null);
     const playable = found.filter(Boolean);
     if (!playable.length) {
-      setMessage('Ninguna canción de este álbum tiene una fuente de audio con licencia.');
+      setMessage('No hay otra copia de ninguna canción de este álbum.');
       return;
     }
     const missing = tracks.filter((track, index) => !found[index]).map(track => `«${track.title}»`);
-    setMessage(missing.length ? `Suenan ${playable.length} de las ${tracks.length} canciones. Sin una fuente de audio con licencia: ${missing.slice(0, 6).join(', ')}${missing.length > 6 ? ` y ${missing.length - 6} más` : ''}.` : '');
+    setMessage(missing.length ? `Suenan ${playable.length} de las ${tracks.length} canciones. No hay otra copia de ${missing.slice(0, 6).join(', ')}${missing.length > 6 ? ` y ${missing.length - 6} más` : ''}.` : '');
     if (shuffle) nav.shufflePlay(playable);
     else nav.play(playable[0], playable);
   }
 
   const kind = album.typeLabel ?? 'Álbum';
-  const facts = [album.releaseDate, tracks.length ? `${tracks.length} ${tracks.length === 1 ? 'canción' : 'canciones'}` : null, minutes ? `${minutes} min` : null];
+  const year = Number.parseInt(album.releaseDate, 10) || null;
+  const facts = [year, tracks.length ? `${tracks.length} ${tracks.length === 1 ? 'canción' : 'canciones'}` : null, minutes ? `${minutes} min` : null];
   const openArtist = album.artistId ? () => nav.openMusicBrainz({
     id: `musicbrainz:artist:${album.artistId}`, kind: 'mb-artist', mbid: album.artistId, name: album.artist,
   }) : undefined;
   const songs = useMemo(() => tracks.map(track => track.title), [tracks]);
-  const about = { title: album.title, artist: album.artist, year: Number.parseInt(album.releaseDate, 10) || null, songs, ready: !query.isPending };
+  const about = { title: album.title, artist: album.artist, year, songs, ready: !query.isPending };
   const saved = library.savedAlbums.some(item => item.id === album.id);
-  const options = <GlassButton icon="more-horizontal" label={`Más opciones de ${album.title}`} onPress={() => nav.showEntryMenu(album, { page: true, songs: tracks })} />;
+  // Its songs are looked for one by one as they are going to sound; this finds them all before, and says which ones there are not.
+  const copies = [
+    { icon: 'headset-outline', label: 'Buscar otras copias', hint: 'Las encuentra todas antes de empezar', disabled: !tracks.length || Boolean(progress), onPress: () => playAll(false) },
+    { icon: 'shuffle', label: 'Buscarlas y mezclarlas', disabled: !tracks.length || Boolean(progress), onPress: () => playAll(true) },
+  ];
+  const options = <GlassButton icon="more-horizontal" label={`Opciones de ${album.title}`} onPress={() => nav.showEntryMenu(album, { songs: tracks, more: copies })} />;
   const buttons = (
     <PageActions of="el álbum" tracks={tracks} nav={nav} plain={layout.wide ? 'start' : immersive ? undefined : 'center'} picture={immersive ? undefined : artworkTone(album)}>
       <SmartShuffle tracks={tracks} nav={nav} />
@@ -246,14 +260,10 @@ function AlbumDetail({ entry, layout, nav, localTracks, library, actions, canRem
   );
   const body = (
     <>
-      {tracks.length ? <View style={ui.actions}>
-        <ActionButton icon="headphones" disabled={Boolean(progress)} onPress={() => playAll(false)}>Otras fuentes de audio</ActionButton>
-        <RoundAction icon="shuffle" label="Otras fuentes en orden aleatorio" disabled={Boolean(progress)} onPress={() => playAll(true)} />
-      </View> : null}
-      {progress ? <Text accessibilityLiveRegion="polite" style={[styles.muted, ui.centered]}>Buscando fuentes de audio… {progress.done} de {progress.total}</Text> : null}
+      {progress ? <Text accessibilityLiveRegion="polite" style={[styles.muted, ui.centered]}>Buscando otras copias… {progress.done} de {progress.total}</Text> : null}
       {message ? <Text accessibilityLiveRegion="polite" style={[styles.notice, ui.centered]}>{message}</Text> : null}
       <QueryState query={query} label="el álbum" />
-      {nav.renderTracks(tracks, tracks, false, true)}
+      {nav.renderTracks(tracks, tracks, true)}
       {query.isSuccess && !tracks.length ? <Text style={styles.intro}>Aún no está la lista de canciones de este lanzamiento.</Text> : null}
       <MusicBrainzLink url={musicBrainzLinks.releaseGroup(entry.mbid)} />
     </>
@@ -326,9 +336,9 @@ function ArtistProfile({ artist, query, photo, layout, nav, library, actions, ca
   const { styles } = useFolioTheme();
   const { width, height } = useWindowDimensions();
   const [linkFailed, setLinkFailed] = useState(false);
-  const discography = useQuery({ queryKey: ['mb-artist-releases', artist.mbid], enabled: query.isSuccess,
+  const discography = useQuery({ queryKey: ['mb-artist-releases', artist.mbid], enabled: query.isSuccess, retry,
     queryFn: ({ signal }) => getArtistReleaseGroups(artist.mbid, signal) });
-  const recordings = useQuery({ queryKey: ['mb-artist-recordings', artist.mbid], enabled: discography.isFetched,
+  const recordings = useQuery({ queryKey: ['mb-artist-recordings', artist.mbid], enabled: discography.isFetched, retry,
     queryFn: ({ signal }) => getArtistRecordings(artist.mbid, signal) });
   const albums = discography.data ?? artist.discography ?? [];
   const songs = recordings.data ?? artist.recordings ?? [];
@@ -341,15 +351,14 @@ function ArtistProfile({ artist, query, photo, layout, nav, library, actions, ca
   const years = [artist.begin?.slice(0, 4), artist.ended ? artist.end?.slice(0, 4) ?? '?' : artist.begin ? 'actualidad' : null].filter(Boolean).join('–');
   const open = url => Linking.openURL(url).catch(() => setLinkFailed(true));
   const followed = library.followedArtists.some(item => item.id === artist.id);
-  const options = <GlassButton icon="more-horizontal" label={`Más opciones de ${artist.name}`} onPress={() => nav.showEntryMenu(artist, { page: true, songs })} />;
-  const header = <ArtistHeader artist={artist} meta={[artistTypes[artist.type] ?? 'Artista', artist.area ?? artist.country, years].filter(Boolean).join(' · ')}
+  const options = <GlassButton icon="more-horizontal" label={`Opciones de ${artist.name}`} onPress={() => nav.showEntryMenu(artist, { songs })} />;
+  const header = <ArtistHeader artist={artist} meta={[artistTypes[artist.type] ?? 'Artista', countryNames[artist.country] ?? artist.area ?? artist.country, years].filter(Boolean).join(' · ')}
     tracks={songs} nav={nav} immersive={immersive}>
     <FollowAction artist={artist} followed={followed} editable={actions.editable} onFollow={() => actions.toggleArtist(artist)} />
   </ArtistHeader>;
   const body = (
     <>
-      {artist.disambiguation || artist.genres?.length ? <Text style={styles.muted}>
-        {[artist.disambiguation, artist.genres?.join(' · ')].filter(Boolean).join('\n')}</Text> : null}
+      {artist.genres?.length ? <Text style={styles.muted}>{artist.genres.join(' · ')}</Text> : null}
       <QueryState query={query} label="el artista" />
       {albums.length ? <>
         <SectionHeader title="Discografía" caption={`${albums.length} ${albums.length === 1 ? 'lanzamiento' : 'lanzamientos'}`} />
@@ -371,13 +380,13 @@ function ArtistProfile({ artist, query, photo, layout, nav, library, actions, ca
         <SectionHeader title="Enlaces" />
         <ListGroup>
           {artist.links.homepage ? <SettingRow key="web" icon="globe" label="Web oficial" role="link" onPress={() => open(artist.links.homepage)} /> : null}
-          {artist.links.wikipedia ? <SettingRow key="wiki" icon="book-open" label="Wikipedia" role="link" onPress={() => open(artist.links.wikipedia)} /> : null}
+          {artist.links.wikipedia ? <SettingRow key="wiki" icon="book-open" label="Biografía" role="link" onPress={() => open(artist.links.wikipedia)} /> : null}
         </ListGroup>
       </> : null}
       {linkFailed ? <Text style={styles.notice}>No se pudo abrir el enlace.</Text> : null}
       <MusicBrainzLink url={musicBrainzLinks.artist(artist.mbid)} />
       {photo?.page ? <Pressable accessibilityRole="link" onPress={() => open(photo.page)} hitSlop={6}>
-        <Text style={styles.faint}>Foto: Wikimedia Commons · ver autor y licencia</Text>
+        <Text style={styles.faint}>Autor y licencia de la foto</Text>
       </Pressable> : null}
     </>
   );
@@ -437,7 +446,6 @@ const ui = StyleSheet.create({
   block: { marginTop: spacing.md },
   source: { marginTop: spacing.xl, padding: spacing.lg, borderRadius: corner.xl, borderCurve: 'continuous', gap: spacing.sm },
   sourceActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.sm },
-  actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.md, marginTop: spacing.xl, marginBottom: spacing.sm },
   footer: { marginTop: spacing.xxl, gap: spacing.sm },
   credit: { marginTop: spacing.xs },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, rowGap: spacing.lg },

@@ -43,6 +43,8 @@ function createComputer() {
       return () => { line?.close().catch(() => {}); };
     },
     forget: async () => { if (line) status.set(await line.forget()); },
+    /** Only one of the phones. */
+    remove: async id => { if (line) status.set(await line.remove(id)); },
     startOver: () => { line?.startOver().catch(() => {}); },
   };
 }

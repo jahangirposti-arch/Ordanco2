@@ -3,6 +3,8 @@ import { alike, applyMerged, baseOf, cleanDetails, cleanImport, cleanShared, det
   travellingImport, withoutPictures } from './merge.js';
 
 const partSize = 1024 * 1024;
+// Before the id of a file that this phone is giving to the computer. If they are cut just there, only the computer knows whether it has it.
+const onItsWay = '?';
 
 /**
  * What both had the last time, for the three-way merge. The computer says which exchange it was left with: the last one of
@@ -84,14 +86,15 @@ async function sharePictures(client, files, mine, theirs, merged, signal) {
  * The two libraries put in step, once. First what they say, which is little, and then the music files, one by one, each of
  * which is in its place as soon as it is there. It can be cut at any moment, and the next one goes on from there:
  * - this phone keeps the merge before it tells of it, and what the computer had until it is known to have it;
- * - a file that was half way goes on from its half.
+ * - a file that was half way goes on from its half;
+ * - one that did get there without this phone hearing of it is not taken for a new one of the computer, if it is deleted here afterwards.
  *
  * @param {{ client: ReturnType<typeof import('./client.js').createClient>, shelf: ReturnType<typeof import('./shelf.js').createShelf>, files: any,
  *   kept: Kept | null, held: string[], keep: (kept: Kept) => Promise<void>, hold: (ids: string[]) => Promise<void>, newToken: () => string,
- *   onStep?: (step: { done: number, total: number } | null) => void, skip?: Set<string>, signal?: AbortSignal }} options
+ *   onStep?: (step: { done: number, total: number } | null) => void, onClashes?: (clashes: import('./clash.js').Clash[]) => void, skip?: Set<string>, signal?: AbortSignal }} options
  *   `held` are the imported files both have; `skip`, those that could not be brought and are not asked for again
  */
-export async function exchange({ client, shelf, files, kept, held, keep, hold, newToken, onStep, skip = new Set(), signal }) {
+export async function exchange({ client, shelf, files, kept, held, keep, hold, newToken, onStep, onClashes, skip = new Set(), signal }) {
   const check = () => { if (signal?.aborted) throw trouble('stopped'); };
   const answer = await client.ask('library', {}, { signal });
   check();
@@ -105,14 +108,17 @@ export async function exchange({ client, shelf, files, kept, held, keep, hold, n
   // A side that is suddenly empty has been started again; it has not taken away all the listener had.
   if (base && !isBare(base) && (isBare(mine) || isBare(theirs))) base = null;
 
-  const both = new Set(base ? held : []);
-  const goneHere = [...both].filter(id => myFiles.has(id) && !theirFiles.has(id));
-  const goneThere = [...both].filter(id => !myFiles.has(id) && theirFiles.has(id));
-  const merged = await sharePictures(client, files, mine, theirs, mergeShared(base, mine, theirs), signal);
+  const known = base ? held : [];
+  const goneHere = known.filter(id => myFiles.has(id) && !theirFiles.has(id));
+  const goneThere = known.map(id => id.replace(onItsWay, '')).filter(id => !myFiles.has(id) && theirFiles.has(id));
+  /** @type {import('./clash.js').Clash[]} */
+  const clashes = [];
+  const merged = await sharePictures(client, files, mine, theirs, mergeShared(base, mine, theirs, clash => clashes.push(clash)), signal);
   const unknown = missingDetails(own, merged);
   const details = unknown.length ? cleanDetails((await client.ask('details', { ids: unknown }, { signal })).details) : [];
   check();
   await shelf.change(library => applyMerged(library, mine, merged, { details, gone: goneHere }), details);
+  if (clashes.length) onClashes?.(clashes);
   let { version, heard } = answer;
   if (!base || goneThere.length || !alike(merged, theirs)) {
     const next = { token: newToken(), base: baseOf(merged) };
@@ -138,6 +144,7 @@ export async function exchange({ client, shelf, files, kept, held, keep, hold, n
     check();
     onStep?.({ done, total });
     const comes = theirFiles.has(entry.id);
+    if (!comes) await hold([...common, onItsWay + entry.id]);
     if (comes ? await bring(client, files, 'music', entry.filename, signal) : await take(client, files, 'music', entry.filename, signal)) {
       if (comes) await shelf.change(library => (library.imports.some(other => other.id === entry.id) ? library : { ...library, imports: [...library.imports, entry] }));
       else ({ version = version, heard = heard } = await client.ask('adopt', { entry: travellingImport(entry) }, { signal }));

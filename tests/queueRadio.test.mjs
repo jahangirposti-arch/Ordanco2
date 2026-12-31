@@ -10,30 +10,11 @@ const hooks = registerHooks({
   },
 });
 const deezer = await import('../src/services/deezerService.js');
-const { buildRadio, composeRadio, findRecording, pickRecording } = await import('../src/library/radio.js');
+const { buildRadio, composeRadio, radioServices } = await import('../src/library/radio.js');
 hooks.deregister();
 
-const mbid = index => `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
-const song = (index, title, artist, extra = {}) => ({ deezerId: index, title, artist, primaryArtist: artist, duration: 200, covers: [], ...extra });
-const recording = (index, title, artist, extra = {}) => ({
-  id: `musicbrainz:recording:${mbid(index)}`, mbid: mbid(index), kind: 'mb-recording', title, artist, primaryArtist: artist,
-  duration: 200, releaseGroupId: mbid(900 + index), artworkUrls: ['https://coverartarchive.org/x'], ...extra,
-});
+const song = (index, title, artist, extra = {}) => ({ id: 'deezer:' + index, providerId: 'deezer', title, artist, primaryArtist: artist, duration: 200, ...extra });
 const noRandom = () => 0;
-
-test('a Deezer song keeps its short title, version, full credit, length and covers', () => {
-  const track = deezer.normalizeDeezerTrack({
-    id: 3135556, title: 'Red Eyes (Remastered)', title_short: 'Red Eyes', title_version: '(Remastered)', duration: 162,
-    artist: { id: 4429104, name: 'Karan Aujla' }, contributors: [{ name: 'Karan Aujla' }, { name: 'Gurlez Akhtar' }],
-    album: { title: 'Making Memories', cover_big: 'https://e-cdns-images.dzcdn.net/big.jpg', cover_medium: 'https://e-cdns-images.dzcdn.net/medium.jpg' },
-  });
-  assert.deepEqual(track, {
-    deezerId: 3135556, deezerArtistId: 4429104, title: 'Red Eyes', fullTitle: 'Red Eyes (Remastered)', version: 'Remastered',
-    artist: 'Karan Aujla & Gurlez Akhtar', primaryArtist: 'Karan Aujla', duration: 162, album: 'Making Memories',
-    covers: ['https://e-cdns-images.dzcdn.net/big.jpg', 'https://e-cdns-images.dzcdn.net/medium.jpg'],
-  });
-  assert.equal(deezer.normalizeDeezerTrack({ id: 'x', title: 'y', artist: { name: 'z' } }), null);
-});
 
 test('Deezer answers are shared and cached, and its in-body errors are reported', async () => {
   deezer.clearDeezerCache();
@@ -44,17 +25,16 @@ test('Deezer answers are shared and cached, and its in-body errors are reported'
     if (url.includes('search/artist')) return Response.json({ error: { type: 'Exception', message: 'Quota limit exceeded', code: 4 } });
     return Response.json({ data: [{ id: 1, title: 'Yellow', title_short: 'Yellow', duration: 266, artist: { id: 892, name: 'Coldplay' }, album: {} }] });
   };
-  const [first, second] = await Promise.all([deezer.getDeezerTopTracks(892, { fetchImpl }), deezer.getDeezerTopTracks(892, { fetchImpl })]);
-  assert.deepEqual(first, second);
-  assert.equal(first[0].title, 'Yellow');
+  const [first, second] = await Promise.all([deezer.askDeezer('artist/892/top', { fetchImpl }), deezer.askDeezer('artist/892/top', { fetchImpl })]);
+  assert.equal(first, second);
   assert.deepEqual((await deezer.getDeezerRelatedArtists(892, { fetchImpl })).map(artist => artist.name), ['Keane']);
-  assert.deepEqual(requests, ['https://api.deezer.com/artist/892/top?limit=25', 'https://api.deezer.com/artist/892/related?limit=10']);
+  assert.deepEqual(requests, ['https://api.deezer.com/artist/892/top', 'https://api.deezer.com/artist/892/related?limit=10']);
   await assert.rejects(deezer.searchDeezerArtists('Coldplay', { fetchImpl }), /limitando/);
 });
 
 test('the radio alternates the artist playing with related artists, without versions, repeats or songs already heard', () => {
   const seed = [
-    song(1, 'Viva la Vida', 'Coldplay'), song(2, 'Yellow', 'Coldplay'), song(3, 'Yellow', 'Coldplay', { fullTitle: 'Yellow (Live in Buenos Aires)' }),
+    song(1, 'Viva la Vida', 'Coldplay'), song(2, 'Yellow', 'Coldplay'), song(3, 'Yellow (Live in Buenos Aires)', 'Coldplay'),
     song(4, 'Fix You', 'Coldplay'), song(5, 'Yellow (2000 remaster)', 'Coldplay'), song(6, 'Clocks', 'Coldplay'),
   ];
   const similar = [
@@ -69,25 +49,17 @@ test('the radio alternates the artist playing with related artists, without vers
   assert.deepEqual(composeRadio({ seed: [], similar, count: 3, random: noRandom }).map(track => track.title), ['Somewhere Only We Know', 'One', 'Everybody’s Changing']);
 });
 
-test('a Deezer song becomes the MusicBrainz recording with its title, a credited artist and a compatible length', async () => {
-  const wanted = song(1, 'Red Eyes', 'Karan Aujla & Gurlez Akhtar', { primaryArtist: 'Karan Aujla', duration: 162, covers: ['https://cdn.deezer/red.jpg'], deezerArtistId: 4429104 });
-  const results = [
-    recording(1, 'Red Eyes', 'Karan Aujla', { duration: 230 }),
-    recording(2, 'Red Eyes (live)', 'Karan Aujla & Gurlez Akhtar', { duration: 163 }),
-    recording(3, 'Red Eyes', 'Another Singer', { duration: 162 }),
-    recording(4, 'Red Eyes', 'Gurlez Akhtar & Karan Aujla', { duration: undefined }),
-    recording(5, 'Red Eyes', 'Karan Aujla & Gurlez Akhtar', { duration: 161 }),
-  ];
-  assert.equal(pickRecording(wanted, results).mbid, mbid(5));
-  assert.equal(pickRecording(wanted, results.slice(0, 4)).mbid, mbid(4));
-  assert.equal(pickRecording(wanted, results.slice(0, 3)), null);
-  let query;
-  const found = await findRecording(wanted, undefined, async term => { query = term; return { tracks: results }; });
-  assert.equal(query, 'recording:"Red Eyes" AND artist:"Karan Aujla"');
-  assert.equal(found.id, `musicbrainz:recording:${mbid(5)}`);
-  assert.equal(found.deezerArtistId, 4429104);
-  assert.deepEqual(found.artworkUrls, ['https://cdn.deezer/red.jpg', 'https://coverartarchive.org/x']);
-  assert.equal(found.artworkUrl, 'https://cdn.deezer/red.jpg');
+test('the songs Deezer chooses are songs of the catalogue, ready to play, and nothing else is asked for them', async ({ mock }) => {
+  deezer.clearDeezerCache();
+  const fetch = mock.method(globalThis, 'fetch', async url => Response.json(String(url).includes('/related') ? { data: [] }
+    : { data: [{ id: 3135556, title: 'Red Eyes', duration: 162, artist: { id: 4429104, name: 'Karan Aujla' }, contributors: [{ name: 'Karan Aujla' }, { name: 'Gurlez Akhtar' }],
+      album: { id: 7, title: 'Making Memories', cover_big: 'https://cdn.example/big.jpg' } }, { id: 9, title: 'Softly (Live)', duration: 170, artist: { id: 4429104, name: 'Karan Aujla' } }] }));
+  const radio = await buildRadio({ id: 'deezer:1', title: 'Players', artist: 'Karan Aujla', creatorId: 'deezer:artist:4429104' }, { services: radioServices });
+  assert.deepEqual(radio.map(({ id, providerId, title, artist, album, duration }) => ({ id, providerId, title, artist, album, duration })),
+    [{ id: 'deezer:3135556', providerId: 'deezer', title: 'Red Eyes', artist: 'Karan Aujla & Gurlez Akhtar', album: 'Making Memories', duration: 162 }]);
+  // The best known of the artist and those like them: two questions, and not one more for each song.
+  assert.equal(fetch.mock.callCount(), 2);
+  deezer.clearDeezerCache();
 });
 
 test('YouTube Music radio comes first, without the song playing, songs heard or versions, and Deezer takes over when it fails', async () => {
@@ -99,7 +71,7 @@ test('YouTube Music radio comes first, without the song playing, songs heard or 
   const asked = [];
   const deezerServices = {
     searchArtists: async () => [{ id: 1, name: 'Karan Aujla' }], topTracks: async () => [song(1, 'From Deezer', 'Karan Aujla')],
-    relatedArtists: async () => [], findRecording: async candidate => recording(1, candidate.title, candidate.artist),
+    relatedArtists: async () => [],
   };
   const handed = [];
   const services = { ...deezerServices, youtubeRadio: async videoId => { asked.push(videoId); return radioSongs; } };
@@ -115,24 +87,21 @@ test('YouTube Music radio comes first, without the song playing, songs heard or 
   assert.deepEqual(fallback.map(track => track.title), ['From Deezer']);
 });
 
-test('the radio finds the Deezer artist by name, hands over each confirmed recording, and reports when there is nothing', async () => {
+test('the radio finds the Deezer artist by name, hands over each song, and reports when there is nothing', async () => {
   const asked = [];
   const services = {
     searchArtists: async name => [{ id: 7, name: name + ' Tribute' }, { id: 892, name }],
     topTracks: async id => { asked.push(id); return id === 892 ? [song(1, 'Yellow', 'Coldplay'), song(2, 'Clocks', 'Coldplay')] : [song(10, 'One', 'U2')]; },
     relatedArtists: async () => [{ id: 3, name: 'U2' }],
-    findRecording: async candidate => candidate.title === 'Clocks' ? null : recording(candidate.deezerId, candidate.title, candidate.artist),
   };
   const handed = [];
   const playing = { id: 'musicbrainz:recording:playing', title: 'Fix You', artist: 'Coldplay', primaryArtist: 'Coldplay', duration: 295 };
   const radio = await buildRadio(playing, { services, random: noRandom, onTrack: track => handed.push(track.title) });
   assert.deepEqual(asked, [892, 3]);
-  assert.deepEqual(radio.map(track => track.title), ['Yellow', 'One']);
-  assert.deepEqual(handed, ['Yellow', 'One']);
-  const fromRadio = await buildRadio({ ...playing, deezerArtistId: 892 }, { services: { ...services, searchArtists: async () => assert.fail('no search') }, random: noRandom });
-  assert.equal(fromRadio.length, 2);
-  await assert.rejects(buildRadio(playing, { services: { ...services, findRecording: async () => { throw new Error('offline'); } }, random: noRandom }),
-    /MusicBrainz no respondió/);
-  await assert.rejects(buildRadio({ id: 'local:1', title: 'Pista', artist: 'Tu música' }, { services }), /no conoce/);
+  assert.deepEqual(radio.map(track => track.title), ['Yellow', 'One', 'Clocks']);
+  assert.deepEqual(handed, ['Yellow', 'One', 'Clocks']);
+  const fromRadio = await buildRadio({ ...playing, creatorId: 'deezer:artist:892' }, { services: { ...services, searchArtists: async () => assert.fail('no search') }, random: noRandom });
+  assert.equal(fromRadio.length, 3);
+  await assert.rejects(buildRadio({ id: 'local:1', title: 'Pista', artist: 'Tu música' }, { services }), /No hay artistas parecidos/);
   await assert.rejects(buildRadio(playing, { services: { ...services, topTracks: async () => [], relatedArtists: async () => [] } }), /No hay recomendaciones/);
 });

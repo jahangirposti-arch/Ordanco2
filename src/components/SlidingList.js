@@ -1,9 +1,10 @@
 import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { I18nManager } from 'react-native';
+import { I18nManager, Platform } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { FlashList } from '@shopify/flash-list';
 import { useFolioTheme } from '../theme/appearance.js';
-import { durations, motion } from '../theme/tokens.js';
+import { durations, motion, spacing } from '../theme/tokens.js';
+import { usePageArrived } from './arrival.js';
 import { rowChange, still } from './rowChange.js';
 
 const at = (x, y, opacity = 1) => ({ opacity, transform: [{ translateX: x }, { translateY: y }] });
@@ -14,25 +15,38 @@ function wayFrom(x, y, opacity) {
   return { start, run: { animationName: { from: start, to: at(0, 0) }, animationDuration: durations.emphasis, animationTimingFunction: motion.cssEaseOut } };
 }
 
+/** All of them at once, for a list that takes the place of the same one laid out in another way. */
+const together = { ...still, together: true };
+
+/** How far past the screen its rows are drawn, in points, for a scroll to find them there: what FlashList does by itself. */
+const ahead = Platform.OS === 'web' ? 500 : 250;
+
+/** How long after the first of its rows is in place, in ms, those that a new list draws still come with it: it measures itself, and then draws them in turns. */
+const firstRows = 120;
+
 /** What the rows of one list share: the list, the size of a row, and the last change that all of them have shown. */
 function createShared() {
   let list = null;
   let size = { width: 0, height: 0 };
   let shown = still;
+  let settled = Infinity;
   return {
     size: () => size,
-    measure: layout => { size = layout; },
+    measure: layout => {
+      size = layout;
+      if (settled === Infinity) settled = performance.now() + firstRows;
+    },
     drew: (current, change) => { list = current; shown = change; },
-    isNew: change => change !== shown,
+    isNew: change => (change.together ? performance.now() < settled : change !== shown),
     firstInSight: () => (list?.getLayout?.(0) ? Math.max(0, list.getFirstVisibleIndex()) : 0),
   };
 }
 
 /** The change that the rows are to show, for each of them to find its own way. */
-function useSlidingRows({ list, data, keyOf, view, holds }) {
+function useSlidingRows({ list, data, keyOf, view, holds, arrives }) {
   const { reduceMotion } = useFolioTheme();
   const [shared] = useState(createShared);
-  const [drawn, setDrawn] = useState({ data, view, change: still });
+  const [drawn, setDrawn] = useState({ data, view, change: /** @type {import('./rowChange.js').RowChange & { together?: boolean }} */ (arrives && !reduceMotion ? together : still) });
   if (drawn.data !== data || drawn.view !== view) {
     setDrawn({ data, view, change: reduceMotion || drawn.view !== view ? still
       : rowChange(drawn.data, data, keyOf, { held: holds ? shared.firstInSight() : -1 }) ?? drawn.change });
@@ -69,6 +83,7 @@ function useWay(way) {
 function wayOf({ change, shared }, before, id, index, columns) {
   const same = before?.id === id;
   if (!shared.isNew(change)) return same ? before.way : null;
+  if (change.together) return wayFrom(0, spacing.sm, 0);
   if (change.added.includes(id)) return wayFrom(0, 0, 0);
   if (!change.slides || !same) return null;
   if (before.index === index) return before.way;
@@ -103,15 +118,18 @@ function SlidingFooter({ rows, style, children }) {
 /**
  * A FlashList of the listener's own things, with the same props. Its rows make room for one that comes and close the gap
  * of one that goes. `view` says which of them are shown (a section, a search): with another, nothing moves, as nothing was
- * added or taken away. `rowStyle` is the style of each row; `footer`, with its `footerStyle`, is what follows them.
+ * added or taken away. One that `arrives` takes the place of the same rows laid out in another way: they show together, a little
+ * under their place. `rowStyle` is the style of each row; `footer`, with its `footerStyle`, is what follows them. In a page that opens
+ * only the rows in sight are drawn until it is in its place.
  * @param {any} props
  */
-export function SlidingList({ ref, data, view, keyExtractor, renderItem, numColumns = 1, rowStyle, footer, footerStyle, ...props }) {
+export function SlidingList({ ref, data, view, arrives = false, keyExtractor, renderItem, numColumns = 1, rowStyle, footer, footerStyle, ...props }) {
   // FlashList keeps the first row in sight where it is when something changes above it, unless it is told not to.
   const holds = !props.maintainVisibleContentPosition?.disabled;
-  const rows = useSlidingRows({ list: ref, data, keyOf: keyExtractor, view, holds });
+  const rows = useSlidingRows({ list: ref, data, keyOf: keyExtractor, view, holds, arrives });
+  const arrived = usePageArrived();
   return (
-    <FlashList {...props} ref={ref} data={data} keyExtractor={keyExtractor} numColumns={numColumns}
+    <FlashList drawDistance={arrived ? ahead : 0} {...props} ref={ref} data={data} keyExtractor={keyExtractor} numColumns={numColumns}
       renderItem={info => (
         <SlidingRow rows={rows} id={keyExtractor(info.item)} index={info.index} columns={numColumns} style={rowStyle}>{renderItem(info)}</SlidingRow>
       )}

@@ -20,7 +20,7 @@ const hooks = registerHooks({
     return next(specifier, context);
   },
 });
-const { brand, fallbackHue, genreTones, fallbackHues, palettes, schemeFor, strongPalette, touch, type } = await import('../src/theme/tokens.js');
+const { brand, fallbackHue, genreHues, genreTones, fallbackHues, palettes, schemeFor, strongPalette, touch, type } = await import('../src/theme/tokens.js');
 const { stylesFor } = await import('../src/theme/styles.js');
 hooks.deregister();
 
@@ -77,6 +77,11 @@ test('every fallback colour keeps white text and the accent disc legible', () =>
     assert.ok(contrast('#FFFFFF', hue) >= 7, `white on ${hue}: ${contrast('#FFFFFF', hue).toFixed(2)}`);
     assert.ok(contrast(palettes.dark.accent, hue) >= 2, `accent on ${hue}`);
   }
+});
+
+test('the name of a genre is read over its colour, in its tile and at the head of its page, which nothing darkens', () => {
+  for (const hue of genreHues) assert.ok(contrast(brand.cream, hue) >= 4.5, `cream on ${hue}: ${contrast(brand.cream, hue).toFixed(2)}`);
+  for (const { ground } of genreTones('dark')) assert.ok(contrast(brand.cream, ground) >= 7, `cream on ${ground}`);
 });
 
 test('a song always gets the same fallback colour', () => {

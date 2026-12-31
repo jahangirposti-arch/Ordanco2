@@ -2,12 +2,11 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { I18nManager, View } from 'react-native';
 import Animated, { useAnimatedStyle, useDerivedValue, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { CrystalLens, useFolioTheme } from '../theme/appearance.js';
-import { corner, curves, durations, spacing } from '../theme/tokens.js';
+import { corner, curves, durations, spacing, springs } from '../theme/tokens.js';
 
 // The lens is a drop: the side that leads gets there first, and the one that follows takes its time.
-export const leading = { duration: 300, dampingRatio: .8 };
-export const following = { duration: 460, dampingRatio: .92 };
-const appearing = { duration: 360, dampingRatio: .78 };
+export const leading = springs.sheet;
+export const following = springs.reel;
 
 /**
  * The lens of the open tab, in shared values. `position` and `tail` are its two sides, in tabs (0 = first): it travels like a
@@ -36,7 +35,7 @@ export function useTabLens(index, apart) {
     tail.set(withSpring(index, following));
     lift.set(withSequence(withTiming(1, { duration: durations.fast, easing: curves.easeOut }), withSpring(0, following)));
   }, [dropped, index, lift, position, tail]);
-  useEffect(() => { present.set(withSpring(apart ? 0 : 1, appearing)); }, [apart, present]);
+  useEffect(() => { present.set(withSpring(apart ? 0 : 1, springs.snap)); }, [apart, present]);
   return useMemo(() => ({ position, tail, lift, press, stretch, present, dropped }), [dropped, lift, position, present, press, stretch, tail]);
 }
 

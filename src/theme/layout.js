@@ -22,6 +22,17 @@ const deskTile = 184;
 export const shelfGap = 12;
 // A window this much wider than tall, or more, has their picture lying at the end of the page; a taller one has it on top, as a phone.
 const lyingFrom = .62;
+/**
+ * How many covers a grid of the listener's things has in a row and how large they are, for the space it has. `faces` are artists: a face
+ * and a name take less than a cover with its two lines.
+ * @param {{ desk?: boolean, contentWidth: number, largeText?: boolean, shelfCount?: number }} layout
+ */
+export function coverGrid(layout, faces = false) {
+  const { contentWidth, largeText, shelfCount = 2 } = layout;
+  const columns = layout.desk && !largeText ? shelfCount + (faces ? 1 : 0) : largeText ? (contentWidth >= 800 ? 4 : contentWidth >= 520 ? 3 : contentWidth >= 260 ? 2 : 1)
+    : contentWidth >= 800 ? 5 : contentWidth >= 600 ? 4 : contentWidth >= (faces ? 320 : 420) ? 3 : 2;
+  return { columns, size: Math.max(0, Math.floor((contentWidth - shelfGap * (columns - 1)) / columns)) };
+}
 /** How far a sideways shelf of a page goes out of its content: up to where the page itself ends. @param {{ desk: boolean, pageEdge: number, margin: number }} layout */
 export const shelfEdge = ({ desk, pageEdge, margin }) => (desk ? pageEdge : margin);
 

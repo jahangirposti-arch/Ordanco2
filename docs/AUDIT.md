@@ -1,6 +1,6 @@
 # Ondarco · engineering audit
 
-29 December 2026 · on `main`, from `5208b86`. Section K is a second pass, on speed and design, made after the rest.
+29 December 2026 · on `main`, from `5208b86`. Section K is a second pass, on speed and design, made after the rest. Section P, of 31 December, is the last one: an Android SDK was there by then, and it says what of the earlier sections is no longer so.
 
 **In short.** The app was in good condition: lint, types and all 541 tests passed before any change. The audit still found real faults, mostly in playback with the Android screen off, the keyboard on Windows, the private session and local files. They are fixed and have tests. Windows was run and tested for real. **iOS, iPadOS and Android were not**: this computer has no Android SDK and no Mac, so there only the shared logic and the JavaScript bundles are proven.
 
@@ -48,7 +48,7 @@ Windows is what was run. For phones, "Tests" means that the logic they share is 
 | Floating record, room mode, installer | `desktop/` | Not verified (some Tests) | N/A |
 | Lock screen controls, background audio | `patches/expo-audio+58.0.12.patch` | N/A | Not verified |
 | Liquid Glass, dock, gestures | `src/components/LiquidGlass.jsx`, `src/app/FoldingDock.js` | Narrow window looked at | Not verified (some Tests) |
-| Car and nightstand modes | `src/playback/DriveMode.js`, `NightstandMode.js` | Not verified | Not verified |
+| Car and nightstand modes (one since section P) | `src/playback/StandMode.js` | Not verified | Not verified |
 
 **Not implemented, and documented as such**: equaliser, home-screen Live Activity, browsing from Android Auto, song names on live radio. The README explains why for each.
 
@@ -79,7 +79,7 @@ Windows is what was run. For phones, "Tests" means that the logic they share is 
 | Risk | Level | Why it was left |
 | --- | --- | --- |
 | Song audio from YouTube is obtained by imitating YouTube's own apps, which its terms do not allow | **High, legal** | Already there and central to the app. Removing it needs the owner's decision; it was neither removed nor extended. The app cannot go to a store like this |
-| The key that pairs PC and phone is stored unencrypted on both | Medium | Moving it to the system's safe can lose the pairing; needs a migration tested on phones |
+| ~~The key that pairs PC and phone is stored unencrypted on both~~ | ~~Medium~~ | Done in section P: each key is in the safe of its system |
 | Android allows unencrypted traffic to any address (needed by the sync at home) | Medium | Limiting it to the home network needs a native build to test |
 | The sync accepts up to 48 MB per connection before checking the key | Low | Only reachable from the home network, with sync on |
 | The Windows installer is not signed | Low | Needs a paid certificate |
@@ -259,3 +259,81 @@ Section N replaces the change described here, which is now a setting that is off
 **Tried** on Windows, with the development app: both themes, wide and narrow windows, the picture and the text that are copied, the icon that Windows holds for the window, and the change of icon of a shortcut made for the test. `tests/desktopLogo.test.mjs` keeps which shortcuts are touched, and the colours of the phone's icons equal to those of the brand.
 
 **Not verified**: the icons on a real iPhone and a real Android phone, and sharing from them. Both need a new build, as the icons and `expo-sharing` are native. The JavaScript bundles of both are built without errors.
+
+## P. The 3.0.0 overhaul: glass, motion, one catalogue, and a phone at last
+
+31 December 2026, on top of `b15b434`, not committed. An Android SDK with an emulator (Android 17, 1080 × 2400) was there, so Android was built in release and used. **There is still no Mac: nothing of iOS has been compiled or run.** Its JavaScript bundle builds, and that is all that is proven of it.
+
+### What was wrong
+
+| Found | Cured in |
+| --- | --- |
+| A page opened in half a second of work and appeared already grown: 746 native views at once, 23 rows of songs for the 4 in sight. FlashList takes a tall header for rows to have ready, and pages drew all their songs | `patches/@shopify+flash-list+2.3.2.patch`, `src/components/arrival.js`, `NearRows` in `MusicRows.js` |
+| Android had no real glass: its panes were flat tints | `modules/folio-glass`, `src/components/LiquidGlass.jsx` |
+| Songs of a music video, with its talking and its intro, sounded instead of the record | `src/services/songVersions.js` |
+| MusicBrainz seemed to be off. When it is full it turns away about half of what it is asked (503, "come back in a second"), and one refusal was taken for a failure of all of it. Now each question waits for its turn and is asked again | `src/services/musicBrainzService.js` |
+| Two kinds of menu, and sheets of three makes. On iPhone the one that adds a song to a playlist was a page of the system, opaque by nature | `GlassMenu.js`, `GlassSheet.js`, `GlassDialog.js` in `src/components` |
+| The keys of the sync were in plain text, one key was shared by all phones, and an old message could be sent again | `src/sync`, `desktop/main/sync.js` |
+| Two phones that listened at once lost plays of one of them | `src/sync/merge.js` |
+| A code that was no longer good left the phone without the computer it already had, and leaving the app while it looked for the PC stopped the search for ever | `src/sync/syncer.js` |
+| Leaving the car or the nightstand mode went through Home before the player came back | `src/playback/StandMode.js` |
+| React Native ignores `minimumFontScale` on Android: long titles were cut | `patches/react-native+0.88.2.patch`, `FitText.js` |
+| Times and springs were written in some thirty files, each its own | `durations` and `springs` in `src/theme/tokens.js` |
+| The three buttons of Android had a white band under a dark app | `plugins/withOwnBars.js`, `src/components/SystemBars.js` |
+| With letters at 160 % the library had one cover to a row, and the name of the chorus fell on the timeline | `coverGrid` in `src/theme/layout.js`, `PlaybackTimeline.js` |
+
+### What it is like now
+
+- **Glass** in what floats and nowhere else: dock, mini player, menus, sheets, dialogs. iOS 26 has Apple's own; Android 13 and later one drawn live by a shader, that blurs and bends what is behind (Android 12 only blurs); Windows one of `backdrop-filter` with a map of the bend. Opaque with Reduce Transparency, high contrast, or on a phone with little memory.
+- **Motion** takes its times (120, 160, 200, 260, 300 and 400 ms) and its springs from one place, and a test forbids any other. An album, a playlist, a mix, a folder or a genre grows out of its cover, and goes back into it.
+- **One catalogue**: no text on screen, and none that a screen reader says, names a service; `tests/unified.test.mjs` keeps it so. The names stay here, in the README and in the code. The visible video player carries the mark of its own service, as its terms ask, and nothing covers it.
+- **Sources** have a real state (working, failing, resting) in **Ajustes → Estado del catálogo**, and an option there plays everything in the visible, official player.
+
+### Security of the sync
+
+| | How |
+| --- | --- |
+| Keys at rest | Windows: `safeStorage` (DPAPI). Phones: Keychain and Android Keystore, by `expo-secure-store`. If Windows cannot close the safe, the keys live only in memory and pairing is asked for again |
+| Pairing | The code serves one phone, once, for five minutes; the PC then gives that phone a key of its own that no screen has shown |
+| Messages | AES-256-GCM, with a number that only goes up: one that is repeated or old is refused |
+| Conflicts | The same merge twice gives the same library, and nothing is overwritten in silence. 260 random storms of cuts, repeats and two phones at once lose nothing |
+| Limits | No forward secrecy in the pairing itself. A file deleted on the PC just after a cut at the last answer comes back once. Chromium writes its own key some ten seconds after the very first start: closed before that, it pairs again |
+
+### Checks
+
+| Check | Before | After |
+| --- | --- | --- |
+| Tests | 612 pass | **740 pass** |
+| Lint and types | clean | clean |
+| Patches of libraries (`patch-package --error-on-fail`) | — | 3 of 3 apply |
+| Android, release build (x86_64) | — | builds, installed and used |
+| Windows installer | builds | builds; its 152 files are the ones that were tried |
+| iOS, JavaScript bundle and bytecode | — | complete. **No native build** |
+
+Speed on Android: the build of `b15b434` against the final one, twice each, in the emulator, with the same touches. It uses the graphics card of this PC, so the figures only serve to compare the two. Milliseconds per frame.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Scrolling Home: typical · slowest 5 % · frames over 100 ms | 28–34 · 73–109 · 3–17 | **26 · 48–57 · 0** |
+| Changing tab | 150 · 150–350 · 83–94 | **44 · 109–117 · 20–22** |
+| Scrolling the library | 105 · 129 · 45–58 | **24 · 57–65 · 0–3** |
+| Opening an album and going back | 32 · 65–85 · 1–9 | **34–36 · 53–57 · 0** |
+| Cold start, median of 12 | 796 ms | 811 ms (the same) |
+| Memory | 423–429 MB | 413–418 MB |
+| Native views when a playlist of 30 songs opens | 746 | 432 |
+| JavaScript busy while it opens, on Windows | 606 ms | 188–200 ms |
+
+The sync was tried between the emulator and the window of Windows, both with test data: a phone with the app of before joined by its code, was updated, changed to a key of its own and went on. After that the app of before finds no key where it used to keep it. A spent code is refused, and the phone goes on with its computer.
+
+Not tried: a screen reader being listened to (only the names it would say), Bluetooth, calls, battery, a real phone.
+
+### What is left
+
+| | |
+| --- | --- |
+| iPhone and iPad | Everything of this section is written for them and none of it has been seen there: glass sheets, pages from their covers, the keys in the Keychain, the merged mode |
+| Song audio | It still comes from an unofficial way, as in section D. It was **not** extended. The authorised way is there as an option, off by default: turning it on for good is a decision of the owner |
+| Dialogs on Android | Opaque: they live in a window of their own, which cannot see what is behind |
+| Android, screen off | The limit at the end of section J stands |
+| Large files | `Listener.js` and `usePlayback.js` are as large as they were |
+| Installer | Not signed. The three notices of `npm audit` are the same |

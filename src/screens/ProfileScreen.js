@@ -9,6 +9,7 @@ import { Artwork, artworkTone, CreatorAvatar } from '../components/Artwork.js';
 import { ActionButton, ButtonCapsule, EmptyState, IconButton, RoundAction, SectionHeader, TextTabs } from '../components/Controls.js';
 import { Columns, columnsFor, InColumns } from '../components/Columns.js';
 import { CoverTile } from '../components/CoverShelf.js';
+import { FitText } from '../components/FitText.js';
 import { ListeningHalo } from '../components/ListeningHalo.js';
 import { PressableScale, useClock } from '../components/motion.js';
 import { dayTitle } from '../library/historyDays.js';
@@ -82,8 +83,8 @@ function Who({ name, figures, beside, listed, width, children }) {
   );
   return (
     <View style={[ui.who, beside ? styles.grow : ui.whoCentred]}>
-      <Text accessibilityRole="header" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={.6} maxFontSizeMultiplier={1.4}
-        style={[ui.name, !beside && ui.centredText, { color: color.ink, fontSize: size, lineHeight: Math.round(size * 1.06), letterSpacing: -size * .016 }]}>{name}</Text>
+      <FitText accessibilityRole="header" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={.6} maxFontSizeMultiplier={1.4}
+        style={[ui.name, !beside && ui.centredText, { color: color.ink, fontSize: size, lineHeight: Math.round(size * 1.06), letterSpacing: -size * .016 }]}>{name}</FitText>
       {figures ? <View style={[ui.figures, beside && ui.figuresBeside]}>
         {figures.map(([value, label], index) => (
           <View key={label} accessible accessibilityLabel={`${value} ${label}`} style={[ui.figure, beside ? ui.figureBeside : ui.centred, index > 0 && { borderStartWidth: StyleSheet.hairlineWidth, borderStartColor: color.lineStrong }, beside && index > 0 && ui.figureAfter]}>
@@ -204,7 +205,7 @@ function MostHeard({ songs, ranks, layout, tracksById, nav }) {
   const atFirst = paired ? songsBeside : columnsFor(layout) > 1 ? songsBeside : songsShown;
   const songHeader = { action: songs.length > atFirst ? allSongs ? 'Ver menos' : 'Ver todo' : undefined,
     actionLabel: allSongs ? 'Ver solo las primeras' : `Ver las ${songs.length} canciones más escuchadas`, onAction: () => setAllSongs(shown => !shown) };
-  const songRows = nav.renderTracks(allSongs ? songs : songs.slice(0, atFirst), songs, false, 'rank');
+  const songRows = nav.renderTracks(allSongs ? songs : songs.slice(0, atFirst), songs, 'rank');
 
   if (beside) {
     // All the songs take the width of the page, and the albums go under them.

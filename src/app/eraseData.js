@@ -6,6 +6,7 @@ import { initialLibrary } from '../library/listeningLibrary.js';
 import { deleteOwnFiles } from '../library/musicFiles.js';
 import { clearMusicBrainzCache } from '../services/musicBrainzService.js';
 import { forgetYouTubeSession, startYouTubeSession } from '../services/youtubeSession.js';
+import { keyVault } from '../sync/keyVault.js';
 
 // Every name the app has given to what it keeps in the device's storage, since its first version.
 const ownKey = /^(?:folio|velason|ondarco)[.-]/;
@@ -28,6 +29,8 @@ export async function eraseDeviceData(queryClient) {
     // The songs the catalogue remembers are only let go once no list of the library has them.
     saveDeviceLibrary(initialLibrary).then(() => clearDeviceCatalogCache()),
     AsyncStorage.getAllKeys().then(keys => AsyncStorage.multiRemove(keys.filter(key => ownKey.test(key)))),
+    // The only thing that is not with the rest: the key shared with the computer.
+    keyVault.clear(),
     deleteOwnFiles(),
     Image.clearMemoryCache(),
     Image.clearDiskCache(),

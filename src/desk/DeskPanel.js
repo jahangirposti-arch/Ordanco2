@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { splitTitle } from '../catalog/cleanTitle.js';
 import { AmbientLight } from '../components/AmbientLight.js';
 import { Artwork } from '../components/Artwork.js';
+import { BeatingFavorite } from '../components/BeatingFavorite.js';
 import { IconButton, SegmentedControl } from '../components/Controls.js';
 import { LivingCover } from '../components/LivingCover.js';
 import { longPress } from '../components/longPress.js';
@@ -51,7 +52,9 @@ function Sounding({ audio, radio, saved, editable, onSave, page, onPage, onClose
               <Text numberOfLines={1} style={[ui.artist, { color: color.soft }]}>{track.artist}</Text>
             </Pressable> : <Text numberOfLines={1} style={[ui.artist, { color: color.soft }]}>{track.artist}</Text>}
           </View>
-          {track.live ? null : <IconButton icon="heart" iconSize={19} size={34} selected={saved} disabled={!editable} label={saved ? 'Quitar de favoritos' : 'Añadir a favoritos'} onPress={() => onSave(track)} />}
+          {track.live ? null : <IconButton size={34} selected={saved} disabled={!editable} label={saved ? 'Quitar de favoritos' : 'Añadir a favoritos'} onPress={() => onSave(track)}>
+            <BeatingFavorite key={track.id} saved={saved} tint={saved ? color.accent : color.ink} size={19} />
+          </IconButton>}
           <IconButton icon="more-horizontal" iconSize={19} size={34} label="Opciones de canción" onPress={() => onOptions(track)} />
         </View>
       </Animated.View>

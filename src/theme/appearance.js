@@ -7,8 +7,8 @@ export { palettes };
 export { FolioTheme, useFolioTheme } from './context.js';
 // The glass engine lives in components/LiquidGlass.jsx; these names stay available here for existing screens.
 export {
-  CrystalLens, GlassFill, GlassGroup, GlassPressable, GlassSurface, GlassTarget, GlassTargetContext, InsideGlassContext, ListFill,
-  NATIVE_GLASS, glassRoles, useGlassTier, useNativeGlass, useOnGlass,
+  CrystalLens, EdgeMist, GlassFill, GlassGroup, GlassPressable, GlassSurface, GlassTarget, GlassTargetContext, InsideGlassContext, ListFill,
+  NATIVE_GLASS, glassRoles, seenThrough, useGlassTarget, useGlassTier, useNativeGlass, useSeeingGlass, useWell,
 } from '../components/LiquidGlass.jsx';
 
 /**

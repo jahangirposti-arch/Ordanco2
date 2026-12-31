@@ -1,8 +1,8 @@
 {
   "skills": {
     "animate-expo": {
-      "commit": "8660acef2380863cd8a6f40febd208e4f396d0d2",
-      "computedHash": "a827c4dbec6d7975f9ab86f94df0807ecc84c2976e8f87bfcedc5d1572709d1e",
+      "commit": "3ee2f065beba5b627beba0217d79d17b9c2a8423",
+      "computedHash": "44f81cd344d9e3c152a072bb2a0faac430f5d234ec1e8006b561c9242c82e133",
       "skillPath": "skills/animate-expo/SKILL.md",
       "source": "emilkowalski/skills",
       "sourceType": "github"
@@ -19,6 +19,13 @@
       "computedHash": "fe9e217bed601b54a4a21de28c3022dcda9e1d91233f8ad8abcb72ca11ba5faa",
       "skillPath": "skills/apple-design-react-native/SKILL.md",
       "source": "zhanziyang/react-native-design-engineering-skill",
+      "sourceType": "github"
+    },
+    "choreograph": {
+      "commit": "3ee2f065beba5b627beba0217d79d17b9c2a8423",
+      "computedHash": "0bc806df9290ab6f8f8a8838aecc45583516a92673044d7ea8acaf4106ab25a1",
+      "skillPath": "skills/choreograph/SKILL.md",
+      "source": "emilkowalski/skills",
       "sourceType": "github"
     },
     "eas-app-stores": {
@@ -75,6 +82,13 @@
       "installMode": "copy",
       "skillPath": "plugins/expo/skills/eas-workflows/SKILL.md",
       "source": "expo/skills",
+      "sourceType": "github"
+    },
+    "emil-design-eng": {
+      "commit": "3ee2f065beba5b627beba0217d79d17b9c2a8423",
+      "computedHash": "cfc88d582afa9fc5bce16699a4f7c1cee1728e278cd433e6852f8164650e57ba",
+      "skillPath": "skills/emil-design-eng/SKILL.md",
+      "source": "emilkowalski/skills",
       "sourceType": "github"
     },
     "expo-animation": {
@@ -210,6 +224,13 @@
       "source": "expo/skills",
       "sourceType": "github"
     },
+    "gestures": {
+      "commit": "3ee2f065beba5b627beba0217d79d17b9c2a8423",
+      "computedHash": "4183654d8e9c974c0c830052f8fb96e1cc9b179a648f6e27749419a592d2016f",
+      "skillPath": "skills/gestures/SKILL.md",
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
+    },
     "hig": {
       "commit": "498626005e65783ebe8570a103b2335cf397768c",
       "computedHash": "f836268335044944ff29306e7401ad371792ee238546ad5508fb77b99deb51dd",
@@ -225,6 +246,13 @@
       "ref": "main",
       "skillPath": ".claude/skills/impeccable/SKILL.md",
       "source": "pbakaus/impeccable",
+      "sourceType": "github"
+    },
+    "improve-animations": {
+      "commit": "3ee2f065beba5b627beba0217d79d17b9c2a8423",
+      "computedHash": "07f4fecb0a4b2de6dd90754ce566ed6251536846748c2a7441dd66bc37c50014",
+      "skillPath": "skills/improve-animations/SKILL.md",
+      "source": "emilkowalski/skills",
       "sourceType": "github"
     },
     "improve-react-native-animations": {
@@ -312,6 +340,13 @@
       "installMode": "copy",
       "skillPath": "skills/mobile-ui-elevate/SKILL.md",
       "source": "obatried/mobile-taste",
+      "sourceType": "github"
+    },
+    "motion-ref": {
+      "commit": "55cb00f9b80da3ed904d21c6f4a61a25d54da597",
+      "computedHash": "da61d28718f7bed61f3624f709e8717219e8fdfa0086b7a774259fa86017d0c2",
+      "skillPath": "SKILL.md",
+      "source": "joepUI/motion-ref-skill",
       "sourceType": "github"
     },
     "react-native-animation-vocabulary": {

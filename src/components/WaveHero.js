@@ -84,7 +84,7 @@ export function WaveHero({ fresh, cover, kind, empty, active, layout, nav }) {
   const start = () => (on ? now?.toggle() : nav.playWave(fresh));
 
   function choose() {
-    showMenu('Cómo es tu onda', Object.entries(kinds).map(([id, item]) => ({ icon: item.icon, label: item.label, hint: item.text, active: id === kind, onPress: () => {
+    showMenu('Cómo es tu onda', Object.entries(kinds).map(([id, item]) => ({ icon: item.icon, label: item.label, hint: item.text, chosen: id === kind, onPress: () => {
       if (id === kind) return;
       selection();
       nav.setPreference({ wave: id });

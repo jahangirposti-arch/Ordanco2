@@ -1,0 +1,15 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'fm.folio.glass'
+version = '1.0.0'
+
+android {
+  namespace 'fm.folio.glass'
+}
+
+dependencies {
+  compileOnly 'com.facebook.react:react-android'
+}

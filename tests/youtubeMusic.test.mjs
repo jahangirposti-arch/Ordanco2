@@ -73,7 +73,7 @@ test('album, artist and playlist results become catalog entries', () => {
     columns: [[{ text: 'Artista' }, sep, { text: '5,1 M de suscriptores' }]] })]), 'artists').entries;
   assert.equal(artists[0].id, karan);
   assert.equal(artists[0].name, 'Karan Aujla');
-  assert.equal(artists[0].subscribers, '5,1 M de suscriptores');
+  assert.equal(artists[0].subscribers, '5,1 M de seguidores');
   const playlists = parseSearch(shelf([item({ title: 'Punjabi Hits', thumbnail: cover('list'), browse: { id: 'VLPLpunjabi0001', type: 'MUSIC_PAGE_TYPE_PLAYLIST' },
     columns: [[{ text: 'Lista' }, sep, { text: 'YouTube Music' }, sep, { text: '120 canciones' }]] })]), 'playlists').entries;
   assert.equal(playlists[0].kind, 'playlist');
@@ -119,7 +119,7 @@ test('an artist page gives its top songs, the playlist with all of them, albums 
   }, karan);
   assert.equal(page.creator.name, 'Karan Aujla');
   assert.equal(page.creator.bio, 'Cantante punjabi.');
-  assert.equal(page.creator.subscribers, '5,1 M');
+  assert.equal(page.creator.subscribers, '5,1 M de seguidores');
   assert.deepEqual(page.tracks.map(track => track.id), ['youtube:redEyes0001']);
   assert.equal(page.songsBrowseId, 'VLOLAK5uy_songs00001');
   assert.deepEqual(page.albums.map(album => [album.title, album.artist, album.releaseYear]), [['Making Memories', 'Karan Aujla', 2023], ['Softly', 'Karan Aujla', 2023]]);

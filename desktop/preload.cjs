@@ -13,7 +13,7 @@ contextBridge.exposeInMainWorld('ondarco', {
   files: calls('files', ['info', 'list', 'makeDirectory', 'read', 'write', 'readBytes', 'writeBytes', 'copy', 'remove']),
   database: calls('database', ['open', 'exec', 'run', 'all', 'close']),
   storage: calls('storage', ['keys', 'get', 'set', 'remove']),
-  sync: { ...calls('sync', ['status', 'open', 'close', 'changed', 'answer', 'forget', 'startOver']), onAsk: listen('sync:ask'), onStatus: listen('sync:status') },
+  sync: { ...calls('sync', ['status', 'open', 'close', 'changed', 'answer', 'forget', 'remove', 'startOver']), onAsk: listen('sync:ask'), onStatus: listen('sync:status') },
   disc: { ...calls('disc', ['open', 'close', 'isOpen', 'tell', 'time']), onOpen: listen('disc:open'), onAsk: listen('disc:ask') },
   // A file that was let go on the window: only one that is really on the disk has a place there.
   take: file => {

@@ -34,7 +34,6 @@ test('one request finds the timed lyrics with the same title whose length matche
   assert.equal(requests.length, 1);
   assert.match(requests[0].url, /track_name=Flowers&artist_name=Miley%20Cyrus$/);
   assert.deepEqual(lyrics.lines.map(line => line.text), ['We were good', 'We were gold']);
-  assert.equal(lyrics.source, 'Letra: LRCLIB');
 
   const none = async () => new Response('[]', { status: 200 });
   assert.equal(await getSyncedLyrics({ title: 'Flowers', artist: 'Miley Cyrus' }, { fetchImpl: none }), null);
@@ -43,14 +42,14 @@ test('one request finds the timed lyrics with the same title whose length matche
 });
 
 test('a song has no lyrics only when every source says so; one that fails is a failure', async () => {
-  const timed = { lines: [{ time: 1, text: 'a' }], plain: 'a', source: 'LRCLIB' };
-  const untimed = { lines: [], plain: 'de LRCLIB', source: 'LRCLIB' };
+  const timed = { lines: [{ time: 1, text: 'a' }], plain: 'a' };
+  const untimed = { lines: [], plain: 'sin tiempos' };
   const none = async () => null;
   const down = async () => { throw new Error('sin red'); };
   assert.equal(await findLyrics({ timed: async () => timed, plain: () => assert.fail('timed lyrics need no other source') }), timed);
-  assert.deepEqual(await findLyrics({ timed: none, plain: async () => ({ text: 'texto', source: 'Catálogo' }) }), { lines: [], plain: 'texto', source: 'Catálogo' });
+  assert.deepEqual(await findLyrics({ timed: none, plain: async () => ({ text: 'texto' }) }), { lines: [], plain: 'texto' });
   // What one source has is shown even if the other could not be asked.
-  assert.deepEqual(await findLyrics({ timed: down, plain: async () => ({ text: 'texto' }) }), { lines: [], plain: 'texto', source: undefined });
+  assert.deepEqual(await findLyrics({ timed: down, plain: async () => ({ text: 'texto' }) }), { lines: [], plain: 'texto' });
   assert.equal(await findLyrics({ timed: async () => untimed, plain: down }), untimed);
   assert.equal(await findLyrics({ timed: none, plain: none }), null);
   await assert.rejects(findLyrics({ timed: down, plain: none }), /sin red/);

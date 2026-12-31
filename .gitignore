@@ -30,6 +30,9 @@ credentials/
 *.p12
 *.mobileprovision
 
+# Claude Code: its skills and settings stay on this computer
+.claude/
+
 # OS / editor
 .DS_Store
 Thumbs.db

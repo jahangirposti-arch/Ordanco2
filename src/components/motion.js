@@ -1,10 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
-import Feather from '@expo/vector-icons/Feather';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
-  cancelAnimation, FadeIn, FadeInLeft, FadeInRight, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming,
+  cancelAnimation, FadeIn, FadeInLeft, FadeInRight, useAnimatedStyle, useSharedValue, withSpring, withTiming,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useFolioTheme } from '../theme/appearance.js';
@@ -12,11 +10,6 @@ import { curves, durations, motion, springs } from '../theme/tokens.js';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const screenEntry = FadeIn.duration(durations.fast);
-const favoriteTransition = {
-  transitionProperty: 'transform',
-  transitionDuration: 145,
-  transitionTimingFunction: motion.cssEaseOut,
-};
 const pulse = {
   animationName: { from: { opacity: .55 }, to: { opacity: 1 } },
   animationDuration: 850,
@@ -26,7 +19,7 @@ const pulse = {
 };
 const backdropTransition = {
   transitionProperty: 'backgroundColor',
-  transitionDuration: 180,
+  transitionDuration: durations.base,
   transitionTimingFunction: motion.cssEaseOut,
 };
 const pressTiming = { duration: durations.press, easing: curves.easeOut };
@@ -99,35 +92,6 @@ export function PressableScale({ style, children, scaleTo = 0.97, disabled, onPr
   );
 }
 
-export function FavoriteIcon({ saved, tint, size = 22 }) {
-  const { color, reduceMotion } = useFolioTheme();
-  return (
-    <Animated.View accessible={false}
-      style={[{ transform: [{ scale: saved && !reduceMotion ? 1.1 : 1 }] }, !reduceMotion && favoriteTransition]}>
-      {saved ? <FontAwesome name="heart" size={size} color={tint || color.accent} />
-        : <Feather name="heart" size={size} color={tint || color.soft} />}
-    </Animated.View>
-  );
-}
-
-/**
- * The favourite of Now Playing: the heart beats once when the song is saved. Give it the song as `key`, so that a new
- * song that was already saved does not beat.
- */
-export function BeatingFavorite(props) {
-  const { reduceMotion } = useFolioTheme();
-  const { saved } = props;
-  const beat = useSharedValue(1);
-  const before = useRef(saved);
-  useEffect(() => {
-    if (before.current === saved) return;
-    before.current = saved;
-    if (saved && !reduceMotion) beat.set(withSequence(withTiming(1.32, { duration: 110, easing: curves.easeOut }), withSpring(1, springs.snap)));
-  }, [beat, reduceMotion, saved]);
-  const beating = useAnimatedStyle(() => ({ transform: [{ scale: beat.get() }] }));
-  return <Animated.View style={beating}><FavoriteIcon {...props} /></Animated.View>;
-}
-
 export function PulseSkeleton({ children, style }) {
   const { reduceMotion } = useFolioTheme();
   return <Animated.View accessible={false} style={[style, !reduceMotion && pulse]}>{children}</Animated.View>;
@@ -154,7 +118,7 @@ export function SwipeHandle({ direction, onSwipe, children }) {
       if (successful && (event.translationY * sign > 36 || event.velocityY * sign > 520)) scheduleOnRN(onSwipe);
     })
     .onFinalize(event => {
-      offset.set(reduceMotion ? 0 : withSpring(0, { ...springs.snap, duration: 300, velocity: event.velocityY * .22 }));
+      offset.set(reduceMotion ? 0 : withSpring(0, { ...springs.sheet, velocity: event.velocityY * .22 }));
     }), [sign, reduceMotion, offset, onSwipe]);
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: offset.get() }] }));
   return (

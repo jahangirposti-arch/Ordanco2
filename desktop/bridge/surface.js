@@ -27,6 +27,9 @@ const rules = `
   [data-row] { transition: background-color 120ms ease-out; }
   [data-row]:hover { background-color: rgba(128, 146, 142, .14); }
   [data-song] { scroll-margin: 72px 0 112px; }
+  /* The window from one theme to another (src/app/themeFade.web.js): the page goes on answering meanwhile. */
+  ::view-transition { pointer-events: none; }
+  ::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 260ms; animation-timing-function: ease; }
   /* Songs carried with the mouse: what can take them says so, and the one under the pointer more (src/desk/songDrag.js). */
   [data-carrying], [data-carrying] * { cursor: grabbing !important; }
   [data-carrying] [data-row]:hover { background-color: transparent; }
@@ -63,7 +66,7 @@ const rules = `
   /* What a row can do comes out when the pointer is on it. */
   [data-onhover] { opacity: 0; transition: opacity 120ms ease-out; }
   [data-row]:hover [data-onhover], [data-onhover]:focus-within { opacity: 1; }
-  /* Modo sala, while nobody touches anything: only what sounds is left (src/playback/DriveMode.web.js). */
+  /* Modo sala, while nobody touches anything: only what sounds is left (src/playback/RoomMode.web.js). */
   [data-quiet], [data-quiet] * { cursor: none !important; }
   [data-edge]::after { content: ''; position: absolute; top: 12px; bottom: 12px; right: 1px; width: 2px; border-radius: 2px; background: rgba(128, 146, 142, .8); opacity: 0; transition: opacity 140ms ease-out; }
   [data-edge]:hover::after { opacity: 1; }

@@ -22,8 +22,6 @@ const searchTab = tabs.find(item => item.id === 'search');
 export { tabs };
 
 const tabSpring = { ...springs.snap, duration: durations.emphasis };
-// What an icon does when it is chosen, and a round button when it is let go.
-const hopping = { duration: 420, dampingRatio: .48 };
 
 /** The Ondarco lockup: the mark and the wordmark, both drawn from the logo and set in the ink of the theme. */
 export function Brand({ markOnly = false }) {
@@ -63,7 +61,7 @@ function DockIcon({ symbol, selected, pressed, size, index = 0, count = 1, lens 
     const becameSelected = selected && !selectedBefore.current;
     selectedBefore.current = selected;
     if (reduceMotion) hop.set(1);
-    else if (becameSelected) hop.set(withSequence(withTiming(.8, { duration: durations.press, easing: curves.easeOut }), withSpring(1, hopping)));
+    else if (becameSelected) hop.set(withSequence(withTiming(.8, { duration: durations.press, easing: curves.easeOut }), withSpring(1, springs.hop)));
     else if (!selected) hop.set(withSpring(1, tabSpring));
   }, [hop, reduceMotion, selected]);
   const direction = I18nManager.isRTL ? -1 : 1;
@@ -214,7 +212,7 @@ export function TabCircle({ symbol, label, selected = false, role = 'button', si
   const swells = Boolean(hold) && !reduceMotion;
   return (
     <Pressable accessibilityRole={role} {...named(label)} accessibilityState={{ selected }} onPress={onPress}
-      onPressIn={swells ? () => hold.set(withSpring(1, springs.press)) : undefined} onPressOut={swells ? () => hold.set(withSpring(0, hopping)) : undefined}
+      onPressIn={swells ? () => hold.set(withSpring(1, springs.press)) : undefined} onPressOut={swells ? () => hold.set(withSpring(0, springs.hop)) : undefined}
       style={({ pressed }) => [StyleSheet.absoluteFill, ui.center, pressed && !swells && styles.pressed]}>
       <Animated.View pointerEvents="none" style={iconStyle}><DockIcon symbol={symbol} selected={selected} pressed={false} size={size} /></Animated.View>
     </Pressable>

@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAudioPlayer } from 'expo-audio';
 import { clipOf } from '../library/discoverFeed.js';
-import { youtubeVideoId } from '../services/youtubeData.js';
+import { asHeard } from '../services/songVersions.js';
+import { soundingVideoId } from '../services/youtubeData.js';
 import { forgetAudioLink } from '../services/youtubePlayback.js';
 import { chorusParts, replayedPart } from './chorusParts.js';
 import { mayHaveLyrics } from './lyricLines.js';
@@ -18,7 +19,7 @@ async function findClip(client, track, duration) {
   const lyrics = mayHaveLyrics(track) ? await client.fetchQuery(lyricsOptions(track, duration || undefined)).catch(() => null) : null;
   const sung = chorusParts(lyrics?.lines ?? [], track.title);
   if (sung.length) return clipOf(sung, duration);
-  const videoId = youtubeVideoId(track);
+  const videoId = soundingVideoId(track);
   const moments = videoId ? await client.fetchQuery(mostReplayedQuery(videoId)).catch(() => null) : null;
   return clipOf(moments ? replayedPart(moments) : [], duration);
 }
@@ -36,7 +37,7 @@ export function usePreviews({ volume, quality, even, lean }) {
     return { setting, previews: createPreviews({
       players: [one, other],
       resolve: (track, signal) => resolveSource(track, signal, { localTracks: [], audioQuality: setting.quality }),
-      findClip: (track, duration) => findClip(client, track, duration),
+      findClip: (track, duration) => findClip(client, asHeard(track), duration),
       gainOf: loudness => normalizedGain(loudness, setting.even),
       forget: forgetAudioLink,
     }) };

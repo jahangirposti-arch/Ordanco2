@@ -1,7 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { keepCover } from '../../library/videoThumbnails.js';
-import { getYouTubeAudio } from '../../services/youtubeAudio.js';
+import { asHeard, dropHeard, findHeard, learnAlbum, soundOf } from '../../services/songVersions.js';
+import { getYouTubeAudio, keepsToVisiblePlayer } from '../../services/youtubeAudio.js';
 import { youtubeVideoId } from '../../services/youtubeData.js';
 import { cleanYouTubeCredit } from '../../services/youtubeCredit.js';
 import { catalogHealth } from '../../services/youtubeHealth.js';
@@ -12,7 +13,8 @@ import { isDeezerOffset, searchDeezer } from './deezer.js';
 
 /**
  * YouTube Music as a catalog: search songs, albums, artists and playlists, open albums and artists, and play
- * the audio of each song directly by its video, in the background and on the lock screen.
+ * the audio of each song directly by its video, in the background and on the lock screen. What sounds is the song
+ * of the record, also when the catalogue gives it by its music video (songVersions.js).
  * Personal use only: YouTube's terms do not allow third-party audio playback.
  */
 const storageKey = 'folio.youtube.tracks.v1';
@@ -56,7 +58,7 @@ function keep(track) {
 
 /** Remembers these songs, and gives them back with the covers they are known by: those are the ones to show and to play. */
 export function rememberYouTubeTracks(tracks) {
-  const kept = tracks.map(track => (youtubeVideoId(track) && track.title ? keep(track) : track));
+  const kept = tracks.map(track => (youtubeVideoId(track) && track.title ? asHeard(keep(track)) : track));
   forgetOldest();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
@@ -92,6 +94,24 @@ function audioFor(videoId, signal) {
     format: source.format?.replace(/^YouTube · /, ''),
     fallbackFormat: source.fallbackFormat?.replace(/^YouTube · /, ''),
   }));
+}
+
+/** A song with what the device knows of it, for one that comes from the library with less. */
+const withKnown = track => ({ ...known.get(track.id), ...track });
+
+/** The audio of a song: the one of its record, and the one of its video when there is no other or it is no longer there. */
+async function audioOf(track, signal) {
+  const own = youtubeVideoId(track);
+  await loadKnown();
+  const heard = await findHeard(withKnown(track), { signal });
+  if (heard === own) return audioFor(own, signal);
+  try {
+    return await audioFor(heard, signal);
+  } catch (error) {
+    if (signal?.aborted || !error?.videoGone) throw error;
+    dropHeard(track);
+    return audioFor(own, signal);
+  }
 }
 
 const firstPage = offset => !offset;
@@ -166,6 +186,8 @@ export const youtubeMusicProvider = Object.freeze({
   },
   async collectionTracks(id, signal, offset = 0) {
     const page = await getCollectionPage(id, { signal, continuation: firstPage(offset) ? undefined : offset });
+    // Not waited for: the page is shown, and a song that is played before it is known waits for it.
+    learnAlbum(page.audioList, page.tracks);
     return { tracks: await remembered(page.tracks), nextOffset: page.continuation };
   },
   async getCollection(id, signal) {
@@ -203,8 +225,11 @@ export const youtubeMusicProvider = Object.freeze({
   },
   /** Songs that follow `videoId` on YouTube Music's radio, without the song itself. */
   async radio(videoId, { signal } = {}) {
-    const songs = await getRadio(videoId, { signal });
-    return (await remembered(songs)).filter(song => song.externalId !== videoId);
+    await loadKnown();
+    // The radio of a video is made of videos, and the one of the song of its record, of songs.
+    const seed = await findHeard(withKnown({ id: 'youtube:' + videoId }), { signal });
+    const songs = await getRadio(seed, { signal });
+    return (await remembered(songs)).filter(song => song.externalId !== videoId && song.externalId !== seed);
   },
   /** The YouTube Music song for a track from another catalog, to start its radio. */
   async findSong(track, { signal } = {}) {
@@ -214,7 +239,7 @@ export const youtubeMusicProvider = Object.freeze({
   /** Those of these songs that the device remembers. */
   async recall(ids) {
     await loadKnown();
-    return ids.flatMap(id => known.get(id) ?? []);
+    return ids.flatMap(id => (known.has(id) ? asHeard(known.get(id)) : []));
   },
   /** With `all`, every song: the ones there was no time for are pending, and those that are not in the answer do not exist. */
   async getTracks(ids, signal, { all = false } = {}) {
@@ -253,8 +278,8 @@ export const youtubeMusicProvider = Object.freeze({
   preparePlayback(track) {
     const videoId = youtubeVideoId(track);
     if (!videoId || prepared.get(videoId)?.at > Date.now() - preparedLifetime) return prepared.get(videoId)?.source ?? Promise.resolve(null);
-    const source = audioFor(videoId);
-    prepared.set(videoId, { at: Date.now(), source });
+    const source = audioOf(track);
+    prepared.set(videoId, { at: Date.now(), source, video: soundOf(track) === 'video' });
     source.catch(() => { if (prepared.get(videoId)?.source === source) prepared.delete(videoId); });
     return source;
   },
@@ -263,10 +288,11 @@ export const youtubeMusicProvider = Object.freeze({
     if (!videoId) throw Object.assign(new Error('Esta canción no tiene un identificador válido.'), { name: 'PlaybackUnavailableError' });
     const ready = prepared.get(videoId);
     prepared.delete(videoId);
-    if (ready && ready.at > Date.now() - preparedLifetime) {
+    // Not the one that was ready if the listener wants now the other recording of the song.
+    if (ready && ready.at > Date.now() - preparedLifetime && ready.video === (soundOf(track) === 'video') && !keepsToVisiblePlayer()) {
       const source = await ready.source.catch(() => null);
       if (source) return source;
     }
-    return audioFor(videoId, signal);
+    return audioOf(track, signal);
   },
 });

@@ -1,7 +1,8 @@
 import { withRequestTimeout } from '../catalog/requestTimeout.js';
+import { audienceText, ownerName, plainAbout, plainTitle } from '../catalog/unbranded.js';
 import { hasLifeline, lifeline, refreshLifeline } from './lifeline.js';
 import { learnVisitorIdentity, visitorIdentity } from './youtubeAudio.js';
-import { isVideoId, rankYouTubeVideos } from './youtubeData.js';
+import { isOfRecord, isVideoId, rankYouTubeVideos } from './youtubeData.js';
 import { cleanYouTubeCredit } from './youtubeCredit.js';
 import { throughGate } from './youtubeGate.js';
 import { catalogHealth, pageHealth } from './youtubeHealth.js';
@@ -90,7 +91,7 @@ const isRefusal = error => error?.name === 'SyntaxError' || (error?.name === 'Yo
 
 /** POST one youtubei endpoint as YouTube Music's web player. If it refuses who the app says it is, the app finds out who to be and asks again. */
 export async function musicRequest(endpoint, body, { signal, fetchImpl = defaultFetch, region = deviceRegion() } = {}) {
-  if (catalogHealth.resting) throw new YouTubeMusicError('El catálogo principal no responde.', 503);
+  if (catalogHealth.resting) throw new YouTubeMusicError('El catálogo no responde.', 503);
   const version = musicVersion();
   try {
     return await askMusic(endpoint, body, { signal, fetchImpl, region, version });
@@ -292,8 +293,9 @@ export function albumFromItem(item) {
 
 function artistEntry({ id, name, details, cover }) {
   if (!/^UC[\w-]{10,}$/.test(id ?? '') || !name) return null;
+  // How many hear them.
   const subscribers = segments(details).map(join).find(text => /\d/.test(text) && !yearPattern.test(text));
-  return { id, providerId: 'youtube', name, subscribers, ...artworkFrom(cover), creditUrl: 'https://music.youtube.com/channel/' + id };
+  return { id, providerId: 'youtube', name, subscribers: audienceText(subscribers), ...artworkFrom(cover), creditUrl: 'https://music.youtube.com/channel/' + id };
 }
 
 export function artistFromItem(item) {
@@ -308,7 +310,7 @@ export function playlistFromItem(item) {
   if (!/^VL[\w-]{10,}$/.test(id ?? '') || !title) return null;
   const parts = segments(columns.slice(1).flat());
   const author = parts.find(part => part.some(isArtistRun)) ?? parts.find(part => !/\d/.test(join(part)));
-  return { id, providerId: 'youtube', kind: 'playlist', title, artist: author ? cleanYouTubeCredit(join(author)) : undefined, description: '', ...artworkFrom(item.thumbnail),
+  return { id, providerId: 'youtube', kind: 'playlist', title: plainTitle(title), artist: author ? ownerName(cleanYouTubeCredit(join(author))) : undefined, description: '', ...artworkFrom(item.thumbnail),
     creditUrl: 'https://music.youtube.com/playlist?list=' + id.slice(2) };
 }
 
@@ -358,23 +360,26 @@ export async function searchYouTubePage(query, { signal, fetchImpl = defaultFetc
 export function parseCollectionPage(data, id) {
   const header = findFirst(data, 'musicResponsiveHeaderRenderer') ?? findFirst(data, 'musicDetailHeaderRenderer')
     ?? findFirst(data, 'musicEditablePlaylistDetailHeaderRenderer');
-  const title = plain(header?.title);
+  const album = id.startsWith('MPRE');
+  const title = album ? plain(header?.title) : plainTitle(plain(header?.title));
   const headerRuns = [...runsOf(header?.straplineTextOne), ...runsOf(header?.subtitle)];
   const artistRun = headerRuns.find(isArtistRun);
   const year = runsOf(header?.subtitle).map(run => run.text.trim()).find(text => yearPattern.test(text));
   const covers = artworkFrom(header?.thumbnail);
-  const album = id.startsWith('MPRE');
-  const artist = artistRun?.text ?? (plain(header?.straplineTextOne) || undefined);
-  const description = plain(findFirst(header?.description, 'description') ?? header?.description) || '';
+  const credit = artistRun?.text ?? (plain(header?.straplineTextOne) || undefined);
+  const artist = album ? credit : ownerName(credit);
+  const description = plainAbout(plain(findFirst(header?.description, 'description') ?? header?.description) || '');
   const context = { artist, creatorId: artistRun ? browseOf(artistRun).browseId : undefined, album: album ? title : undefined,
     albumId: album ? id : undefined, covers: covers.artworkUrl ? covers : undefined };
   const tracks = uniqueById(collect(data, 'musicResponsiveListItemRenderer').map(item => songFromItem(item, context)));
+  // The album as audio: its rows play the videos of its songs, but all of them name the list that has the songs of the record.
+  const audioList = album ? collect(collect(data, 'musicShelfRenderer'), 'playlistId').find(value => /^OLAK5uy_[\w-]+$/.test(value)) : undefined;
   const collection = title ? {
     id, providerId: 'youtube', kind: album ? 'album' : 'playlist', title, artist, creatorId: context.creatorId,
     releaseYear: year ? Number(year) : undefined, description, ...covers, trackCount: tracks.length || undefined,
     creditUrl: album ? 'https://music.youtube.com/browse/' + id : 'https://music.youtube.com/playlist?list=' + id.replace(/^VL/, ''),
   } : null;
-  return { collection, tracks, continuation: continuationOf(data) };
+  return { collection, tracks, continuation: continuationOf(data), audioList };
 }
 
 /** Songs of a playlist continuation page. */
@@ -394,7 +399,7 @@ export function parseArtistPage(data, id) {
   const name = plain(header?.title);
   const creator = name ? {
     id, providerId: 'youtube', name, bio: plain(header?.description) || undefined,
-    subscribers: plain(header?.monthlyListenerCount) || plain(findFirst(header, 'subscriberCountText')) || undefined,
+    subscribers: audienceText(plain(header?.monthlyListenerCount)) || audienceText(plain(findFirst(header, 'subscriberCountText')), 'seguidores') || undefined,
     ...artworkFrom(header?.foregroundThumbnail ?? header?.thumbnail), creditUrl: 'https://music.youtube.com/channel/' + id,
   } : null;
   const shelves = collect(data, 'musicShelfRenderer');
@@ -491,7 +496,10 @@ export async function findOnYouTubeMusic(track, options) {
     }
     const entries = [songs, videos].flatMap(result => (result.status === 'fulfilled' ? result.value.entries : []));
     const exact = songs.status === 'fulfilled' ? songs.value.entries.filter(song => isSameSong(track, song)) : [];
-    return [...new Set([...exact.map(song => song.externalId), ...rankYouTubeVideos(track, entries.map(asUpload))])];
+    const ranked = rankYouTubeVideos(track, entries.map(asUpload));
+    // A song of the record goes before any video, which may have more than the song: people talking, a story, a pause.
+    const ofRecord = new Set(entries.filter(isOfRecord).map(song => song.externalId));
+    return [...new Set([...exact.map(song => song.externalId), ...ranked.filter(id => ofRecord.has(id)), ...ranked])];
   }
   const found = await search(`${track.title} ${artist}`);
   if (found.length || options?.signal?.aborted) return found;
@@ -556,9 +564,9 @@ export function entryFromCard(card) {
     if (type === 'MUSIC_PAGE_TYPE_ALBUM' || browse.browseId.startsWith('MPRE')) return albumEntry({ id: browse.browseId, title, details, cover });
     if (type === 'MUSIC_PAGE_TYPE_ARTIST' || /^UC[\w-]{10,}$/.test(browse.browseId)) return artistEntry({ id: browse.browseId, name: title, details, cover });
     if (/^VL[\w-]{10,}$/.test(browse.browseId) && title) {
-      // "Playlist • YouTube Music" or the artists it mixes; the type word itself is not a credit.
+      // "Playlist • YouTube Music" or the artists it mixes; neither the type word nor the service is a credit.
       const credit = segments(details).map(join).filter(text => !/^(?:playlist|lista|mix)$/i.test(text)).join(' · ');
-      return { id: browse.browseId, providerId: 'youtube', kind: 'playlist', title, artist: credit ? cleanYouTubeCredit(credit) : undefined, description: '',
+      return { id: browse.browseId, providerId: 'youtube', kind: 'playlist', title: plainTitle(title), artist: credit ? ownerName(cleanYouTubeCredit(credit)) : undefined, description: '',
         ...artworkFrom(cover), creditUrl: 'https://music.youtube.com/playlist?list=' + browse.browseId.slice(2) };
     }
     return null;
@@ -583,7 +591,7 @@ function shelfEntry(item) {
 /** Every titled carousel of a page ("Selecciones rápidas", "Últimos lanzamientos"…) with its entries. */
 export function parseShelves(data) {
   return collect(data, 'musicCarouselShelfRenderer').map(shelf => {
-    const title = plain(shelf.header?.musicCarouselShelfBasicHeaderRenderer?.title);
+    const title = plainTitle(plain(shelf.header?.musicCarouselShelfBasicHeaderRenderer?.title));
     const entries = uniqueById((shelf.contents ?? []).map(shelfEntry));
     return title && entries.length ? { title, entries } : null;
   }).filter(Boolean);

@@ -227,7 +227,7 @@ export const DiscoverScreen = React.memo(function DiscoverScreen({ library, layo
           </View>
           <View style={beside && styles.grow}>
             {beside && explores ? <GenreTiles items={moods.slice(0, genreColumns(sideLayout) * 3).map(mood => ({ id: mood.browseId + mood.params, title: mood.title }))}
-              layout={sideLayout} onOpen={at => nav.openShelves(moods[at])} /> : <ShortcutGrid entries={quickPicks} layout={sideLayout} nav={nav} />}
+              layout={sideLayout} onOpen={at => nav.openShelves({ ...moods[at], look: at })} /> : <ShortcutGrid entries={quickPicks} layout={sideLayout} nav={nav} />}
           </View>
         </View>
 

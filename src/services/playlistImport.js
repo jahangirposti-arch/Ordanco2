@@ -1,4 +1,5 @@
 import { withRequestTimeout } from '../catalog/requestTimeout.js';
+import { plainTitle } from '../catalog/unbranded.js';
 import { getCollectionPage } from './youtubeMusic.js';
 
 /**
@@ -48,14 +49,14 @@ export function importFailure(error) {
 export async function readSpotify({ kind, id }, { signal, fetchImpl = (...args) => globalThis.fetch(...args) } = {}) {
   const html = await withRequestTimeout(signal, 15_000, async deadline => {
     const response = await fetchImpl(`https://open.spotify.com/embed/${kind}/${id}`, { headers: { 'User-Agent': browserAgent, 'Accept-Language': 'es-ES,es;q=0.9' }, signal: deadline });
-    if (!response.ok) throw new Error(response.status === 404 ? 'No existe esa playlist de Spotify o es privada.' : 'Spotify no respondió.');
+    if (!response.ok) throw new Error(response.status === 404 ? 'Esa playlist no existe o es privada.' : 'La página de esa playlist no respondió. Inténtalo en un momento.');
     return response.text();
   });
   const data = /<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/.exec(html)?.[1];
   const entity = data ? JSON.parse(data)?.props?.pageProps?.state?.data?.entity : null;
-  if (!entity?.trackList?.length) throw new Error('No se pudo leer la playlist de Spotify. Comprueba que es pública.');
+  if (!entity?.trackList?.length) throw new Error('No se pudo leer esa playlist. Comprueba que es pública.');
   return {
-    title: entity.name || entity.title || 'Playlist de Spotify',
+    title: plainTitle(entity.name || entity.title || 'Playlist importada'),
     songs: entity.trackList.filter(item => item?.title).slice(0, maxSongs).map(item => ({
       title: plainSpotifyTitle(item.title), artist: item.subtitle ?? '', duration: Number(item.duration) > 0 ? Math.round(item.duration / 1000) : undefined,
     })),
@@ -68,7 +69,7 @@ export async function readSpotify({ kind, id }, { signal, fetchImpl = (...args) 
  */
 export async function readPlaylist(link, { signal, onProgress } = {}) {
   const target = parsePlaylistLink(link);
-  if (!target) throw new Error('Pega el enlace de una playlist o un álbum compatible, por ejemplo de Spotify.');
+  if (!target) throw new Error('Pega el enlace de una playlist o un álbum compatible.');
   if (target.source === 'spotify') return readSpotify(target, { signal });
   const first = await getCollectionPage(target.id, { signal });
   const tracks = [...first.tracks];

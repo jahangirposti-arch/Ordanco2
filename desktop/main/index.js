@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, net, protocol, screen, session, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, net, protocol, safeStorage, screen, session, shell } from 'electron';
 import { createDatabases } from './database.js';
 import { createDisc, discPages, discPolicy } from './disc.js';
 import { answerEmbed, embedOrigin, embedPage, embedScheme } from './embed.js';
@@ -67,6 +67,12 @@ let disc;
 const reopening = createPatience([600, 3000, 15_000, 60_000], 5 * 60_000);
 // Whether it was Modo sala that took the whole screen, and not the listener.
 let widened = false;
+
+/** What only this user, on this computer, can read again (DPAPI): the keys of the phones. */
+const vault = {
+  close: async text => (await safeStorage.encryptStringAsync(text)).toString('base64'),
+  open: async closed => (await safeStorage.decryptStringAsync(Buffer.from(closed, 'base64'))).result,
+};
 
 const isColour = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 const linkIn = values => values.find(value => value.startsWith(linkScheme)) ?? null;
@@ -313,7 +319,7 @@ else {
     Menu.setApplicationMenu(null);
     databases = createDatabases(join(library, 'databases'));
     // The one for trying things out is only seen from this computer: nobody has to be asked to let it through.
-    sync = createSync({ preferences, root: join(library, 'files'), send, address: app.isPackaged ? '0.0.0.0' : '127.0.0.1' });
+    sync = createSync({ preferences, vault, root: join(library, 'files'), send, address: app.isPackaged ? '0.0.0.0' : '127.0.0.1' });
     sync.start();
     disc = createDisc({ preferences, logo, send, show, window: () => window });
     taskbar = createTaskbar({ logo, window: () => window, show, quit, send: command => send('command', command), openDisc: disc.open });

@@ -1,8 +1,10 @@
 import { askDeezer } from '../../services/deezerService.js';
-import { isSameRecording } from '../../services/recordingMatch.js';
+import { isSameRecording, isrcCode, matchKey } from '../../services/recordingMatch.js';
 import { isSameSong } from '../../services/youtubeMusic.js';
+import { splitTitle } from '../cleanTitle.js';
 import { hasAlternateVersionLabel } from '../recordingVersions.js';
 import { remotePlaceholder } from '../remoteCatalog.js';
+import { audienceText, ownerName, plainAbout, plainTitle } from '../unbranded.js';
 
 /**
  * Deezer as a catalogue: the reserve of YouTube Music, which answers in its place when that one does not (youtubeMusic.js).
@@ -57,22 +59,22 @@ function albumOf(raw, artist = raw?.artist) {
 function playlistOf(raw) {
   const title = text(raw?.title);
   if (!Number.isSafeInteger(raw?.id) || !title) return null;
-  return { id: 'deezer:playlist:' + raw.id, providerId: 'deezer', kind: 'playlist', title, artist: text(raw.user?.name ?? raw.creator?.name) || undefined,
-    trackCount: raw.nb_tracks || undefined, description: text(raw.description), ...pictures(raw, 'picture') };
+  return { id: 'deezer:playlist:' + raw.id, providerId: 'deezer', kind: 'playlist', title: plainTitle(title), artist: ownerName(text(raw.user?.name ?? raw.creator?.name)) || undefined,
+    trackCount: raw.nb_tracks || undefined, description: plainAbout(text(raw.description)), ...pictures(raw, 'picture') };
 }
 
 function artistOf(raw) {
   const name = text(raw?.name);
   const id = artistId(raw);
   if (!id || !name) return null;
-  return { id, providerId: 'deezer', name, subscribers: raw.nb_fan > 0 ? `${compact.format(raw.nb_fan)} fans` : undefined, ...pictures(raw, 'picture') };
+  return { id, providerId: 'deezer', name, subscribers: raw.nb_fan > 0 ? audienceText(`${compact.format(raw.nb_fan)} seguidores`) : undefined, ...pictures(raw, 'picture') };
 }
 
 /** One page of a list, and where the next one starts. */
 async function page(path, read, offset, options) {
   const from = offsetOf(offset);
   const data = await askDeezer(`${path}${path.includes('?') ? '&' : '?'}limit=${pageSize}&index=${from}`, options);
-  if (!Array.isArray(data?.data)) throw new Error('Deezer ha devuelto una respuesta incompleta.');
+  if (!Array.isArray(data?.data)) throw new Error('El catálogo ha devuelto una respuesta incompleta.');
   return { entries: all(data.data.map(entry => read(entry))), nextOffset: data.next ? 'deezer:' + (from + pageSize) : null };
 }
 
@@ -113,9 +115,41 @@ export async function deezerExcerpt(track, { signal, fetchImpl } = {}) {
   return /^https:\/\/[\w.-]+\.dzcdn\.net\//.test(uri) ? { uri, format: 'Fragmento de 30 s' } : null;
 }
 
+// Another cut of a song has another code, and nothing of this can be said of it.
+const sameCut = (track, song) => !(track.duration > 0 && song.duration > 0) || Math.abs(track.duration - song.duration) <= 4;
+// "Thriller" and "Thriller (Super Deluxe Edition)" are the same record, and not a collection of successes that has the song too.
+const albumKey = title => matchKey(splitTitle(title).name);
+const onRecordOf = (track, title) => !track.album || albumKey(track.album) === albumKey(title);
+const dayOf = value => (/^[1-9]\d{3}-(?!00)\d{2}-(?!00)\d{2}$/.test(value ?? '') ? value : undefined);
+
+/**
+ * What the record of a song says and its entry in the catalogue does not: the code of the recording, the album, the day it came out,
+ * the label, the genre and the tempo. Null when that same recording is not there; and when it is, but in another record, nothing is
+ * said of that one.
+ */
+export async function deezerFacts(track, options = {}) {
+  const missing = error => { if (error?.status === 404) return null; throw error; };
+  const own = songIds.exec(track?.id ?? '')?.[1];
+  const code = isrcCode(track?.isrc);
+  let raw = own ? await askDeezer('track/' + own, options) : code ? await askDeezer('track/isrc:' + code, options).catch(missing) : null;
+  if (!raw) {
+    const found = (await searchDeezer('songs', `${track.title} ${track.primaryArtist || track.artist}`, options)).entries.filter(entry => sameCut(track, entry));
+    const same = sameAs(track, found.filter(entry => onRecordOf(track, entry.album))) ?? sameAs(track, found);
+    if (!same) return null;
+    raw = await askDeezer('track/' + same.externalId, options);
+  }
+  const album = Number.isSafeInteger(raw.album?.id) ? await askDeezer('album/' + raw.album.id, options).catch(() => null) : null;
+  const genres = (Array.isArray(album?.genres?.data) ? album.genres.data : []).map(genre => text(genre?.name)).filter(Boolean);
+  const title = text(album?.title ?? raw.album?.title);
+  return {
+    isrc: isrcCode(raw.isrc) ?? undefined, genres: genres.length ? genres : undefined, tempo: raw.bpm > 0 ? Math.round(raw.bpm) : undefined,
+    ...(onRecordOf(track, title) ? { album: title || undefined, releaseDate: dayOf(raw.release_date) ?? dayOf(album?.release_date), label: text(album?.label) || undefined } : {}),
+  };
+}
+
 export const deezerProvider = Object.freeze({
   id: 'deezer',
-  name: 'Deezer',
+  name: 'Catálogo',
   searchTimeout: 12_000,
   capabilities: Object.freeze({
     playback: true, backgroundPlayback: true, downloads: false, streaming: true, search: true, artists: true, albums: true, playlists: true, artistRecommendations: true,

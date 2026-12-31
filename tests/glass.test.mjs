@@ -12,15 +12,17 @@ const glassCode = compile('../src/components/LiquidGlass.jsx');
 
 const palette = {
   wash: '#222', elevated: '#fff', glass: '#333', lineStrong: '#444', glassEdge: '#555', glassHighlight: '#666', glassVeil: '#7778',
-  glassClearVeil: '#0003', faint: '#aaa', glassSurface: '#1d1d1df0', glassStroke: '#ffffff24', glassDense: '#19171680',
-  listFill: '#ffffff0f',
+  faint: '#aaa', glassSurface: '#1d1d1df0', glassStroke: '#ffffff24', glassDense: '#19171680',
+  listFill: '#ffffff0f', paper: '#111', glassTint: '#123', glassRim: '#eee', glassShadow: '0 1px 2px #000',
 };
+const optics = Object.fromEntries(['floating', 'regular', 'clear', 'dialog', 'drop'].map((name, index) => [name, { blur: index, veil: index / 10, shine: 1 }]));
 
 /**
  * Load the glass engine for a platform. `api` and `available` are what expo-glass-effect reports (both true on iOS 26).
- * `target` is the Android blur target the context provides; `inside` whether the tree is already within glass.
+ * `level` is what the glass module of Android reports (2 on Android 13, 1 on 12, 0 before), `target` what the context says is behind
+ * the glass and `inside` whether the tree is already within glass.
  */
-function load(os, { api = false, available = false, version, theme = {}, target = null, inside = false, throws = false } = {}) {
+function load(os, { api = false, available = false, level = 0, theme = {}, target = null, inside = false, throws = false } = {}) {
   const exports = {};
   const contexts = [];
   const values = new Map();
@@ -30,19 +32,22 @@ function load(os, { api = false, available = false, version, theme = {}, target 
       createContext: initial => { const context = { initial, Provider: 'Provider' + contexts.length }; contexts.push(context); return context; },
       use: context => values.has(context) ? values.get(context) : context.initial,
       createElement: (type, props, ...children) => ({ type, props: props ?? {}, children: children.length > 1 ? children : children[0] }),
-      Fragment: 'Fragment',
+      Fragment: 'Fragment', useId: () => 'page', useMemo: make => make(),
     },
-    'react-native': { Platform: { OS: os, Version: version }, View: 'View', Pressable: 'Pressable',
+    'react-native': { Platform: { OS: os }, View: 'View', Pressable: 'Pressable', processColor: value => value,
       StyleSheet: { create: value => value, absoluteFill: { position: 'absolute' }, hairlineWidth: .5 } },
     'expo-glass-effect': {
       isGlassEffectAPIAvailable: () => { if (throws) throw new Error('no module'); return api; },
       isLiquidGlassAvailable: () => available, GlassView: 'GlassView', GlassContainer: 'GlassContainer',
     },
-    'expo-blur': { BlurView: 'BlurView', BlurTargetView: 'BlurTargetView' },
-    'react-native-reanimated': { default: { View: 'View', createAnimatedComponent: type => 'Animated' + type }, __esModule: true, useAnimatedStyle: make => make() },
-    './glide.js': { glide: {} },
+    'expo-linear-gradient': { LinearGradient: 'LinearGradient' },
+    'react-native-reanimated': { default: { View: 'View', createAnimatedComponent: type => 'Animated' + type }, __esModule: true, useAnimatedStyle: make => make(), useAnimatedProps: make => make() },
+    './androidGlass.js': { glassLevel: level, GlassStage: level ? 'GlassStage' : null, GlassPane: level ? 'GlassPane' : null, GlassMist: level ? 'GlassMist' : null },
+    './glide.js': { glide: {}, glideTime: 420 },
+    './windowGlass.js': { WindowGlass: os === 'web' ? 'WindowGlass' : null },
     '../theme/context.js': { useFolioTheme: () => folio },
-    '../theme/tokens.js': { blur: { clear: 32, chrome: 60, sheet: 80 } },
+    '../theme/tokens.js': { blur: { mist: 16 }, corner: { round: 999 }, durations: { press: 120 }, motion: { cssEaseOut: 'ease-out' }, alpha: (color, part) => color + '/' + part, optics,
+      throughGlass: { night: { hold: .2, limit: .4 }, day: { hold: .1, limit: .3 } } },
   };
   runInNewContext(glassCode, { exports, require: id => modules[id] });
   values.set(exports.GlassTargetContext, target);
@@ -109,25 +114,74 @@ test('before iOS 26 the glass is a smooth semi-opaque surface with a 1 pt border
   assert.equal(fill.children, undefined);
 });
 
-test('Android blurs the content behind on 12+ and falls back to a translucent surface', () => {
-  const target = { current: null };
-  const live = load('android', { version: 33, target }).GlassFill({ variant: 'clear' });
-  const [blur, veil] = live.children;
-  assert.equal(blur.type, 'BlurView');
-  assert.equal(blur.props.blurTarget, target);
-  assert.equal(blur.props.intensity, 32);
-  assert.equal(styleOf(veil).backgroundColor, palette.glassClearVeil);
-  for (const options of [{ version: 30, target }, { version: 34, target: null }]) {
+const page = { name: 'page', stages: ['page'] };
+
+test('Android shows the page through its own glass where it can be drawn again, and else a translucent surface', () => {
+  const live = load('android', { level: 2, target: page }).GlassFill({ variant: 'clear', radius: 30 });
+  assert.equal(live.type, 'GlassPane');
+  assert.equal(live.props.pointerEvents, 'none');
+  assert.equal(live.props.radius, 30);
+  assert.deepEqual([...live.props.stages], ['page']);
+  assert.equal(live.props.look.blur, optics.clear.blur);
+  assert.equal(live.props.look.tint, palette.glassTint + '/' + optics.clear.veil);
+  // Before Android 12 there is no such glass, and without a page behind there is nothing to show through it.
+  for (const options of [{ level: 0, target: page }, { level: 2 }, { level: 2, target: { stages: [] } }]) {
     const flat = load('android', options).GlassFill({});
     assert.equal(flat.type, 'View');
     assert.equal(styleOf(flat).backgroundColor, palette.glassSurface);
   }
+  // The main action of a page is its colour, whatever is behind.
+  const action = load('android', { level: 2, target: page }).GlassFill({ role: 'tinted', tintColor: '#0a0' });
+  assert.equal(action.type, 'View');
+  assert.equal(styleOf(action).backgroundColor, '#0a0');
+});
+
+test('the glass of Android is light by day and dark by night, and what floats over the pages passes from one to the other', () => {
+  const look = (theme, props) => load('android', { level: 2, target: page, theme }).GlassFill(props).props.look;
+  const night = look({}, { role: 'floating' });
+  const day = look({ scheme: 'light' }, { role: 'floating' });
+  assert.equal(night.day, false);
+  assert.equal(day.day, true);
+  assert.notEqual(night.limit, day.limit);
+  assert.equal(night.glide, 420);
+  assert.equal(night.blur, optics.floating.blur);
+  assert.equal(look({}, {}).glide, 0);
+  assert.equal(look({}, { role: 'dialog' }).blur, optics.dialog.blur);
+});
+
+test('Windows sees the page through the same lens as Android, by day and by night', () => {
+  const fill = (props, theme = {}) => load('web', { theme }).GlassFill({ radius: 12, ...props });
+  const menu = fill({ role: 'dialog' });
+  assert.equal(menu.type, 'WindowGlass');
+  assert.equal(menu.props.look.blur, optics.dialog.blur);
+  assert.equal(menu.props.look.veil, undefined);
+  assert.equal(menu.props.tint, palette.glassTint + '/' + optics.dialog.veil);
+  assert.equal(menu.props.rim, palette.glassRim);
+  assert.equal(menu.props.look.day, false);
+  assert.equal(fill({}, { scheme: 'light' }).props.look.day, true);
+  assert.notEqual(fill({}, { scheme: 'light' }).props.look.limit, menu.props.look.limit);
+  assert.equal(fill({ role: 'floating' }).props.gliding, true);
+  // What appears over the page fades by itself, and its shadow with it.
+  const shown = { get: () => 0 };
+  assert.equal(fill({ role: 'dialog', shown }).props.shown, shown);
+  assert.equal(fill({ role: 'dialog', shown }).props.shadow, palette.glassShadow);
+  assert.equal(menu.props.shadow, undefined);
+  // The main action of a page is its colour, and asking for less transparency goes before any glass.
+  assert.equal(styleOf(fill({ role: 'tinted', tintColor: '#0a0' })).backgroundColor, '#0a0');
+  assert.equal(styleOf(fill({}, { solidSurfaces: true })).backgroundColor, palette.wash);
+});
+
+test('glass that looks at the screen by itself is told apart: nothing that holds it may fade', () => {
+  const sees = (os, options) => load(os, options).useSeeingGlass();
+  assert.equal(sees('ios', { api: true, available: true }), true);
+  assert.equal(sees('web', {}), true);
+  for (const [os, options] of [['ios', {}], ['android', { level: 2, target: page }], ['android', {}], ['web', { theme: { solidSurfaces: true } }], ['web', { inside: true }]]) assert.equal(sees(os, options), false);
 });
 
 test('each role is one material, and floating chrome is all but opaque where nothing can be blurred', () => {
   const roles = load('android').glassRoles;
   assert.deepEqual(Object.keys(roles), ['regular', 'clear', 'tinted', 'floating', 'dialog']);
-  for (const [os, options] of [['android', { version: 30 }], ['ios', {}]]) {
+  for (const [os, options] of [['android', {}], ['ios', {}]]) {
     const { GlassFill } = load(os, options);
     assert.equal(styleOf(GlassFill({ role: 'floating' })).backgroundColor, palette.glass);
     assert.equal(styleOf(GlassFill({ role: 'regular' })).backgroundColor, palette.glassSurface);
@@ -155,7 +209,7 @@ test('over a dark page the dock is dark by day too, though native glass takes th
 });
 
 test('Reduce Transparency and Increase Contrast give an opaque surface on every platform', () => {
-  for (const [os, flags] of [['ios', { api: true, available: true }], ['ios', {}], ['android', { version: 33, target: { current: null } }]]) {
+  for (const [os, flags] of [['ios', { api: true, available: true }], ['ios', {}], ['android', { level: 2, target: page }]]) {
     const fill = load(os, { ...flags, theme: { solidSurfaces: true } }).GlassFill({ interactive: true });
     assert.equal(fill.type, 'View');
     assert.equal(styleOf(fill).backgroundColor, palette.wash);
@@ -180,7 +234,7 @@ test('adjacent glass shares one GlassContainer on iOS 26 and is a plain view els
   assert.equal(native.type, 'GlassContainer');
   assert.equal(native.props.spacing, 8);
   assert.equal(load('ios').GlassGroup({ children: 'controls' }).type, 'View');
-  assert.equal(load('android', { version: 33 }).GlassGroup({ children: 'controls' }).type, 'View');
+  assert.equal(load('android', { level: 2 }).GlassGroup({ children: 'controls' }).type, 'View');
 });
 
 test('a glass control is a Pressable whose first child is interactive glass and whose content ignores touches', () => {
@@ -194,8 +248,17 @@ test('a glass control is a Pressable whose first child is interactive glass and 
   assert.equal(content.props.pointerEvents, 'none');
   // Native glass answers the press itself: nothing above it scales or fades.
   assert.ok(!styleOf(content).opacity);
+  assert.ok(!styleOf(content).transform && !styleOf(content).transitionProperty);
   const older = load('ios').GlassPressable({ radius: 22, children: 'icon' });
-  assert.equal(styleOf(older.children({ pressed: true }).children[1]).opacity, .62);
+  const drawn = (control, pressed) => styleOf(control.children({ pressed }).children[1]);
+  assert.equal(drawn(older, true).opacity, .62);
+  // Elsewhere it gives a little, and comes back from wherever it was: a transition, never a keyframe.
+  assert.equal(drawn(older, true).transform[0].scale, .94);
+  assert.equal(drawn(older, false).transform[0].scale, 1);
+  assert.equal(drawn(older, true).transitionProperty.join(), 'opacity,transform');
+  const calm = load('android', { theme: { reduceMotion: true } }).GlassPressable({ radius: 22, children: 'icon' });
+  assert.equal(drawn(calm, true).transform[0].scale, 1);
+  assert.equal(drawn(calm, true).opacity, .62);
   const disabled = glass.GlassPressable({ radius: 22, disabled: true, children: 'icon' }).children({ pressed: false }).children;
   assert.equal(disabled[0].props.interactive, false);
   assert.equal(styleOf(disabled[1]).opacity, .38);
@@ -213,13 +276,55 @@ test('a glass card puts the fill first and marks its content as inside glass', (
   assert.equal(styleOf(card).overflow, 'hidden');
 });
 
-test('the blur target is a native target view only where Android samples it', () => {
-  const android = load('android', { version: 33 });
-  const element = android.GlassTarget({ targetRef: { current: null }, style: {}, children: 'content' });
-  assert.equal(element.type, 'BlurTargetView');
-  assert.equal(element.children.props.value, null);
-  assert.equal(load('android', { version: 29 }).GlassTarget({ style: {}, children: 'content' }).type, 'View');
-  assert.equal(load('ios').GlassTarget({ style: {}, children: 'content' }).type, 'View');
+test('what floats on Android and on Windows casts a shadow, which the glass itself never shows', () => {
+  const card = (role, options) => styleOf(load('android', { level: 2, target: page, ...options }).GlassSurface({ role, children: 'tabs' }));
+  assert.equal(styleOf(load('web').GlassSurface({ role: 'floating', children: 'tabs' })).boxShadow, palette.glassShadow);
+  assert.equal(card('floating').boxShadow, palette.glassShadow);
+  assert.equal(card('regular').boxShadow, undefined);
+  assert.equal(card('floating', { theme: { solidSurfaces: true } }).boxShadow, undefined);
+  assert.equal(styleOf(load('ios', { api: true, available: true }).GlassSurface({ role: 'floating', children: 'tabs' })).boxShadow, undefined);
+});
+
+test('a content is kept for the glass over it only where Android draws it again, and glass inside of it never shows it', () => {
+  const kept = load('android', { level: 2, target: { stages: ['window', 'page'] } }).GlassTarget({ target: page, style: {}, children: 'content' });
+  assert.equal(kept.type, 'GlassStage');
+  assert.equal(kept.props.name, 'page');
+  assert.deepEqual([...kept.children.props.value.stages], ['window']);
+  assert.equal(load('android', { level: 2 }).GlassTarget({ target: page, children: 'content' }).children.props.value, null);
+  for (const [os, options] of [['android', { level: 0 }], ['ios', {}], ['web', {}]]) {
+    const plain = load(os, options).GlassTarget({ target: page, style: {}, through: true, children: 'content' });
+    assert.equal(plain.type, 'View');
+    assert.equal(plain.props.pointerEvents, 'box-none');
+  }
+});
+
+test('glass that floats over several contents shows them all, the nearest one last', () => {
+  const { seenThrough, useGlassTarget } = load('android', { level: 2 });
+  assert.deepEqual([...seenThrough(page, null, { stages: ['dock'] }).stages], ['page', 'dock']);
+  assert.deepEqual([...seenThrough(null).stages], []);
+  assert.deepEqual([...useGlassTarget().stages], ['page']);
+});
+
+test('the lens over the open tab shows the bar itself on Android, as much as it is raised', () => {
+  const rounded = { get: () => 24 };
+  const lift = { get: () => .5 };
+  const [drop, , rim] = load('android', { level: 2, target: { stages: ['page', 'dock'] } }).CrystalLens({ radius: 24, rounded, lift }).children;
+  const lens = drop.type(drop.props);
+  assert.equal(lens.type, 'AnimatedGlassPane');
+  assert.deepEqual([...lens.props.stages], ['page', 'dock']);
+  assert.equal(lens.props.animatedProps.lift, .5);
+  assert.equal(lens.props.look.limit, 1);
+  assert.equal(styleOf(rim).opacity, .5);
+  // Where the bar cannot be shown it is only drawn over it.
+  assert.equal(load('android').CrystalLens({ radius: 24, rounded, lift }).children[0], null);
+});
+
+test('at the edge of the screen the page goes out of focus on Android, and only into its colour where it cannot be shown', () => {
+  const mist = load('android', { level: 2, target: page }).EdgeMist({ foot: true, strength: .7 });
+  assert.equal(mist.type, 'GlassMist');
+  assert.equal(mist.props.look.foot, true);
+  assert.equal(mist.props.look.tint, palette.paper + '/0.7');
+  for (const options of [{}, { level: 2, target: page, theme: { solidSurfaces: true } }]) assert.equal(load('android', options).EdgeMist({ foot: true }).type, 'LinearGradient');
 });
 
 test('the app\'s own tab bar is plain glass material, with no light effects or shadow', () => {
@@ -248,7 +353,7 @@ test('every page of the settings opens from the first one, and choices, switches
     '../../app.json': { expo: { version: '1' } },
     '../library/listeningLibrary.js': { isPrivateSession: () => false, updatePreferences: (library, patch) => { changes.push(patch); return library; } },
     '../theme/tokens.js': { brand: {}, corner: { lg: 16 }, spacing: { xs: 4 }, fonts: {}, touch: { min: 44 }, keyRadius: size => size / 2, buttonSize: { action: 48, chip: 36 }, songRow: { height: 64, cover: 48, ranked: 44 } },
-    '../theme/appearance.js': { useNativeGlass: () => true, useOnGlass: () => false, useFolioTheme: () => ({ color, styles: {} }),
+    '../theme/appearance.js': { useNativeGlass: () => true, useWell: () => null, useFolioTheme: () => ({ color, styles: {} }),
       GlassGroup: 'GlassGroup', GlassPressable: 'GlassPressable' },
     '../theme/useLayout.js': { useLayout: () => ({ wide: false, onTable: false }) },
     '../components/motion.js': { useClock: () => 0, PressableScale: 'PressableScale' },

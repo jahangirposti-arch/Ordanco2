@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useFolioTheme } from '../theme/appearance.js';
 import { corner, palettes, spacing } from '../theme/tokens.js';
@@ -82,6 +82,7 @@ const ui = StyleSheet.create({
   half: { position: 'absolute', top: 0, bottom: 0, right: 0, width: '50%', overflow: 'hidden' },
   whole: { position: 'absolute', top: 0, bottom: 0, right: 0, width: '200%' },
   // Half of the gap on each side is its own too: the longest name fits whole on a narrow window.
-  label: { textAlign: 'center', marginHorizontal: -spacing.xs },
+  // A browser does not shrink a text to its place.
+  label: { textAlign: 'center', marginHorizontal: -spacing.xs, ...Platform.select({ web: { fontSize: 12, letterSpacing: -.2 }, default: null }) },
   night: { marginTop: spacing.lg, gap: spacing.sm, maxWidth: 600 },
 });

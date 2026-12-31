@@ -17,8 +17,9 @@ import { coverIndex } from './coverIndex.js';
  * every list, button and paragraph; IBM Plex Mono writes the small labels (dates, kinds, "VER TODO").
  *
  * Glass roles (all drawn by components/LiquidGlass.jsx). Regular iOS 26 glass uses the system material.
- * Dialogs can use glassDense. iOS before 26 gets glassSurface with a 1 pt glassStroke. Android blurs
- * under glassVeil / glassClearVeil with a glassEdge hairline. glassBed is what the dock has behind its native glass. listFill is the dense well of a row inside glass.
+ * Dialogs can use glassDense. iOS before 26 gets glassSurface with a 1 pt glassStroke. Android and Windows see the page through a
+ * lens (`optics`) in glassTint, with the light of glassRim along its edge and glassShadow under what floats. glassBed is what the dock has
+ * behind its native glass, with a glassEdge hairline. listFill is the dense well of a row inside glass.
  * glassHighlight lights what is chosen among a few on native glass.
  *
  * Colour roles keep their historical names (paper, ink, soft, line, wash, dark) so every component stays
@@ -36,9 +37,10 @@ export const palettes = {
     paper: '#061B1B', wash: '#0B2525', dark: '#112E2D', elevated: '#163634',
     ink: '#F6F2EB', soft: '#BDC8C3', faint: '#9DADA8', line: '#102C2B', lineStrong: '#36615E', track: '#6A807B',
     accent: brand.tealOnDark, onAccent: brand.teal, accentSoft: alpha(brand.tealOnDark, .15), danger: '#FF8A9A',
-    glass: 'rgba(11, 37, 37, .985)', glassVeil: 'rgba(7, 30, 30, .66)', glassClearVeil: 'rgba(1, 12, 12, .24)',
+    glass: 'rgba(11, 37, 37, .985)', glassVeil: 'rgba(7, 30, 30, .66)',
     glassEdge: 'rgba(246, 242, 235, .12)', glassHighlight: 'rgba(246, 242, 235, .16)',
     glassSurface: 'rgba(14, 43, 42, .94)', glassStroke: 'rgba(246, 242, 235, .14)', glassDense: 'rgba(7, 30, 30, .5)', glassBed: 'rgba(11, 37, 37, .4)', listFill: 'rgba(246, 242, 235, .07)',
+    glassTint: '#123A39', glassRim: 'rgba(240, 250, 246, .62)', glassShadow: '0 1px 2px rgba(0, 8, 8, .3), 0 10px 28px rgba(0, 8, 8, .42)',
     scrim: 'rgba(1, 10, 10, .66)', glow: '#082222', shadow: '#000000', sea: tide, seaInk: brand.cream,
   },
   light: {
@@ -46,18 +48,19 @@ export const palettes = {
     ink: '#0A2423', soft: '#41504D', faint: '#52605C', line: '#D6E0DA', lineStrong: '#B9C9C1', track: '#738079',
     accent: brand.teal, onAccent: '#FFFFFF', accentSoft: alpha(brand.teal, .09), danger: '#A3123A',
     glass: 'rgba(247, 249, 246, .985)', glassVeil: 'rgba(247, 249, 246, .74)',
-    glassClearVeil: 'rgba(247, 249, 246, .64)',
     glassEdge: 'rgba(10, 36, 35, .09)', glassHighlight: 'rgba(255, 255, 255, .9)',
     glassSurface: 'rgba(247, 249, 246, .94)', glassStroke: 'rgba(13, 43, 42, .12)', glassDense: 'rgba(247, 249, 246, .72)', glassBed: 'rgba(255, 255, 255, .34)', listFill: 'rgba(13, 43, 42, .05)',
+    glassTint: '#FDFEFC', glassRim: 'rgba(255, 255, 255, .96)', glassShadow: '0 1px 2px rgba(10, 36, 35, .1), 0 10px 26px rgba(10, 36, 35, .17)',
     scrim: 'rgba(8, 24, 23, .34)', glow: '#E1E9E3', shadow: '#0D2B2A', sea: tide, seaInk: brand.cream,
   },
   amoled: {
     paper: '#000000', wash: '#0F1212', dark: '#181D1D', elevated: '#222828',
     ink: '#F3EEE6', soft: '#B4BAB5', faint: '#8C948F', line: '#1A1F1F', lineStrong: '#474F4F', track: '#6B7474',
     accent: brand.tealOnDark, onAccent: brand.teal, accentSoft: alpha(brand.tealOnDark, .15), danger: '#FF7A8C',
-    glass: 'rgba(10, 12, 12, .985)', glassVeil: 'rgba(10, 12, 12, .72)', glassClearVeil: 'rgba(0, 0, 0, .28)',
+    glass: 'rgba(10, 12, 12, .985)', glassVeil: 'rgba(10, 12, 12, .72)',
     glassEdge: 'rgba(243, 238, 230, .1)', glassHighlight: 'rgba(243, 238, 230, .15)',
     glassSurface: 'rgba(17, 21, 21, .95)', glassStroke: 'rgba(243, 238, 230, .13)', glassDense: 'rgba(10, 12, 12, .55)', glassBed: 'rgba(15, 18, 18, .42)', listFill: 'rgba(243, 238, 230, .06)',
+    glassTint: '#1D2424', glassRim: 'rgba(243, 244, 240, .58)', glassShadow: '0 1px 2px rgba(0, 0, 0, .4), 0 10px 28px rgba(0, 0, 0, .5)',
     scrim: 'rgba(0, 0, 0, .72)', glow: '#000000', shadow: '#000000', sea: tide, seaInk: brand.cream,
   },
   // Black and polished silver: no colour but those of the covers. What is chosen is a cooler, bluer silver than the type.
@@ -65,9 +68,10 @@ export const palettes = {
     paper: '#000000', wash: '#0D0E10', dark: '#17191C', elevated: '#22252A',
     ink: '#F4F5F7', soft: '#B8BDC5', faint: '#8F959E', line: '#1A1C20', lineStrong: '#4B5058', track: '#6B717B',
     accent: '#AFC1D6', onAccent: '#0C1118', accentSoft: 'rgba(175, 193, 214, .16)', danger: '#FF7F90',
-    glass: 'rgba(12, 13, 15, .985)', glassVeil: 'rgba(14, 15, 18, .7)', glassClearVeil: 'rgba(0, 0, 0, .28)',
+    glass: 'rgba(12, 13, 15, .985)', glassVeil: 'rgba(14, 15, 18, .7)',
     glassEdge: 'rgba(226, 232, 240, .16)', glassHighlight: 'rgba(226, 232, 240, .18)',
     glassSurface: 'rgba(20, 22, 25, .95)', glassStroke: 'rgba(226, 232, 240, .18)', glassDense: 'rgba(12, 13, 15, .55)', glassBed: 'rgba(18, 20, 23, .42)', listFill: 'rgba(226, 232, 240, .07)',
+    glassTint: '#24282E', glassRim: 'rgba(232, 238, 246, .68)', glassShadow: '0 1px 2px rgba(0, 0, 0, .4), 0 10px 28px rgba(0, 0, 0, .5)',
     scrim: 'rgba(0, 0, 0, .72)', glow: '#000000', shadow: '#000000', sea: ['#4A505A', '#23272D', '#0E1013'], seaInk: '#F4F5F7',
   },
 };
@@ -107,7 +111,8 @@ export const fallbackCovers = Object.freeze([
  * corner. By day the tile is the colour itself. At night a page full of them would outshine the covers: there the tile is a graphite
  * that only leans to its colour, and the arcs carry it. White type is legible on all of them.
  */
-const genreDay = Object.freeze(['#B5401F', '#1D7467', '#2B5B76', '#8A6420', '#5B4A8C', '#932A4B'].map(ground => ({ ground, arcs: '#FFFFFF', veil: .28 })));
+export const genreHues = Object.freeze(['#B5401F', '#1D7467', '#2B5B76', '#8A6420', '#5B4A8C', '#932A4B']);
+const genreDay = Object.freeze(genreHues.map(ground => ({ ground, arcs: '#FFFFFF', veil: .28 })));
 const genreNight = Object.freeze([
   { ground: '#33201A', arcs: '#E8785A', veil: .72 },
   { ground: '#16302C', arcs: '#4FB8A4', veil: .72 },
@@ -177,9 +182,16 @@ export const keyRadius = size => (desk ? Math.min(keyCorner, size / 2) : size / 
 export const songRow = Object.freeze({ height: desk ? 56 : 64, cover: 48, ranked: 44 });
 /** How much of the row of a song goes to how long it is, where there is room to say it. */
 export const lengthColumn = 62;
-/** The menus: on a computer they are small, dense and by the pointer, and the page behind them goes on as it was. */
-export const menuSize = Object.freeze(desk ? { row: 34, padding: 6, width: 256, radius: 12, icon: 17, iconBox: 20, gap: 11, start: 14, end: 14, text: 13.5, line: 18, dims: false, clearance: 2, over: 6 }
-  : { row: 48, padding: 12, width: 268, radius: 36, icon: 22, iconBox: 26, gap: 14, start: 28, end: 20, text: 17, line: 23, dims: true, clearance: 14, over: 30 });
+/**
+ * The menus: on a computer they are small, dense and by the pointer, and the page behind them goes on as it was. `rule` is what the line
+ * between two groups takes. On a phone one that is about a song or a list has it at its head, with its `cover` and two lines of `words`,
+ * and what is asked for the most in keys under it (`tile`): it is `wide` then, and they are `side` away from its edges.
+ */
+export const menuSize = Object.freeze(desk
+  ? { row: 34, padding: 6, width: 256, wide: 256, radius: 12, icon: 17, iconBox: 20, gap: 11, start: 14, end: 14, text: 13.5, line: 18, rule: 9, dims: false, clearance: 2, over: 6,
+    tiles: false, side: 0, cover: 0, words: 0, under: 0, tile: 0 }
+  : { row: 48, padding: 12, width: 268, wide: 300, radius: 36, icon: 22, iconBox: 26, gap: 14, start: 28, end: 20, text: 17, line: 23, rule: 13, dims: true, clearance: 14, over: 30,
+    tiles: true, side: 16, cover: 48, words: 40, under: 14, tile: 64 });
 /** The buttons at the head of an album, a playlist or an artist, and the chips. */
 export const buttonSize = Object.freeze(desk ? { action: 38, chip: 30 } : { action: 48, chip: 36 });
 /** Artwork corner radii grow with the cover so small thumbnails never look like pills. */
@@ -189,16 +201,55 @@ export function artworkRadius(size) {
 
 /** Minimum touch target: 44 pt on iOS (HIG), 48 dp on Android (Material). With a mouse, 36. */
 export const touch = Object.freeze({ min: desk ? 36 : Platform.OS === 'android' ? 48 : 44, comfortable: 48 });
-export const blur = { clear: 32, chrome: 60, sheet: 80, ambientIOS: 90, ambientAndroid: 28, driveIOS: 26, driveAndroid: 12 };
+export const blur = { mist: 16, ambientIOS: 90, ambientAndroid: 28 };
 
-/** Press 100–150 ms, small state changes 150–200 ms, nothing on screen above 300 ms. */
-export const durations = { press: 120, fast: 160, base: 200, emphasis: 260 };
-/** Plain spring configs, safe to capture inside worklets. */
+/**
+ * The lens each glass of Android (modules/folio-glass) and of Windows (windowGlass.web.js) is, by what it is for, in points: how out of focus the page is behind it and, at its
+ * rim, how wide the curve is and how far the page bends in it. `fringe` is how far apart it leaves the colours, `vivid` how strong they
+ * are, `veil` how much there is of the colour of the glass and `shine` the light along the edge. `drop` is the lens over the open tab,
+ * which has nothing written on it: that one is clear, and things are a little larger through it.
+ */
+export const optics = Object.freeze({
+  floating: { blur: 9, depth: 20, bend: 26, fringe: .06, vivid: 1.45, veil: .5, shine: 1 },
+  regular: { blur: 6, depth: 14, bend: 18, fringe: .05, vivid: 1.3, veil: .46, shine: .8 },
+  clear: { blur: 3, depth: 14, bend: 20, fringe: .08, vivid: 1.2, veil: .2, shine: 1 },
+  dialog: { blur: 18, depth: 16, bend: 16, fringe: .03, vivid: 1.5, veil: .68, shine: .7 },
+  drop: { blur: 0, depth: 16, bend: 14, fringe: .1, vivid: 1, veil: 0, shine: 1, zoom: 1.1 },
+});
+/**
+ * How much of what is behind glass gets through, from black to white: by night no light over `limit` and by day no shadow over it, so
+ * that what is written on it is legible over any cover. It starts to be held back at `hold`.
+ */
+export const throughGlass = Object.freeze({ night: { hold: .26, limit: .46 }, day: { hold: .2, limit: .38 } });
+
+/**
+ * How long everything that moves takes, in ms: what answers a finger, a small change, the usual one, one that has to be noticed, a
+ * sheet or a panel, what goes back to its place, a colour that becomes another one, and the bars of a chart, which grow. Only what is
+ * not an answer to anything, as the cover that moves slowly while it sounds, has times of its own.
+ */
+export const durations = { press: 120, fast: 160, base: 200, emphasis: 260, sheet: 300, settle: 400, glide: 420, grow: 520 };
+/** The springs, by what they move. Plain objects, safe to capture inside worklets. */
 export const springs = {
-  settle: { duration: 400, dampingRatio: 1 },
-  snap: { duration: 400, dampingRatio: 0.8 },
-  sheet: { duration: 300, dampingRatio: 0.8 },
+  // What a finger holds down.
   press: { duration: 250, dampingRatio: 1 },
+  // What goes to its place and stays there: a page, the player, the dock as it folds.
+  settle: { duration: durations.settle, dampingRatio: 1 },
+  // The same with the speed of the finger that has let it go.
+  snap: { duration: durations.settle, dampingRatio: 0.8 },
+  // What goes away: a little sooner than it came, and never past the edge.
+  leave: { duration: 340, dampingRatio: 1, overshootClamping: true },
+  // What opens over the page: a menu, which is small and has some life, and a card or a sheet, which are not.
+  sheet: { duration: durations.sheet, dampingRatio: 0.8 },
+  panel: { duration: durations.sheet, dampingRatio: 0.92 },
+  // From one song to the next one, and the end of a drop that follows the other.
+  reel: { duration: 460, dampingRatio: 0.92 },
+  // The thumb of a track, which goes to where it was touched.
+  thumb: { duration: durations.fast, dampingRatio: 1, overshootClamping: true },
+  // The lines of a song, which come up to be read.
+  read: { duration: 620, dampingRatio: 1 },
+  // The joy of something done: a tab that is chosen, a heart. And the give of a piece of glass that is pulled.
+  hop: { duration: 420, dampingRatio: 0.5 },
+  give: { duration: 500, dampingRatio: 0.5 },
 };
 /** Timing curves for withTiming and layout animations; also safe inside worklets. */
 export const curves = {

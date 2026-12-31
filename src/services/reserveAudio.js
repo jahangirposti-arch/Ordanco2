@@ -5,11 +5,13 @@ import { withRequestTimeout } from '../catalog/requestTimeout.js';
 import { findPlayableSource } from './audioSourceService.js';
 import { lifeline } from './lifeline.js';
 import { findInSource } from './openSources.js';
+import { keepsToVisiblePlayer } from './youtubeAudio.js';
 import { audioHealth } from './youtubeHealth.js';
 
 /**
  * Where a song sounds when YouTube does not give its audio: whole, from the listener's own files, from Audius or from one of the
- * places the file of the app names; and otherwise the half minute Deezer gives. It is always the same recording.
+ * places the file of the app names; and otherwise the half minute Deezer gives. It is always the same recording. Of a whole song
+ * nothing is said, as the catalogue is one for the listener; `reserve.excerpt` is that there is only a piece of it.
  */
 const patience = 5000;
 
@@ -20,7 +22,7 @@ async function elsewhere(track, signal, localTracks) {
   if (!provider) return null;
   const source = await provider.resolvePlayback(match, signal);
   if (!source) return null;
-  return { ...(typeof source === 'object' ? source : { assetId: source }), reserve: { name: provider.id === 'local' ? 'tus archivos' : provider.name } };
+  return typeof source === 'object' ? source : { assetId: source };
 }
 
 /** The first that has something, or null when none has. */
@@ -41,18 +43,18 @@ function firstOf(promises) {
 function wholeSong(track, signal, localTracks) {
   return withRequestTimeout(signal, patience, deadline => firstOf([
     elsewhere(track, deadline, localTracks),
-    ...lifeline().sources.map(source => findInSource(source, track, { signal: deadline }).then(found => found && { ...found, reserve: { name: source.name } })),
+    ...(keepsToVisiblePlayer() ? [] : lifeline().sources).map(source => findInSource(source, track, { signal: deadline })),
   ])).catch(() => null);
 }
 
 /** The half minute of it that can be heard, or null. */
 function excerptOf(track, signal) {
   return withRequestTimeout(signal, patience, deadline => deezerExcerpt(track, { signal: deadline }))
-    .then(found => found && { ...found, reserve: { name: 'Deezer', excerpt: true } }).catch(() => null);
+    .then(found => found && { ...found, reserve: { excerpt: true } }).catch(() => null);
 }
 
-// What went wrong was the song, and not YouTube.
-const ofTheSong = error => error?.videoGone === true || /^No encontramos|^Las versiones de esta/.test(error?.message ?? '');
+// What went wrong was the song, and not YouTube; or nothing did, and it was not asked.
+const ofTheSong = error => error?.videoGone === true || error?.chosen === true || /^No encontramos|^Las versiones de esta/.test(error?.message ?? '');
 // It answers, but keeps the audio: the whole song in the visible player is better than a piece of it.
 const leavesTheVideo = error => error?.name === 'YouTubeAudioUnavailable' && error.reached === true;
 

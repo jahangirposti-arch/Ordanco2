@@ -23,9 +23,32 @@ test('autoplay expands the exhausted queue and preserves previous tracks across 
 
   const previous = playbackQueueReducer(followed, { type: 'previous' });
   assert.equal(previous.current, third);
-  assert.deepEqual(previous.upNext, []);
+  assert.deepEqual(previous.upNext, [{ ...fourth, queued: true }]);
   assert.deepEqual(previous.heard, [first, second, third, fourth]);
   assert.equal(playbackQueueReducer(previous, { type: 'continue', track: fourth, revision: previous.revision }), previous);
+});
+
+test('after going back, the next song is the one that was left, and then the queue goes on', () => {
+  const ids = songs => songs.map(song => song.id);
+  let session = playbackQueueReducer(initialPlaybackQueue, { type: 'play', track: second, tracks: [first, second, third, fourth] });
+  session = playbackQueueReducer(session, { type: 'next' });
+  assert.equal(session.current, third);
+  session = playbackQueueReducer(playbackQueueReducer(session, { type: 'previous' }), { type: 'previous' });
+  assert.equal(session.current, first);
+  assert.deepEqual(ids(session.upNext), ['second', 'third', 'fourth']);
+  assert.deepEqual(session.history, []);
+  // With nothing before it, a song starts again and the queue stays.
+  const again = playbackQueueReducer(session, { type: 'previous' });
+  assert.equal(again.current, first);
+  assert.equal(again.upNext, session.upNext);
+  for (const id of ['second', 'third', 'fourth']) {
+    session = playbackQueueReducer(session, { type: 'next' });
+    assert.equal(session.current.id, id);
+  }
+  assert.deepEqual(ids(session.history), ['first', 'second', 'third']);
+  // Kept with the session, it is still there when the app opens again.
+  session = playbackQueueReducer(playbackQueueReducer(session, { type: 'previous' }), { type: 'previous' });
+  assert.deepEqual(ids(normalizePlaybackQueue(session).upNext), ['third', 'fourth']);
 });
 
 test('autoplay rejects stale suggestions and respects queued tracks', () => {
@@ -65,8 +88,10 @@ test('shuffle and recommendations can never reintroduce recordings already heard
   assert.equal(session.current, first);
   session = playbackQueueReducer(session, { type: 'previous' });
   assert.equal(session.current, otherCatalog);
-  assert.deepEqual(session.upNext, [second]);
+  assert.deepEqual(session.upNext, [{ ...first, queued: true }, second]);
   assert.equal(playbackQueueReducer(session, { type: 'recommend', track: first }), session);
+  session = playbackQueueReducer(session, { type: 'next', automatic: true, revision: session.revision });
+  assert.equal(session.current.id, first.id);
   session = playbackQueueReducer(session, { type: 'next', automatic: true, revision: session.revision });
   assert.equal(session.current, second);
   assert.equal(canAdvanceQueue(session), false);

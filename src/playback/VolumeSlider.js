@@ -5,11 +5,10 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { interpolate, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useFolioTheme } from '../theme/appearance.js';
-import { alpha } from '../theme/tokens.js';
+import { alpha, durations, springs } from '../theme/tokens.js';
 import { SystemVolumeView, systemVolume } from './systemVolume.js';
 
-const settle = { duration: 180, dampingRatio: 1, overshootClamping: true };
-const glide = { duration: 140 };
+const glide = { duration: durations.fast };
 const steps = 20;
 const pointer = Platform.OS === 'web';
 
@@ -84,7 +83,7 @@ export function VolumeSlider({ value, onPreview, onChange, large = false, system
     return Gesture.Race(drag, tap);
   }, [from, held, level, onChange, onPreview, width]);
 
-  const emphasis = useDerivedValue(() => (reduceMotion ? Number(held.get()) : withSpring(Number(held.get()), settle)));
+  const emphasis = useDerivedValue(() => (reduceMotion ? Number(held.get()) : withSpring(Number(held.get()), springs.thumb)));
   const [thin, thick] = large ? [14, 20] : plain ? [4, 8] : [7, 12];
   const bar = useAnimatedStyle(() => ({ height: interpolate(emphasis.get(), [0, 1], [thin, thick]) }));
   const fill = useAnimatedStyle(() => ({ width: `${100 * level.get()}%` }));

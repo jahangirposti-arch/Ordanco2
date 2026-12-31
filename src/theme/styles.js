@@ -251,7 +251,6 @@ function createStyles(color) { return StyleSheet.create({
   // Stats and sheets
   stat: { flexGrow: 1, flexBasis: 90, gap: spacing.xxs },
   statValue: { ...type.title3, color: color.ink, fontVariant: ['tabular-nums'] },
-  sheetBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: color.scrim },
   // Sheets float inset from the screen edges, as in iOS 26.
   sheet: { width: 'auto', maxWidth: 720, alignSelf: 'stretch', marginHorizontal: spacing.sm, marginBottom: spacing.sm },
   sheetHandle: { alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: color.lineStrong, marginTop: spacing.sm },

@@ -108,7 +108,7 @@ export function ListeningHalo({ size, profile, days, now, track, wordsBelow = fa
     setUnder(null);
     setUnit(next);
   };
-  const choose = () => showMenu('Qué cuenta cada rayo', Object.entries(units).map(([id, item]) => ({ icon: item.icon, label: item.span, active: id === unit, onPress: () => change(id) })));
+  const choose = () => showMenu('Qué cuenta cada rayo', Object.entries(units).map(([id, item]) => ({ icon: item.icon, label: item.span, chosen: id === unit, onPress: () => change(id) })));
   const step = by => setPicked(Math.max(0, Math.min(count - 1, chosen + by)));
   const name = rayName(unit, told.at, count - 1 - chosen);
   // A song that has just started has no time yet, only that it was played.

@@ -1,7 +1,13 @@
 import { withRequestTimeout } from '../catalog/requestTimeout.js';
+import { askSource } from './sourceHealth.js';
 
 /** The first part of the query key of a song's lyrics; the copy kept on the device (queryPersistence.js) finds them by it. */
 export const lyricsQuery = 'lyrics:v2';
+/**
+ * What the lyrics of a song are kept under. They go with what sounds: the song of a record and its video are not sung at the same moments.
+ * @param {{ id: string, heardId?: string }} track
+ */
+export const lyricsKey = track => [lyricsQuery, track.heardId ? 'youtube:' + track.heardId : track.id];
 const endpoint = 'https://lrclib.net/api/search';
 // LRCLIB asks clients to say who they are; nothing about the listener is sent.
 const headers = { 'Lrclib-Client': 'Ondarco', Accept: 'application/json' };
@@ -39,7 +45,7 @@ function timedWords(raw) {
 /**
  * @typedef {{ time: number, text: string }} LyricWord
  * @typedef {{ time: number, text: string, words?: LyricWord[] }} LyricLine
- * @typedef {{ lines: LyricLine[], plain?: string, source: string }} SyncedLyrics
+ * @typedef {{ lines: LyricLine[], plain?: string }} SyncedLyrics
  */
 
 /**
@@ -110,10 +116,12 @@ export async function getSyncedLyrics(track, { signal, fetchImpl = fetch } = {})
   const artist = track?.artist?.split(/\s*(?:,|&|\s+y\s+|\s+x\s+|\bfeat\.?|\bft\.?)\s*/i)[0]?.trim();
   if (!title || !artist) return null;
   const url = `${endpoint}?track_name=${encodeURIComponent(title)}&artist_name=${encodeURIComponent(artist)}`;
-  const response = await withRequestTimeout(signal, 8000, timed => fetchImpl(url, { headers, signal: timed }));
-  if (response.status === 404) return null;
-  if (!response.ok) throw new Error('No se pudo cargar la letra.');
-  const results = await response.json();
+  const results = await askSource('lrclib', async () => {
+    const response = await withRequestTimeout(signal, 8000, timed => fetchImpl(url, { headers, signal: timed }));
+    if (response.status === 404) return null;
+    if (!response.ok) throw Object.assign(new Error('No se pudo cargar la letra.'), { status: response.status });
+    return response.json();
+  }, () => signal?.aborted);
   if (!Array.isArray(results)) return null;
   const wanted = normalize(title);
   const length = Number(track.duration) > 0 ? Number(track.duration) : null;
@@ -126,15 +134,15 @@ export async function getSyncedLyrics(track, { signal, fetchImpl = fetch } = {})
   const best = candidates[0];
   if (!best) return null;
   const lines = parseLrc(best.syncedLyrics);
-  return { lines, plain: best.plainLyrics?.trim() || undefined, source: 'Letra: LRCLIB' };
+  return { lines, plain: best.plainLyrics?.trim() || undefined };
 }
 
 /**
  * The lyrics of a song from the first of two sources that has them: `timed` (LRCLIB) before `plain` (the catalog's own
  * text). Null means that both answered and neither has any. When one could not be asked, that is a failure and not an
  * absence, so it is thrown: the listener is told so and can try again.
- * @param {{ timed: () => Promise<SyncedLyrics | null>, plain: () => Promise<{ text: string, source?: string } | null>, signal?: AbortSignal }} sources
- * @returns {Promise<{ lines: LyricLine[], plain?: string, source?: string } | null>}
+ * @param {{ timed: () => Promise<SyncedLyrics | null>, plain: () => Promise<{ text: string } | null>, signal?: AbortSignal }} sources
+ * @returns {Promise<SyncedLyrics | null>}
  */
 export async function findLyrics({ timed, plain, signal }) {
   /** @type {unknown} */
@@ -152,7 +160,7 @@ export async function findLyrics({ timed, plain, signal }) {
   const synced = await ask(timed);
   if (synced?.lines.length) return synced;
   const words = await ask(plain);
-  if (words?.text) return { lines: [], plain: words.text, source: words.source };
+  if (words?.text) return { lines: [], plain: words.text };
   if (synced?.plain) return synced;
   if (failure) throw failure;
   return null;

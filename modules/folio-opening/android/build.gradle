@@ -9,3 +9,7 @@ version = '1.0.0'
 android {
   namespace 'fm.folio.opening'
 }
+
+dependencies {
+  compileOnly 'com.facebook.react:react-android'
+}

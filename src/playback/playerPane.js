@@ -4,9 +4,6 @@
  * radii and opacities come out of here: nothing is laid out again as it moves.
  */
 
-/** How the cover travels: quick to leave the finger and without going past its place. */
-export const paneSpring = { duration: 440, dampingRatio: 1 };
-
 /**
  * The cover on its way: `from` is the square it fills over the controls and `to` the small one, both `{ x, y, size, radius }`
  * in the same points. It is drawn at `drawn` points, which `scale` and `radius` are relative to.

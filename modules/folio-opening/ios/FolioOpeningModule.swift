@@ -4,14 +4,41 @@ import UIKit
 /// The colours of the screen with the logo: `paper` behind it and `mark` for the logo, with the phone in light and in dark.
 private let storedKey = "folio.opening"
 
-/// Keeps the colours of the theme that was chosen (src/app/opening.js), for the next time the app opens.
+/// Keeps the colours of the theme that was chosen (src/app/opening.js), for the next time the app opens, and holds a picture of the
+/// screen over the app while it changes from one theme to another (src/app/themeFade.js).
 public final class FolioOpeningModule: Module {
+  private var picture: UIView?
+
   public func definition() -> ModuleDefinition {
     Name("FolioOpening")
 
     Function("remember") { (colours: [String: [String: String]]) in
       UserDefaults.standard.set(colours, forKey: storedKey)
     }
+
+    AsyncFunction("hold") { () -> Bool in
+      guard let window = self.appContext?.utilities?.currentViewController()?.view.window,
+        let shot = window.snapshotView(afterScreenUpdates: false)
+      else { return false }
+      shot.isUserInteractionEnabled = false
+      shot.accessibilityElementsHidden = true
+      window.addSubview(shot)
+      self.picture?.removeFromSuperview()
+      self.picture = shot
+      // One that is forgotten never stays over the app.
+      DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak shot] in shot?.removeFromSuperview() }
+      return true
+    }.runOnQueue(.main)
+
+    AsyncFunction("release") { (duration: Double) in
+      guard let shot = self.picture else { return }
+      self.picture = nil
+      UIView.animate(withDuration: duration / 1000, delay: 0, options: [.curveEaseInOut, .allowUserInteraction]) {
+        shot.alpha = 0
+      } completion: { _ in
+        shot.removeFromSuperview()
+      }
+    }.runOnQueue(.main)
   }
 }
 

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getMostReplayed } from '../services/mostReplayed.js';
-import { youtubeVideoId } from '../services/youtubeData.js';
+import { soundingVideoId } from '../services/youtubeData.js';
 import { chorusParts, replayedPart } from './chorusParts.js';
 import { mayHaveLyrics } from './lyricLines.js';
 import { useLyrics } from './LyricsView.js';
@@ -19,7 +19,7 @@ export function useChorus(audio) {
   // The search tells versions of a song apart by how long they are.
   const lyrics = useLyrics(track, audio, sung && Boolean(track.duration || status.duration > 0));
   const parts = useMemo(() => chorusParts(lyrics.data?.lines ?? noLines, track?.title), [lyrics.data, track?.title]);
-  const videoId = track && !track.live && !audio.format?.excerpt ? youtubeVideoId(track) : null;
+  const videoId = track && !track.live && !audio.format?.excerpt ? soundingVideoId(track) : null;
   const replayed = useQuery({ ...mostReplayedQuery(videoId), enabled: Boolean(videoId) && sung && lyrics.isFetched && !parts.length });
   const heard = useMemo(() => (replayed.data ? replayedPart(replayed.data) : noParts), [replayed.data]);
   return parts.length ? parts : heard;

@@ -14,3 +14,17 @@ index 6799c8a..f147e4f 100644
          const width = Math.max(Math.min(layout.width, (_a = layout.maxWidth) !== null && _a !== void 0 ? _a : Infinity), (_b = layout.minWidth) !== null && _b !== void 0 ? _b : 0);
          const height = Math.max(Math.min(layout.height, (_c = layout.maxHeight) !== null && _c !== void 0 ? _c : Infinity), (_d = layout.minHeight) !== null && _d !== void 0 ? _d : 0);
          if (areDimensionsNotEqual(width, size.width) ||
+diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/helpers/EngagedIndicesTracker.js b/node_modules/@shopify/flash-list/dist/recyclerview/helpers/EngagedIndicesTracker.js
+index eec5128..dbe6633 100644
+--- a/node_modules/@shopify/flash-list/dist/recyclerview/helpers/EngagedIndicesTracker.js
++++ b/node_modules/@shopify/flash-list/dist/recyclerview/helpers/EngagedIndicesTracker.js
+@@ -65,7 +65,8 @@ export class RVEngagedIndicesTrackerImpl {
+         // The start position with buffer (never less than 0)
+         let extendedStart = Math.max(0, viewportStart - bufferBefore);
+         // If we couldn't apply full buffer at start, calculate how much was unused
+-        const unusedStartBuffer = Math.max(0, bufferBefore - viewportStart);
++        // Over the first row there may be a header, and then the viewport starts before it: that is not buffer left over.
++        const unusedStartBuffer = Math.max(0, bufferBefore - Math.max(0, viewportStart));
+         // Add any unused start buffer to the end buffer
+         let extendedEnd = viewportEnd + bufferAfter + unusedStartBuffer;
+         // STEP 4: Handle end boundary adjustments

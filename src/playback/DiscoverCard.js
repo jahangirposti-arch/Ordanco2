@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -10,14 +9,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { splitTitle } from '../catalog/cleanTitle.js';
 import { artworkTone, pictureSource } from '../components/Artwork.js';
+import { BeatingFavorite } from '../components/BeatingFavorite.js';
 import { ActionButton } from '../components/Controls.js';
 import { Disc } from '../components/Disc.js';
-import { BeatingFavorite, PulseSkeleton, useLasting } from '../components/motion.js';
+import { FitText } from '../components/FitText.js';
+import { PulseSkeleton, useLasting } from '../components/motion.js';
 import { FolioTheme, useFolioTheme } from '../theme/appearance.js';
 import { immersiveCoverHeight } from '../theme/layout.js';
 import { usePictureTheme } from '../theme/pictureTone.js';
-import { alpha, blur, curves, durations, spacing, touch, type } from '../theme/tokens.js';
+import { alpha, blur, curves, durations, spacing, springs, touch, type } from '../theme/tokens.js';
 import { CoverVeil, ImmersiveCover, PlayerArtwork, useCoverCamera } from './PlayerArtwork.js';
+import { loneSong } from './reelPlace.js';
 
 const reasons = { chorus: 'Desde el estribillo', replayed: 'Desde lo más repetido', middle: '' };
 const cream = '#F6F2EB';
@@ -34,13 +36,13 @@ function Burst({ x, y, tilt, onGone }) {
   const size = useSharedValue(reduceMotion ? 1 : .3);
   const seen = useSharedValue(0);
   useEffect(() => {
-    if (!reduceMotion) size.set(withSequence(withSpring(1, { duration: 420, dampingRatio: .55 }), withDelay(120, withTiming(1.5, { duration: 260, easing: curves.easeOut }))));
-    seen.set(withSequence(withTiming(1, { duration: 90 }), withDelay(480, withTiming(0, { duration: 240 }, () => { scheduleOnRN(onGone); }))));
+    if (!reduceMotion) size.set(withSequence(withSpring(1, springs.hop), withDelay(durations.press, withTiming(1.5, { duration: durations.emphasis, easing: curves.easeOut }))));
+    seen.set(withSequence(withTiming(1, { duration: durations.press }), withDelay(480, withTiming(0, { duration: durations.emphasis }, () => { scheduleOnRN(onGone); }))));
   }, [onGone, reduceMotion, seen, size]);
   const beating = useAnimatedStyle(() => ({ opacity: seen.get(), transform: [{ rotate: `${tilt}deg` }, { scale: size.get() }] }));
   return (
     <Animated.View pointerEvents="none" style={[ui.burst, { left: x - heart / 2, top: y - heart / 2 }, beating]}>
-      <FontAwesome accessible={false} name="heart" size={heart * .86} color={cream} style={ui.shadow} />
+      <Ionicons accessible={false} name="heart" size={heart} color={cream} style={ui.shadow} />
     </Animated.View>
   );
 }
@@ -117,6 +119,7 @@ function Page({ card: { track, because }, index, size: { width, height }, scroll
   const behind = useAnimatedStyle(() => ({ transform: [{ translateY: reduceMotion ? 0 : Math.max(0, scroll.get() - index * height) * .38 }] }));
   const coverHeight = immersiveCoverHeight(window.width, window.height, insets.bottom);
   const still = useSharedValue(0);
+  const alone = useMemo(() => loneSong(track), [track]);
   const side = Math.round(Math.min(height - insets.top - insets.bottom - spacing.xxxl * (height > 520 ? 3 : 1), width * .42, 560));
   const short = height < 700;
   // Lying down, a phone has no height over the cover for the button that closes: it goes beside it.
@@ -129,7 +132,7 @@ function Page({ card: { track, because }, index, size: { width, height }, scroll
           style={[ui.note, { color: color.accent }]}>{note}</Animated.Text> : null}
       </View>
       <View pointerEvents="none">
-        <Text accessibilityRole="header" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={.62} style={[ui.title, (short || lying) && ui.titleShort, lying && height > 640 && ui.titleWide, { color: color.ink }]}>{name}</Text>
+        <FitText accessibilityRole="header" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={.62} style={[ui.title, (short || lying) && ui.titleShort, lying && height > 640 && ui.titleWide, { color: color.ink }]}>{name}</FitText>
         {version ? <Text numberOfLines={1} style={[ui.version, { color: color.soft }]}>{version}</Text> : null}
       </View>
       {track.artist ? <Pressable accessibilityRole={track.creatorId ? 'button' : 'text'} accessibilityLabel={track.creatorId ? `Ver artista ${track.artist}` : track.artist}
@@ -161,7 +164,7 @@ function Page({ card: { track, because }, index, size: { width, height }, scroll
         <Backdrop track={track} lying={lying} />
         {lying ? null : <>
           <View pointerEvents="none" style={[ui.cover, { height: coverHeight }]}>
-            <ImmersiveCover track={track} playing={sounding} swipe={still} />
+            <ImmersiveCover songs={alone} place={still} playing={sounding} />
             <CoverVeil tone={color.paper} style={StyleSheet.absoluteFill} />
           </View>
           <LinearGradient pointerEvents="none" colors={[1, .74, .84].map(value => alpha(color.paper, value))} locations={[0, .4, 1]} style={[ui.cover, { top: coverHeight - 1, bottom: 0 }]} />

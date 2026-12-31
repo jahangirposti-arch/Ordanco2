@@ -40,7 +40,7 @@ export const audioClients = Object.freeze([
 
 /** The audio could not be extracted. The visible YouTube player may still play the upload. */
 export class YouTubeAudioUnavailable extends Error {
-  constructor(message, { videoGone = false, details = [], throttled = false, reached = throttled, unreachable = false } = {}) {
+  constructor(message, { videoGone = false, details = [], throttled = false, reached = throttled, unreachable = false, chosen = false } = {}) {
     super(message);
     this.name = 'YouTubeAudioUnavailable';
     // YouTube is slowing this connection down: the app pauses its audio requests for a few minutes.
@@ -51,6 +51,8 @@ export class YouTubeAudioUnavailable extends Error {
     this.reached = reached;
     // Nobody answered at all: there is no connection, and the visible player would not open either.
     this.unreachable = unreachable;
+    // It was not even asked for: the listener wants YouTube's own player.
+    this.chosen = chosen;
     // What each client answered, shown on the fallback player so a failure can be diagnosed.
     this.details = details;
   }
@@ -433,6 +435,18 @@ export function forgetAudioLink(uri) {
   saveLinks();
 }
 
+let visibleOnly = false;
+
+/**
+ * Whether the songs of YouTube sound only in its own player, which is always in sight (Ajustes › Fuentes de música). Their audio is then
+ * not asked for at all.
+ * @param {boolean} on
+ */
+export function keepToVisiblePlayer(on) {
+  visibleOnly = on;
+}
+export const keepsToVisiblePlayer = () => visibleOnly;
+
 /**
  * A playable audio source for Expo Audio: `{ uri, headers, format, client, fallbackUri?, fallbackFormat?,
  * loudnessDb? | loudness?, cached?, unchecked? }`. `loudness` is a promise of the loudness when only a slower client
@@ -447,6 +461,7 @@ export function forgetAudioLink(uri) {
  * When no client gives the audio, the file of the app may know of others (lifeline.js): it is looked at, and they are asked.
  */
 export async function getYouTubeAudio(videoId, options = {}) {
+  if (visibleOnly) throw new YouTubeAudioUnavailable('Suena en el reproductor de vídeo, como has elegido en Ajustes.', { reached: true, chosen: true });
   const clients = clientsNow();
   try {
     return await askForAudio(videoId, { clients, ...options });
@@ -465,7 +480,7 @@ async function askForAudio(videoId, { platform, light = false, fetchImpl = fetch
   const cached = await cachedLink(key, network, fetchImpl, signal);
   if (signal?.aborted) throw abort();
   if (cached) return cached;
-  if (audioHealth.resting) throw new YouTubeAudioUnavailable('El catálogo principal no da el sonido ahora mismo.');
+  if (audioHealth.resting) throw new YouTubeAudioUnavailable('El catálogo no da el sonido ahora mismo.');
   if (pause.until > Date.now()) {
     const minutes = Math.max(1, Math.ceil((pause.until - Date.now()) / 60_000));
     throw new YouTubeAudioUnavailable('Hay demasiadas peticiones de audio desde esta conexión. La app vuelve a intentarlo en '

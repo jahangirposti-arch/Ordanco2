@@ -1,21 +1,17 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { use, useEffect, useMemo, useState } from 'react';
 import { I18nManager, StyleSheet, View } from 'react-native';
 import Animated, { interpolate, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { SearchField, bareMagnifier } from '../components/SearchField.js';
 import { PlaybackDock } from '../playback/PlaybackDock.js';
 import { glide } from '../components/glide.js';
-import { GlassGroup, GlassSurface, useFolioTheme, useNativeGlass } from '../theme/appearance.js';
-import { durations, spacing } from '../theme/tokens.js';
+import { GlassGroup, GlassSurface, GlassTarget, GlassTargetContext, seenThrough, useFolioTheme, useNativeGlass } from '../theme/appearance.js';
+import { durations, spacing, springs } from '../theme/tokens.js';
 import { Arriving } from './Arriving.js';
 import { dockClosed, dockShape, dockSizes } from './dockShape.js';
 import { LitTabs, Navigation, SearchCircle, TabCircle, barHeight, pillTabs, tabIcon } from './Navigation.js';
 import { TabLens, useTabLens } from './TabLens.js';
 
-const opening = { duration: 420, dampingRatio: 1 };
-// Every piece has some give: something that goes to the same place a little later, and past it, pulls at it. What is left
-// between the two is how much it is pulled, and at rest it is nothing.
-const slack = { duration: 600, dampingRatio: .5 };
 // Pieces of glass closer than this melt into each other, as they do while the dock folds and never at rest.
 const melting = dockSizes.gap - 2;
 // How closed the pill is when the round button takes the place of its row: the same icon is by then in the same place.
@@ -31,6 +27,9 @@ function pulled(width, height, swell, push, hold) {
   const scale = 1 + hold * .08;
   return [{ scaleX: (1 + (more + push * 18) / width) * scale }, { scaleY: (1 + more / height) * scale }];
 }
+
+/** The dock itself, for the glass that is over it: the lens of the open tab and the menus. There is never more than one. */
+export const dockTarget = Object.freeze({ name: 'dock', stages: ['dock'] });
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: /** @type {'no-hide-descendants'} */ ('no-hide-descendants') };
 
@@ -69,10 +68,12 @@ export function FoldingDock({ audio, song, fold, aim, progress, hasPlayer, bar, 
   const open = useSharedValue(searching ? 1 : 0);
   const openSlack = useSharedValue(searching ? 1 : 0);
   useEffect(() => {
-    open.set(reduceMotion ? Number(searching) : withSpring(Number(searching), opening));
-    openSlack.set(reduceMotion ? Number(searching) : withSpring(Number(searching), slack));
+    open.set(reduceMotion ? Number(searching) : withSpring(Number(searching), springs.settle));
+    openSlack.set(reduceMotion ? Number(searching) : withSpring(Number(searching), springs.give));
   }, [open, openSlack, reduceMotion, searching]);
-  const foldSlack = useDerivedValue(() => (reduceMotion ? aim.get() : withSpring(aim.get(), slack)));
+  // Every piece has some give: something that goes to the same place a little later, and past it, pulls at it. What is left
+  // between the two is how much it is pulled, and at rest it is nothing.
+  const foldSlack = useDerivedValue(() => (reduceMotion ? aim.get() : withSpring(aim.get(), springs.give)));
   const wobble = useDerivedValue(() => foldSlack.get() - progress.get());
   const push = useDerivedValue(() => openSlack.get() - open.get());
   const holdStart = useSharedValue(0);
@@ -113,12 +114,14 @@ export function FoldingDock({ audio, song, fold, aim, progress, hasPlayer, bar, 
   const lift = useSharedValue(0);
   const lifted = useAnimatedStyle(() => ({ transform: [{ translateY: lift.get() }] }));
   const native = useNativeGlass();
+  const page = use(GlassTargetContext);
+  const underLens = useMemo(() => seenThrough(page, dockTarget), [page]);
 
   const tall = useDerivedValue(() => dockShape(width, row, progress.get(), 0).start.height);
   const drawing = useAnimatedStyle(() => ({ transform: [{ translateX: direction * (tall.get() / 2 - center) * closed.get() }, { translateY: (tall.get() - row) / 2 }] }));
   const closing = useAnimatedStyle(() => ({ opacity: closed.get() < shut ? 1 : 0 }));
   // The open tab's own is over the lens (LitTabs), folded or not.
-  const unlit = useAnimatedStyle(() => ({ opacity: reduceMotion ? 1 : 1 - Math.min(1, Math.max(0, lens.present.get())) }));
+  const unlit = useAnimatedStyle(() => ({ opacity: reduceMotion || searching ? 1 : 1 - Math.min(1, Math.max(0, lens.present.get())) }));
   const closedIn = useAnimatedStyle(() => ({ opacity: closed.get() < shut ? 0 : 1 }));
   // The magnifier of the circle is where the field has its own, a little smaller: it swings on its way from one to the other.
   const field = useDerivedValue(() => open.get() * (1 - dockClosed(progress.get(), 0)));
@@ -146,7 +149,7 @@ export function FoldingDock({ audio, song, fold, aim, progress, hasPlayer, bar, 
         <Animated.View style={[ui.piece, ui.start, start]}><Bed radius={row / 2} /></Animated.View>
         <Animated.View style={[ui.piece, ui.end, end]}><Bed radius={row / 2} /></Animated.View>
       </View> : null}
-      <GlassGroup style={StyleSheet.absoluteFill} spacing={melting}>
+      <GlassTarget target={dockTarget} through style={StyleSheet.absoluteFill}><GlassGroup style={StyleSheet.absoluteFill} spacing={melting}>
         {playing ? <Animated.View key="player" pointerEvents={typing ? 'none' : 'box-none'} {...(typing ? hidden : null)} style={[ui.piece, player]}>
           <Arriving out={out} style={ui.fill}>
             <PlaybackDock audio={audio} {...song} onOpenPlayer={onOpenPlayer} onOpenQueue={onOpenQueue} frame={frame} cover={cover} showTools={showTools} fold={progress} rounded={playerRounded} lift={lift} />
@@ -160,7 +163,9 @@ export function FoldingDock({ audio, song, fold, aim, progress, hasPlayer, bar, 
               <Navigation tab={tab} onSelect={onSelectTab} lens={lens} gather={gather} />
             </Animated.View>
             <Animated.View pointerEvents={isClosed ? 'auto' : 'none'} {...(isClosed ? null : hidden)} style={[StyleSheet.absoluteFill, closedIn]}>
-              {searching ? <TabCircle symbol={back.symbol} label={`Volver a ${back.label}`} hold={holdStart} onPress={search.onBack} />
+              {/* The same one in both, always with its style: it is let go of after it has turned into the other, and what an animated style
+                  left in a piece that goes on is never taken back. */}
+              {searching ? <TabCircle symbol={back.symbol} label={`Volver a ${back.label}`} hold={holdStart} iconStyle={unlit} onPress={search.onBack} />
                 : <TabCircle symbol={current.symbol} selected={tab !== 'search'} hold={holdStart} iconStyle={unlit} onPress={unfold}
                   label={tab === 'search' ? 'Mostrar todas las pestañas' : `${current.label}. Mostrar todas las pestañas`} />}
             </Animated.View>
@@ -176,9 +181,9 @@ export function FoldingDock({ audio, song, fold, aim, progress, hasPlayer, bar, 
             </Animated.View>
           </GlassSurface>
         </Animated.View>
-      </GlassGroup>
+      </GlassGroup></GlassTarget>
       {reduceMotion ? null : <Animated.View pointerEvents="none" {...hidden} style={[ui.piece, ui.start, start]}>
-        <TabLens lens={lens} home={index} pitch={pitch} height={tall} closed={closed} />
+        <GlassTargetContext.Provider value={underLens}><TabLens lens={lens} home={index} pitch={pitch} height={tall} closed={closed} /></GlassTargetContext.Provider>
         <Animated.View style={[ui.tabs, { width: wide }, drawing]}><LitTabs tab={tab} lens={lens} gather={gather} /></Animated.View>
       </Animated.View>}
     </View>

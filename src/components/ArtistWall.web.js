@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFolioTheme } from '../theme/appearance.js';
 import { heroColor } from '../theme/styles.js';
-import { corner, fonts, spacing, type } from '../theme/tokens.js';
+import { corner, durations, fonts, spacing, type } from '../theme/tokens.js';
 import { ArtistTile, ArtistWords, initialSize, PhoneWall, Portrait, shade, wordsRoom } from './ArtistTiles.js';
 import { SectionHeader } from './Controls.js';
 import { longPress } from './longPress.js';
@@ -67,12 +67,11 @@ export function ArtistWall({ artists, layout, say, onArtist, onMenu }) {
 const ui = StyleSheet.create({
   row: { flexDirection: 'row', gap },
   place: { flexBasis: 0, flexShrink: 1, minWidth: 0 },
-  // The page's own way of arriving (motion.cssEaseOut), a little longer: a whole row moves.
-  slides: /** @type {any} */ ({ transitionProperty: 'flex-grow', transitionDuration: '460ms', transitionTimingFunction: 'cubic-bezier(.32, .72, 0, 1)' }),
-  grows: /** @type {any} */ ({ transitionProperty: 'transform', transitionDuration: '460ms', transitionTimingFunction: 'cubic-bezier(.32, .72, 0, 1)' }),
+  slides: /** @type {any} */ ({ transitionProperty: 'flex-grow', transitionDuration: `${durations.settle}ms`, transitionTimingFunction: 'cubic-bezier(.32, .72, 0, 1)' }),
+  grows: /** @type {any} */ ({ transitionProperty: 'transform', transitionDuration: `${durations.settle}ms`, transitionTimingFunction: 'cubic-bezier(.32, .72, 0, 1)' }),
   // The words come once there is room for them, and leave at once.
-  arrives: /** @type {any} */ ({ transitionProperty: 'opacity', transitionDuration: '260ms', transitionDelay: '120ms', transitionTimingFunction: 'ease-out' }),
-  leaves: /** @type {any} */ ({ transitionProperty: 'opacity', transitionDuration: '160ms', transitionTimingFunction: 'ease-out' }),
+  arrives: /** @type {any} */ ({ transitionProperty: 'opacity', transitionDuration: `${durations.emphasis}ms`, transitionDelay: `${durations.press}ms`, transitionTimingFunction: 'ease-out' }),
+  leaves: /** @type {any} */ ({ transitionProperty: 'opacity', transitionDuration: `${durations.fast}ms`, transitionTimingFunction: 'ease-out' }),
   spine: { flex: 1, borderRadius: corner.lg, overflow: 'hidden' },
   picture: { position: 'absolute', top: 0, bottom: 0, left: '50%' },
   foot: { position: 'absolute', left: 0, right: 0, bottom: 0 },

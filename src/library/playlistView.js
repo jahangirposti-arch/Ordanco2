@@ -1,9 +1,9 @@
 /** How the songs of a playlist can be shown. `added` is the playlist's own order, which is also the order they were added in. */
 export const playlistSorts = Object.freeze([
   { id: 'added', icon: 'list', title: 'Orden de la playlist' },
-  { id: 'recent', icon: 'clock', title: 'Añadidas hace poco' },
-  { id: 'title', icon: 'type', title: 'Título' },
-  { id: 'artist', icon: 'user', title: 'Artista' },
+  { id: 'recent', icon: 'time-outline', title: 'Añadidas hace poco' },
+  { id: 'title', icon: 'text-outline', title: 'Título' },
+  { id: 'artist', icon: 'person-outline', title: 'Artista' },
 ]);
 /** What the columns of a computer put them in order by (SongColumns.js), and how it is said. Each one also goes the other way round. */
 const columns = { title: 'título', artist: 'artista', album: 'álbum', duration: 'duración' };

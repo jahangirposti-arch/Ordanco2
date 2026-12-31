@@ -34,6 +34,22 @@ test('a station needs a verified HTTPS stream and a public website to be listed'
   assert.equal(normalizeStation({ ...station, favicon: 'http://insecure.example/logo.png' }).artworkUrl, undefined);
 });
 
+test('a station is called by its name, without what is written to be found', () => {
+  const names = {
+    'IBIZA CHILLOUT LOUNGE - Ambient, Deep House, Balearic, Smooth Jazz': 'IBIZA CHILLOUT LOUNGE', 'Radio Swiss Jazz (AAC 192)': 'Radio Swiss Jazz',
+    '0R - PIANO JAZZ LOUNGE || Jazz, Piano, Lounge': 'PIANO JAZZ LOUNGE', '- 0 N - Smooth Jazz on Radio': 'Smooth Jazz on Radio',
+    '-- # TOP 100 CHARTS --- DJ MIXES -- Pop, Rock, Dance': 'TOP 100 CHARTS', '#CLUB CHARTS -> TOP 100 || IMMER AKTUELL': 'CLUB CHARTS · TOP 100',
+    'Cafe Roma Lounge | Music Jazz, Ambient, Lounge and Chillout 24/7 From Rome': 'Cafe Roma Lounge', 'SOFT JAZZ: Sax, piano, guitarra y voz: cool jazz': 'SOFT JAZZ',
+    'SomaFM Secret Agent (128k MP3)': 'SomaFM Secret Agent', 'SmoothJazz.com 128k mp3': 'SmoothJazz.com', 'SmoothJazz.com 64k aac+': 'SmoothJazz.com',
+    'RadioBlues-Flac': 'RadioBlues', 'Le Bon Mix HiFi Flac 1411 Kbps': 'Le Bon Mix HiFi', __80_EXITOS: '80_EXITOS',
+  };
+  for (const [given, name] of Object.entries(names)) assert.equal(normalizeStation({ ...station, name: given }).title, name);
+  for (const name of ['#1 Splash 90s Dance', 'RNE - Radio Clásica', 'KEXP: The greatest radio station in the galaxy', 'Christmas Lounge | Stupid Potato', '100% ACID JAZZ', 'RAC1 +1',
+    'LOS40 Madrid (93.9FM)', 'Jazz 24 - KJEM 89.9 FM', '80 Hits Barcelona', 'Catalunya Informació (Catinfo)', '华夏之声China FM·西班牙马德里FM92.9', 'Radio 3', 'FM', '0 - 24', '???']) {
+    assert.equal(normalizeStation({ ...station, name }).title, name);
+  }
+});
+
 test('duplicate directory entries for the same station appear once, in ranking order', () => {
   const duplicate = { ...station, stationuuid: '11111111-2222-4333-8444-555555555555', name: 'COPE MADRID FM' };
   const other = { ...station, stationuuid: '22222222-3333-4444-8555-666666666666', name: 'LOS40 Classic' };

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { use, useEffect, useState } from 'react';
 import { Image as NativeImage, PixelRatio, StyleSheet, Text, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
@@ -8,6 +8,7 @@ import { fullResolution, withoutBands } from '../library/videoThumbnails.js';
 import { useFolioTheme } from '../theme/appearance.js';
 import { coverIndex } from '../theme/coverIndex.js';
 import { artworkRadius, fallbackCover } from '../theme/tokens.js';
+import { CoverCopy, OverCover } from './coverCopy.js';
 import { distinctCovers } from './distinctCovers.js';
 
 /** The covers of the identity, in the order of `fallbackCovers` (tokens.js), which has their colours. */
@@ -21,6 +22,7 @@ const bundledCovers = new Map(includedTracks.map(track => [track.id, track.artwo
 
 function CoverImage({ urls, thumbnail, priority = 'normal', onExhausted, onLoad, contentFit = 'cover', style }) {
   const { styles, reduceMotion } = useFolioTheme();
+  const copy = use(CoverCopy);
   const [attempt, setAttempt] = useState(0);
   const uri = urls[attempt];
   useEffect(() => {
@@ -32,7 +34,7 @@ function CoverImage({ urls, thumbnail, priority = 'normal', onExhausted, onLoad,
   }, [uri, onExhausted]);
   return uri ? <Image key={uri} accessible={false} source={{ uri }} cachePolicy="memory-disk" contentFit={contentFit}
     placeholder={thumbnail && thumbnail !== uri ? { uri: thumbnail } : undefined} placeholderContentFit={contentFit}
-    priority={priority} transition={reduceMotion ? 0 : 100} recyclingKey={uri} style={[styles.coverImage, style]}
+    priority={copy ? 'high' : priority} transition={reduceMotion || copy ? 0 : 100} recyclingKey={uri} style={[styles.coverImage, style]}
     onLoad={onLoad} onError={() => setAttempt(current => current === attempt ? current + 1 : current)} /> : null;
 }
 
@@ -95,11 +97,13 @@ const coverLayers = StyleSheet.create({
 /**
  * A cover. A song without a picture, or whose picture cannot be had, gets one of the identity's drawn covers, picked from
  * the song so it never changes; one whose picture is on its way waits on the colour of its drawn cover, so that no other
- * cover flashes before its own. A plain cover is the image alone: drawn translucent, nothing under it shows through
- * (Android fades each part of a view on its own).
+ * cover flashes before its own, or on the cover that is under it already (OverCover). A plain cover is the image alone: drawn
+ * translucent, nothing under it shows through (Android fades each part of a view on its own).
  */
 export const Artwork = React.memo(function Artwork({ track, size, height = size, highResolution = false, radius, plain = false, onExhausted, onLoad }) {
   const { styles } = useFolioTheme();
+  const copy = use(CoverCopy);
+  const over = use(OverCover);
   const bundledCover = bundledCoverFor(track);
   const urls = artworkUrls(track, size, highResolution);
   // A song's own stored colour belongs to the catalogue it came from: the sleeve always takes the identity's.
@@ -114,13 +118,13 @@ export const Artwork = React.memo(function Artwork({ track, size, height = size,
   };
 
   return (
-    <View accessible={false} style={[styles.art, { width: size, height, backgroundColor: plain ? 'transparent' : sleeve, borderRadius: radius ?? artworkRadius(diameter) }]}>
+    <View accessible={false} style={[styles.art, { width: size, height, backgroundColor: plain || over ? 'transparent' : sleeve, borderRadius: copy ? 0 : radius ?? artworkRadius(diameter) }]}>
       {bundledCover ? (
         <Image accessible={false} source={bundledCover} contentFit="cover" recyclingKey={track.id} style={styles.coverImage} />
       ) : track.kind === 'station' ? (
         <>
-          {/* Station logos are drawn whole on their tint instead of cropped like album covers. */}
-          {urls.length ? <CoverImage key={asked} urls={urls} contentFit="contain" onExhausted={exhausted} onLoad={onLoad}
+          {/* Station logos are drawn whole on their tint instead of cropped like album covers. Many have none, or one that does not come. */}
+          {urls.length && missing !== asked ? <CoverImage key={asked} urls={urls} contentFit="contain" onExhausted={exhausted} onLoad={onLoad}
             style={{ margin: Math.round(diameter * .14) }} />
             : <Feather accessible={false} name="radio" size={Math.round(diameter * .34)} color="#FFFFFFCC" />}
         </>
@@ -146,17 +150,18 @@ export function FullCover({ track }) {
 }
 
 /** Up to four covers of these songs, none of them twice. */
-export function ArtworkCollage({ tracks, size, radius }) {
+export function ArtworkCollage({ tracks, size, radius, highResolution = false }) {
   const { styles } = useFolioTheme();
+  const copy = use(CoverCopy);
   const covers = distinctCovers(tracks);
-  if (covers.length < 2) return <Artwork track={covers[0] ?? {}} size={size} radius={radius} />;
+  if (covers.length < 2) return <Artwork track={covers[0] ?? {}} size={size} radius={radius} highResolution={highResolution} />;
   const half = size / 2;
-  const artwork = track => <Artwork key={track.id} track={track} size={half} radius={0} />;
+  const artwork = track => <Artwork key={track.id} track={track} size={half} radius={0} highResolution={highResolution} />;
   return (
-    <View style={[styles.artworkCollage, { width: size, height: size, borderRadius: radius ?? artworkRadius(size) }]}>
+    <View style={[styles.artworkCollage, { width: size, height: size, borderRadius: copy ? 0 : radius ?? artworkRadius(size) }]}>
       {covers.length === 4 ? covers.map(artwork) : <>
-        <Artwork track={covers[0]} size={half} height={size} radius={0} />
-        {covers.length === 2 ? <Artwork track={covers[1]} size={half} height={size} radius={0} />
+        <Artwork track={covers[0]} size={half} height={size} radius={0} highResolution={highResolution} />
+        {covers.length === 2 ? <Artwork track={covers[1]} size={half} height={size} radius={0} highResolution={highResolution} />
           : <View>{covers.slice(1).map(artwork)}</View>}
       </>}
     </View>

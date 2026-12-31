@@ -13,7 +13,7 @@ const initial = Object.freeze({
   // Whether the app has already asked Windows to open it with the session, and put its shortcuts: both are done once, so that
   // whoever takes them away does not find them back.
   settled: false,
-  // The phones that have the same library, with the key they share: { key, port, devices } (sync.js).
+  // The phones that have the same library, and their keys, which only this user of Windows can read: { port, devices, vault } (sync.js).
   sync: null,
   // The record that floats over the other programs (disc.js): how large, whether over everything, and where it was left; and whether
   // it comes out when the window is minimized.

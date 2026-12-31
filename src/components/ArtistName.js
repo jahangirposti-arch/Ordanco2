@@ -6,6 +6,8 @@ import { alongName, lettering, lettersOf, twoParts } from '../theme/artistLetter
 import { useFolioTheme } from '../theme/context.js';
 import { between, letterColors, rgbOf } from '../theme/coverTone.js';
 import { usePictureTheme } from '../theme/pictureTone.js';
+import { durations } from '../theme/tokens.js';
+import { FitText } from './FitText.js';
 
 // How tall a capital of the name may be: on a phone, and beside the picture in the window of a computer.
 const tallest = { phone: 60, table: 88 };
@@ -49,7 +51,7 @@ export function ArtistName({ name, whole = name, letters: given = undefined, wai
 
   if (!drawn || font === 'failed' || drawn.tall < shortest) return (
     <View style={[ui.row, centered && ui.middle]}>
-      <Text accessibilityRole="header" accessibilityLabel={whole} numberOfLines={most} adjustsFontSizeToFit minimumFontScale={.6} maxFontSizeMultiplier={1.3} style={[plain, { color: color.ink }, shade]}>{name}</Text>
+      <FitText accessibilityRole="header" accessibilityLabel={whole} numberOfLines={most} adjustsFontSizeToFit minimumFontScale={.6} maxFontSizeMultiplier={1.3} style={[plain, { color: color.ink }, shade]}>{name}</FitText>
       {children}
     </View>
   );
@@ -63,7 +65,7 @@ export function ArtistName({ name, whole = name, letters: given = undefined, wai
     <View onLayout={measure} style={ui.whole}>
       <View style={[ui.row, centered && ui.middle, { minHeight: drawn.lineHeight * drawn.lines.length }, drawn.tilt ? { transform: [{ rotate: `${drawn.tilt}deg` }], marginTop: drawn.lean, transformOrigin: centered ? 'center' : 'left' } : null]}>
         {font === 'ready' && !waiting ? (
-          <Animated.View key={drawn.family} accessible accessibilityRole="header" accessibilityLabel={whole} entering={reduceMotion ? undefined : FadeIn.duration(180)} style={[ui.through, place]}>
+          <Animated.View key={drawn.family} accessible accessibilityRole="header" accessibilityLabel={whole} entering={reduceMotion ? undefined : FadeIn.duration(durations.base)} style={[ui.through, place]}>
             {drawn.behind.map(({ x, y, color: tone }, index) => (
               <Text key={index} allowFontScaling={false} style={[style, centered && ui.centered, ui.behind, { color: tones[tone], transform: [{ translateX: x }, { translateY: y }] }, index ? null : shade]}>{lines}</Text>
             ))}

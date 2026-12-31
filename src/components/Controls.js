@@ -3,23 +3,21 @@ import { Platform, Pressable, ScrollView, Switch, Text, View } from 'react-nativ
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import Feather from '@expo/vector-icons/Feather';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { GlassFill, GlassPressable, GlassSurface, useFolioTheme, useNativeGlass, useOnGlass } from '../theme/appearance.js';
+import { GlassFill, GlassPressable, GlassSurface, useFolioTheme, useNativeGlass, useWell } from '../theme/appearance.js';
 import { alpha, buttonSize, corner, durations, keyRadius, spacing, springs, touch } from '../theme/tokens.js';
 import { useLayout, useShelfEdge } from '../theme/useLayout.js';
 import { BrandArcs } from './BrandArcs.js';
 import { selection } from './haptics.js';
-import { FavoriteIcon, PressableScale } from './motion.js';
+import { PressableScale } from './motion.js';
 
 export function IconButton({ icon, label, onPress, tint, selected, disabled = false, busy, size, iconSize = 21, style, hint, children }) {
   const { color, styles } = useFolioTheme();
-  const isFavorite = icon === 'heart' && typeof selected === 'boolean';
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint}
       accessibilityState={{ selected, disabled, busy }} disabled={disabled} hitSlop={size && size < touch.min ? (touch.min - size) / 2 : undefined}
       onPress={onPress} style={({ pressed }) => [styles.iconButton, size && { width: size, height: size },
         style, pressed && styles.pressed, disabled && styles.disabled]}>
-      {isFavorite ? <FavoriteIcon saved={selected} tint={tint || color.ink} size={iconSize} />
-        : icon ? <Feather accessible={false} name={icon} size={iconSize} color={tint || color.ink} /> : null}
+      {icon ? <Feather accessible={false} name={icon} size={iconSize} color={tint || color.ink} /> : null}
       {children}
     </Pressable>
   );
@@ -46,12 +44,12 @@ export function ButtonCapsule({ children }) {
 
 export function MenuAction({ icon, title, detail, onPress, disabled = false, destructive = false, trailing = 'chevron-right' }) {
   const { color, styles } = useFolioTheme();
-  const onGlass = useOnGlass();
+  const well = useWell();
   const tint = destructive ? color.danger : color.ink;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityHint={detail} accessibilityState={{ disabled }}
       disabled={disabled} onPress={onPress}
-      style={({ pressed }) => [styles.menuAction, onGlass && { backgroundColor: color.listFill }, pressed && styles.pressed, disabled && styles.disabled]}>
+      style={({ pressed }) => [styles.menuAction, well, pressed && styles.pressed, disabled && styles.disabled]}>
       <Feather accessible={false} name={icon} size={20} color={tint} />
       <View style={styles.grow}>
         <Text style={[styles.trackTitle, destructive && { color: color.danger }]}>{title}</Text>
@@ -65,11 +63,11 @@ export function MenuAction({ icon, title, detail, onPress, disabled = false, des
 // Chips are low so a row of them stays compact; the slop brings each target to the platform minimum.
 const chipSlop = { top: (touch.min - buttonSize.chip) / 2, bottom: (touch.min - buttonSize.chip) / 2 };
 
-export function Chip({ label, icon, selected, onPress, disabled = false, onLongPress, accessibilityHint, accessibilityLabel }) {
+export function Chip({ label, icon, selected, onPress, disabled = false, onLongPress, onLayout, accessibilityHint, accessibilityLabel }) {
   const { styles, color, highContrast } = useFolioTheme();
   return (
     <PressableScale accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} accessibilityHint={accessibilityHint}
-      accessibilityState={{ selected, disabled }} disabled={disabled} onLongPress={onLongPress} hitSlop={chipSlop}
+      accessibilityState={{ selected, disabled }} disabled={disabled} onLongPress={onLongPress} onLayout={onLayout} hitSlop={chipSlop}
       onPress={() => { if (!selected) selection(); onPress?.(); }}
       style={[styles.searchSource, selected && styles.activeSearchSource, highContrast && { borderColor: color.faint }, disabled && styles.disabled]}>
       {icon ? <Feather accessible={false} name={icon} size={15} color={selected ? color.paper : color.soft} /> : null}
@@ -90,16 +88,24 @@ export function GlassIcon({ children, size = touch.min, interactive = false }) {
   return <View style={shape}>{native ? <GlassFill radius={size / 2} interactive={interactive} /> : null}{children}</View>;
 }
 
+/** Choices of which one is on, in a row that slides: the one that is touched comes into sight whole, with the one before it. */
 export function Filters({ items, value, onChange, wrap = false, disabled = false }) {
-  const { styles } = useFolioTheme();
+  const { styles, reduceMotion } = useFolioTheme();
   const edge = useShelfEdge();
+  const scroller = useRef(/** @type {ScrollView | null} */ (null));
+  const places = useRef(/** @type {Record<string, number>} */ ({}));
+  function choose(id) {
+    scroller.current?.scrollTo({ x: Math.max(0, (places.current[id] ?? 0) - spacing.xxxl), animated: !reduceMotion });
+    onChange(id);
+  }
   const chips = items.map(choice => {
     const { id, label, icon } = typeof choice === 'string' ? { id: choice, label: choice } : choice;
-    return <Chip key={id} label={label} icon={icon} selected={value === id} disabled={disabled} onPress={() => onChange(id)} />;
+    return <Chip key={id} label={label} icon={icon} selected={value === id} disabled={disabled} onPress={() => choose(id)}
+      onLayout={wrap ? undefined : ({ nativeEvent }) => { places.current[id] = nativeEvent.layout.x; }} />;
   });
   return wrap ? <View style={styles.filterWrap}>{chips}</View> : (
     // The row is as high as a touch target, or the scroll view would cut the slop of its chips; it takes no more room for it.
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[edge.style, { marginVertical: -chipSlop.top }]}
+    <ScrollView ref={scroller} horizontal showsHorizontalScrollIndicator={false} style={[edge.style, { marginVertical: -chipSlop.top }]}
       contentContainerStyle={[styles.filters, edge.content, { paddingVertical: chipSlop.top }]} keyboardShouldPersistTaps="handled">
       {chips}
     </ScrollView>
@@ -119,6 +125,7 @@ const hugsWords = Platform.OS === 'web';
 export function SegmentedControl({ items, value, onChange, label, disabled = false, wide = false }) {
   const { color, styles, reduceMotion } = useFolioTheme();
   const native = useNativeGlass();
+  const well = useWell();
   const [box, setBox] = useState({ width: 0, height: touch.min + 2 * segmentInset });
   const [frames, setFrames] = useState(/** @type {Record<string, { x: number, width: number }>} */ ({}));
   const [rowWidth, setRowWidth] = useState(0);
@@ -167,7 +174,7 @@ export function SegmentedControl({ items, value, onChange, label, disabled = fal
   return (
     <View accessibilityRole="tablist" accessibilityLabel={label}
       onLayout={({ nativeEvent: { layout } }) => setBox({ width: layout.width, height: layout.height })}
-      style={[styles.searchKinds, hugs && glass.together, { borderRadius: radius }, native && glass.clear]}>
+      style={[styles.searchKinds, well, hugs && glass.together, { borderRadius: radius }, native && glass.clear]}>
       {native ? <GlassFill radius={radius} /> : null}
       {sliding ? (
         <ScrollView ref={scroller} horizontal showsHorizontalScrollIndicator={false} alwaysBounceHorizontal={false} overScrollMode="never"
@@ -377,9 +384,9 @@ export function Stat({ label, value }) {
  * artwork), for a menu that floats over the player; elsewhere, and inside other glass, it stays a solid group.
  */
 export function ListGroup({ children, footer, glass: floating = false, variant, plain = false }) {
-  const { color, styles } = useFolioTheme();
+  const { styles } = useFolioTheme();
   const native = useNativeGlass();
-  const onGlass = useOnGlass();
+  const well = useWell();
   const rows = React.Children.toArray(children).filter(Boolean);
   const content = rows.map((row, index) => (
     <React.Fragment key={row.key ?? index}>
@@ -390,14 +397,17 @@ export function ListGroup({ children, footer, glass: floating = false, variant, 
   return (
     <>
       {floating && native ? <GlassSurface radius={corner.lg} variant={variant}>{content}</GlassSurface>
-        : <View style={[styles.menuGroup, onGlass && { backgroundColor: color.listFill }]}>{content}</View>}
+        : <View style={[styles.menuGroup, well]}>{content}</View>}
       {footer ? <Text style={[styles.faint, { marginTop: 8, marginHorizontal: 4 }]}>{footer}</Text> : null}
     </>
   );
 }
 
-/** A row of a ListGroup: it opens something, it is on or off, or it is one of several choices. `accent` gives its icon the accent. */
-export function SettingRow({ icon, label, detail, value, onPress, toggle, onToggle, disabled = false, destructive = false, role, selected, accent = false }) {
+/**
+ * A row of a ListGroup: it opens something, it is on or off, or it is one of several choices. `accent` gives its icon the accent, and
+ * `tone` puts a point of colour before a `value` that says how something is going; the words say it too.
+ */
+export function SettingRow({ icon, label, detail, value, tone, onPress, toggle, onToggle, disabled = false, destructive = false, role, selected, accent = false }) {
   const { color, styles, scheme } = useFolioTheme();
   const isToggle = typeof toggle === 'boolean';
   const isChoice = typeof selected === 'boolean';
@@ -410,6 +420,7 @@ export function SettingRow({ icon, label, detail, value, onPress, toggle, onTogg
         <Text style={[styles.trackTitle, destructive && { color: color.danger }]}>{label}</Text>
         {detail ? <Text style={styles.muted}>{detail}</Text> : null}
       </View>
+      {tone && value ? <View style={[rowUi.tone, { backgroundColor: tone === 'good' ? color.accent : tone === 'bad' ? color.danger : color.faint }]} /> : null}
       {value ? <Text style={[styles.muted, { marginTop: 0 }]} numberOfLines={1}>{value}</Text> : null}
       {isToggle ? (
         <Switch accessibilityLabel={label} accessibilityHint={detail} value={toggle} disabled={disabled}
@@ -422,13 +433,17 @@ export function SettingRow({ icon, label, detail, value, onPress, toggle, onTogg
   );
   if (!onPress || isToggle) return <View style={[styles.menuRow, disabled && styles.disabled]}>{content}</View>;
   return (
-    <Pressable accessibilityRole={role ?? (isChoice ? 'radio' : 'button')} accessibilityLabel={label} accessibilityHint={detail}
+    // The label is all that is read of a button, so what the row says at its end goes in it.
+    <Pressable accessibilityRole={role ?? (isChoice ? 'radio' : 'button')} accessibilityLabel={value ? `${label}: ${value}` : label} accessibilityHint={detail}
       accessibilityState={{ disabled, ...(isChoice ? { checked: selected } : {}) }}
       disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.menuRow, pressed && { backgroundColor: color.dark }, disabled && styles.disabled]}>
       {content}
     </Pressable>
   );
 }
+
+// The point stands by its words, closer than the gap of the row.
+const rowUi = { tone: { width: 7, height: 7, borderRadius: 4, marginEnd: 6 - spacing.md } };
 
 const glass = {
   clear: { backgroundColor: 'transparent', borderColor: 'transparent' },

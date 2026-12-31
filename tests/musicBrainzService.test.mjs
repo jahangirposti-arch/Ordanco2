@@ -11,6 +11,7 @@ const hooks = registerHooks({
 const service = await import('../src/services/musicBrainzService.js');
 hooks.deregister();
 const { isSameRecording } = await import('../src/services/recordingMatch.js');
+const { forgetSourceHealth, sourceState } = await import('../src/services/sourceHealth.js');
 
 const recordingId = '0dc5cad9-1640-477b-88f2-fc536ddc379e';
 const artistId = '8292bf44-2dd1-4bad-8019-276ec38f28e7';
@@ -86,14 +87,95 @@ test('requests share one queue: one per second, identical ones once, cached afte
   assert.ok(calls[1].at - calls[0].at >= 1050, 'the second request waits for its one-second slot');
 });
 
-test('an overloaded service pauses the queue and reports a clear error', async () => {
+/** Lets time go by, a little at a time, and what was waiting for it happen. */
+async function pass(mock, ms) {
+  for (let gone = 0; gone < ms; gone += 50) {
+    mock.timers.tick(50);
+    for (let turn = 0; turn < 4; turn++) await new Promise(resolve => setImmediate(resolve));
+  }
+}
+const full = (rest = '1') => new Response('{"error":"busy"}', { status: 503, headers: { 'Retry-After': rest } });
+
+/** A service that answers what it is told, with a clock that is moved by hand. */
+function opened(mock, answer) {
   service.resetMusicBrainzForTests();
-  let calls = 0;
-  const busy = () => { calls++; return json({}, 503); };
-  await assert.rejects(service.musicBrainzRequest('recording', { query: 'x' }, { fetchImpl: busy }), error => error.status === 503);
-  await assert.rejects(service.musicBrainzRequest('recording', { query: 'y' }, { fetchImpl: busy }), /muchas consultas|limitando/);
-  assert.equal(calls, 1, 'no request is sent while MusicBrainz asks clients to slow down');
+  forgetSourceHealth();
+  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  const calls = [];
+  const fetchImpl = async url => {
+    calls.push({ name: new URL(url).searchParams.get('query'), at: Date.now() });
+    return answer(calls.length, calls.at(-1).name);
+  };
+  return { calls, ask: (query, options) => service.musicBrainzRequest('artist', { query }, { fetchImpl, ...options }) };
+}
+
+test('a full service is asked again at the pace it says, never twice in a second, until it answers', async ({ mock }) => {
+  const { calls, ask } = opened(mock, turn => (turn < 4 ? full(turn === 2 ? '3' : '1') : Response.json({ artists: ['yes'] })));
+  const answer = ask('kevin');
+  await pass(mock, 8000);
+  assert.deepEqual(await answer, { artists: ['yes'] });
+  assert.equal(calls.length, 4);
+  const gaps = calls.slice(1).map((call, index) => call.at - calls[index].at);
+  assert.ok(gaps.every(gap => gap >= 1050), 'a second between one and the next: ' + gaps);
+  assert.ok(gaps[1] >= 3000, 'and three when it asks for three: ' + gaps);
+  // It did answer: being turned away and coming back is how it works, not a failure of it.
+  assert.equal(sourceState('musicbrainz').state, 'works');
+});
+
+test('what is turned away goes behind the others', async ({ mock }) => {
+  const { calls, ask } = opened(mock, turn => (turn === 1 ? full() : Response.json({ turn })));
+  const [first, second] = [ask('first'), ask('second')];
+  await pass(mock, 5000);
+  assert.deepEqual([await first, await second], [{ turn: 3 }, { turn: 2 }]);
+  assert.deepEqual(calls.map(call => call.name), ['first', 'second', 'first']);
+});
+
+test('patience has an end, which is told, and it is not taken from what is asked later', async ({ mock }) => {
+  let open = false;
+  const { calls, ask } = opened(mock, () => (open ? Response.json({ open }) : full()));
+  const told = assert.rejects(ask('kevin'), error => service.isBusy(error) && /demasiadas consultas/.test(error.message));
+  await pass(mock, 25_000);
+  await told;
+  assert.ok(calls.length > 12 && calls.length < 20, 'once a second for twenty seconds: ' + calls.length);
+  assert.equal(sourceState('musicbrainz').state, 'busy');
+  open = true;
+  const later = ask('macleod');
+  await pass(mock, 2000);
+  assert.deepEqual(await later, { open: true });
+});
+
+test('a long rest is respected: nobody asks before it is over, and who cannot wait that long is told at once', async ({ mock }) => {
+  const { calls, ask } = opened(mock, turn => (turn === 1 ? full('60') : Response.json({ turn })));
+  const [first, second] = [assert.rejects(ask('first'), service.isBusy), assert.rejects(ask('second'), service.isBusy)];
+  await pass(mock, 500);
+  await Promise.all([first, second]);
+  assert.equal(calls.length, 1);
+  await pass(mock, 60_000);
+  const third = ask('third');
+  await pass(mock, 100);
+  assert.deepEqual(await third, { turn: 2 });
+});
+
+test('a question goes on while somebody waits for it, and is dropped when nobody does', async ({ mock }) => {
+  const { calls, ask } = opened(mock, turn => (turn < 3 ? full() : Response.json({ turn })));
+  const [one, two] = [new AbortController(), new AbortController()];
+  const [first, second] = [assert.rejects(ask('kevin', { signal: one.signal }), { name: 'AbortError' }), ask('kevin', { signal: two.signal })];
+  await pass(mock, 1500);
+  one.abort();
+  await first;
+  await pass(mock, 2500);
+  assert.deepEqual(await second, { turn: 3 });
+  assert.equal(calls.length, 3);
+
+  const nobody = new AbortController();
   service.resetMusicBrainzForTests();
+  const left = assert.rejects(ask('other', { signal: nobody.signal }), { name: 'AbortError' });
+  nobody.abort();
+  await left;
+  const asked = calls.length;
+  await pass(mock, 4000);
+  assert.ok(calls.length - asked <= 1, 'it is not asked again for nobody');
+  assert.equal(sourceState('musicbrainz').state, 'works', 'and nothing is said of the service for it');
 });
 
 test('an album lists the tracks of its earliest official release', async () => {
@@ -143,15 +225,13 @@ test('a request that never answers times out and the queue keeps moving', async 
   service.resetMusicBrainzForTests();
 });
 
-test('each new user search bypasses cached responses and can return an empty result', async ({ mock }) => {
+test('the same search is not asked twice in ten minutes', async ({ mock }) => {
   service.resetMusicBrainzForTests();
-  const replies = [[rawRecording], [rawRecording], []];
-  const fetch = mock.method(globalThis, 'fetch', () => json({ recordings: replies.shift() }));
-  await service.searchRecordings('Dream Culture');
-  assert.equal((await service.searchRecordings('Dream Culture', undefined, 0, { fresh: true })).tracks.length, 1);
-  assert.deepEqual((await service.searchRecordings('Dream Culture', undefined, 0, { fresh: true })).tracks, []);
-  assert.equal(fetch.mock.callCount(), 3);
-  assert.equal(fetch.mock.calls[2].arguments[1].cache, 'no-store');
+  const fetch = mock.method(globalThis, 'fetch', () => json({ recordings: [rawRecording] }));
+  const first = await service.searchRecordings('Dream Culture');
+  assert.equal(first.tracks.length, 1);
+  assert.deepEqual(await service.searchRecordings('Dream Culture'), first);
+  assert.equal(fetch.mock.callCount(), 1);
   service.resetMusicBrainzForTests();
 });
 

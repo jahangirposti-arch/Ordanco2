@@ -5,7 +5,7 @@
 #   bash scripts/build-unsigned-ipa.sh          # from the project root, after `npm ci`
 #
 # Environment (all optional):
-#   BUILD_NUMBER   CFBundleVersion written into the app, and what the version in app.json goes up by
+#   BUILD_NUMBER   CFBundleVersion written into the app: it tells one build from another inside, where nobody sees it
 #                  (default: 1, or the GitHub run number in CI)
 #   OUTPUT_DIR     where the IPA is written (default: build/ios)
 #   SKIP_PREBUILD  set to 1 to reuse an existing ios/ directory
@@ -20,10 +20,10 @@ OUTPUT_DIR="${OUTPUT_DIR:-$ROOT/build/ios}"
 DERIVED="$ROOT/build/ios-derived"
 BUILD_NUMBER="${BUILD_NUMBER:-${GITHUB_RUN_NUMBER:-1}}"
 APP_NAME="$(node -p "require('./app.json').expo.name")"
-# The version in app.json. One of three numbers takes the build number too; one of two stays, and CFBundleVersion tells the builds apart.
-APP_VERSION="$(node scripts/bump-version.mjs --by "$BUILD_NUMBER")"
+# As it is written in app.json: no build changes it, neither in the app nor in the name of the file.
+APP_VERSION="$(node -p "require('./app.json').expo.version")"
 SAFE_NAME="$(printf '%s' "$APP_NAME" | tr -cs 'A-Za-z0-9._-' '-')"
-IPA="$OUTPUT_DIR/${SAFE_NAME}-${APP_VERSION}-${BUILD_NUMBER}-unsigned.ipa"
+IPA="$OUTPUT_DIR/${SAFE_NAME}-${APP_VERSION}-unsigned.ipa"
 
 group() { [[ -n "${GITHUB_ACTIONS:-}" ]] && echo "::group::$*" || echo "==> $*"; }
 endgroup() { [[ -n "${GITHUB_ACTIONS:-}" ]] && echo "::endgroup::" || true; }

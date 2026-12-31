@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { clearListeningData, initialLibrary, recordListening } from '../src/library/listeningLibrary.js';
 import { alike, applyMerged, baseOf, cleanImport, cleanShared, detailsOf, isBare, mergeIds, mergeShared, missingDetails, sharedOf, withShared } from '../src/sync/merge.js';
+import { addClashes, clashNotice, clashText } from '../src/sync/clash.js';
 import { idOf, libraryWith, song } from './syncDevices.mjs';
 
 const merge = (base, mine, theirs) => mergeShared(base && baseOf(sharedOf(base)), sharedOf(mine), sharedOf(theirs));
@@ -11,6 +12,10 @@ test('what only one side has changed is taken from it, and what both have is put
   assert.deepEqual(mergeIds(['a', 'b'], ['a', 'b'], ['b']), ['b']);
   assert.deepEqual(mergeIds(['a', 'b'], ['b', 'a'], ['a', 'b']), ['b', 'a']);
   assert.deepEqual(mergeIds(['a', 'b', 'c'], ['a', 'c', 'x'], ['a', 'b', 'c', 'y']), ['a', 'c', 'y', 'x']);
+  // An order that only one of the two has changed stays, also when the other has added something meanwhile.
+  assert.deepEqual(mergeIds(['a', 'b', 'c'], ['a', 'b', 'c', 'd'], ['c', 'b', 'a']), ['c', 'd', 'b', 'a']);
+  assert.deepEqual(mergeIds(['a', 'b', 'c'], ['c', 'b', 'a'], ['a', 'b', 'c', 'd']), ['c', 'd', 'b', 'a']);
+  assert.deepEqual(mergeIds(['a', 'b', 'c'], ['b', 'c'], ['c', 'a', 'b', 'x']), ['c', 'b', 'x']);
   // Each new one stays beside the neighbour it had.
   assert.deepEqual(mergeIds(['a', 'b', 'c'], ['c', 'b', 'a'], ['new', 'a', 'b', 'mid', 'c']), ['c', 'b', 'mid', 'new', 'a']);
   assert.deepEqual(mergeIds(null, ['a', 'b'], ['c', 'd']), ['a', 'b', 'c', 'd']);
@@ -42,6 +47,39 @@ test('a playlist goes when one side deletes it, unless the other has changed it 
   assert.deepEqual(merge(base, renamed, longer).lists[0], { id: 'one', title: 'Otro nombre', ids: [idOf('a'), idOf('z')], cover: 'one-1.jpg' });
 });
 
+test('what both sides have changed, each in its own way, does not go without saying it', () => {
+  const base = { ...libraryWith({ lists: [{ id: 'one', ids: ['a'] }, { id: 'two', ids: ['b'] }], folders: [{ id: 'f', title: 'Casa', ids: ['one', 'two'] }] }), profile: { name: 'Ada', photo: null } };
+  const change = (library, list, more = {}) => ({ ...library, ...more, lists: [{ ...library.lists[0], ...list }, library.lists[1]] });
+  const told = (mine, theirs, from = base) => {
+    const found = [];
+    const merged = mergeShared(from && baseOf(sharedOf(from)), sharedOf(mine), sharedOf(theirs), clash => found.push(clash));
+    return { found, merged };
+  };
+  const phone = change(base, { title: 'Del móvil', description: 'Uno', cover: 'one-1.jpg' }, { folders: [{ ...base.folders[0], title: 'Hogar' }], profile: { name: 'Ada L.', photo: null } });
+  const computer = change(base, { title: 'Del PC', description: 'Otro', cover: 'one-2.jpg' }, { folders: [{ ...base.folders[0], title: 'Piso' }], profile: { name: 'Ada Byron', photo: null } });
+  const { found, merged } = told(phone, computer);
+  assert.deepEqual(found, [{ what: 'title', kept: 'Del móvil', lost: 'Del PC' }, { what: 'description', of: 'Del móvil', kept: 'Uno', lost: 'Otro' }, { what: 'cover', of: 'Del móvil' },
+    { what: 'folder', kept: 'Hogar', lost: 'Piso' }, { what: 'name', kept: 'Ada L.', lost: 'Ada Byron' }]);
+  assert.equal(merged.lists[0].title, 'Del móvil');
+  for (const clash of found) for (const text of Object.values(clashText(clash))) assert.ok(text.length > 5 && !/undefined|«»/.test(text), text);
+  assert.match(clashNotice(found.slice(0, 1)), /Del PC/);
+  assert.match(clashNotice(found), /^5 cosas/);
+  // Changed on one side only, or on both alike: nothing is lost.
+  for (const [mine, theirs] of [[phone, base], [base, computer], [phone, phone]]) assert.deepEqual(told(mine, theirs).found, []);
+  // Without a past in common there is also only place for one of each. What is only on one side stays, and a capital letter is not worth telling.
+  assert.deepEqual(told(phone, computer, null).found, found);
+  assert.deepEqual(told(change(base, { title: 'one ' }, { profile: { name: '', photo: null } }), computer, null).found.map(clash => clash.what), ['title', 'folder']);
+  assert.deepEqual(told(change(base, { title: 'Del pc' }), computer).found, []);
+  // Both had put the songs of a playlist in another order.
+  const long = libraryWith({ lists: [{ id: 'one', title: 'Una', ids: ['a', 'b', 'c'] }] });
+  const ordered = ids => ({ ...long, lists: [{ ...long.lists[0], ids: ids.map(idOf) }] });
+  assert.deepEqual(told(ordered(['c', 'b', 'a']), ordered(['b', 'a', 'c']), long).found, [{ what: 'order', of: 'Una' }]);
+  assert.deepEqual(told(ordered(['c', 'b', 'a']), ordered(['a', 'b', 'c', 'd']), long).found, []);
+  assert.match(clashNotice([{ what: 'order', of: 'Una' }]), /^Orden de «Una»\. .+móvil\.$/);
+  // What is found again after an exchange that was cut is not said twice.
+  assert.deepEqual(addClashes(found, found.slice(1)), found);
+});
+
 test('what was heard on each side is added up, once', () => {
   const base = libraryWith({ history: [['a', 3, 1000], ['b', 1, 900]] });
   const at = 5000;
@@ -59,6 +97,15 @@ test('what was heard on each side is added up, once', () => {
   assert.equal(merge(null, phone, base).listening.totals.plays, phone.totals.plays);
   // Two that never met are added.
   assert.equal(merge(null, libraryWith({ history: [['a', 2, 10]] }), libraryWith({ history: [['a', 5, 20]] })).listening.entries[0].plays, 7);
+});
+
+test('two devices that have heard the same song as many times each do not count as one', () => {
+  const base = libraryWith({ history: [['a', 1, 1000]] });
+  // The last to hear it was a third one, and both already know: they say the same without being the same.
+  const more = libraryWith({ history: [['a', 3, 9000]] });
+  assert.equal(merge(base, more, more).listening.entries[0].plays, 5);
+  assert.equal(merge(null, more, more).listening.entries[0].plays, 3);
+  assert.equal(merge(more, more, more).listening.entries[0].plays, 3);
 });
 
 test('a history erased on one side is erased on the other, and one that is not kept there is left alone', () => {

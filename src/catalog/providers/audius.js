@@ -1,5 +1,7 @@
+import { askSource } from '../../services/sourceHealth.js';
 import { after } from '../../services/steadyTimer.js';
 import { hasAlternateVersionLabel } from '../recordingVersions.js';
+import { ownerName, plainAbout, plainTitle } from '../unbranded.js';
 
 const api = 'https://api.audius.co/v1';
 const appName = 'FolioFM';
@@ -194,9 +196,9 @@ function audiusCollection(entry) {
   return {
     id,
     kind,
-    title: title.trim(),
-    artist: user.name.trim(),
-    description: typeof description === 'string' ? description.trim() : '',
+    title: entry.is_album ? title.trim() : plainTitle(title.trim()),
+    artist: entry.is_album ? user.name.trim() : ownerName(user.name.trim()),
+    description: typeof description === 'string' ? plainAbout(description.trim()) : '',
     trackCount: Number.isInteger(trackCount) && trackCount > 0 ? trackCount : undefined,
     releaseDate: Number.isFinite(Date.parse(releaseDate)) ? releaseDate : undefined,
     color: '#B6A0B8',
@@ -211,11 +213,11 @@ function audiusCollection(entry) {
 }
 
 function requestError(status) {
-  return Object.assign(new Error(`Audius returned ${status}`), { status });
+  return Object.assign(new Error(`El catálogo no pudo responder (${status}).`), { status });
 }
 
 function abortError() {
-  return Object.assign(new Error('Audius request canceled'), { name: 'AbortError' });
+  return Object.assign(new Error('Consulta cancelada'), { name: 'AbortError' });
 }
 
 function consumeRequest(entry, signal) {
@@ -253,8 +255,9 @@ async function fetchData(path, params, signal, cache = true) {
   if (pending && !pending.controller.signal.aborted) return consumeRequest(pending, signal);
 
   const entry = { controller: new AbortController(), consumers: 0 };
-  const stopWaiting = after(requestTimeout, () => entry.controller.abort());
-  entry.promise = fetch(url, { signal: entry.controller.signal, cache: 'no-store' }).then(async response => {
+  let late = false;
+  const stopWaiting = after(requestTimeout, () => { late = true; entry.controller.abort(); });
+  entry.promise = askSource('audius', () => fetch(url, { signal: entry.controller.signal, cache: 'no-store' }).then(async response => {
     if (response.status === 429) {
       const header = response.headers.get('Retry-After');
       const delay = header ? Number(header) * 1000 || Date.parse(header) - Date.now() : 5000;
@@ -269,7 +272,7 @@ async function fetchData(path, params, signal, cache = true) {
       metadata.set(url, { data, expiresAt: Date.now() + metadataTtl });
     }
     return data;
-  }).finally(() => {
+  }), () => !late && entry.controller.signal.aborted).finally(() => {
     stopWaiting();
     if (pendingRequests.get(key) === entry) pendingRequests.delete(key);
   });
@@ -279,7 +282,7 @@ async function fetchData(path, params, signal, cache = true) {
 
 async function fetchEntries(path, params, signal) {
   const data = await fetchData(path, params, signal);
-  if (!Array.isArray(data)) throw new Error('Invalid Audius response');
+  if (!Array.isArray(data)) throw new Error('El catálogo ha devuelto una respuesta incompleta.');
   return data;
 }
 
@@ -301,6 +304,9 @@ async function fetchTrackPage(path, filters, limit, offset, signal, maxOffset = 
     nextOffset: data.length >= limit && nextOffset <= maxOffset ? nextOffset : null,
   };
 }
+
+/** The smallest question there is, always to Audius itself and never to what is kept of it. @param {AbortSignal} [signal] */
+export const askAudius = signal => fetchData('tracks/trending', 'limit=1&offset=0', signal, false);
 
 export async function fetchAudiusTracks(query, signal, offset = 0) {
   const term = typeof query === 'string' ? query.trim() : '';
@@ -459,7 +465,7 @@ export async function fetchAudiusCollections(query, mode, signal, offset = 0) {
     // Audius returns album matches through full search. Playlist search omits albums.
     const result = await fetchData('search/full', `${params}&query=${encodeURIComponent(term)}`, signal);
     data = result?.albums;
-    if (!Array.isArray(data)) throw new Error('Invalid Audius album response');
+    if (!Array.isArray(data)) throw new Error('El catálogo ha devuelto una respuesta incompleta.');
   } else if (term) {
     data = await fetchEntries('playlists/search', `${params}&query=${encodeURIComponent(term)}`, signal);
   } else {

@@ -8,12 +8,11 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 import { formatTime } from '../catalog/catalog.js';
 import { useFolioTheme } from '../theme/appearance.js';
-import { alpha, durations, fonts } from '../theme/tokens.js';
+import { alpha, durations, fonts, springs } from '../theme/tokens.js';
 
 const PreviewTime = Animated.createAnimatedComponent(TextInput);
 const railHeight = 22;
 const previewWidth = 78;
-const settle = { duration: 180, dampingRatio: 1, overshootClamping: true };
 const noParts = [];
 // The name of the chorus stands on its part of the bar, which is this thick at rest; a finger reaches it from above.
 const nameHeight = 12;
@@ -132,7 +131,7 @@ export function PlaybackTimeline({ currentTime, duration, canSeek, onSeek, revis
   const expanded = useDerivedValue(() => dragging.get() >= 0 || pending.get() >= 0);
   const emphasis = useDerivedValue(() => {
     const target = expanded.get() ? 1 : 0;
-    return reduceMotion ? target : withSpring(target, settle);
+    return reduceMotion ? target : withSpring(target, springs.thumb);
   });
 
   const bar = useAnimatedStyle(() => {
@@ -209,7 +208,8 @@ const ui = StyleSheet.create({
   touch: { justifyContent: 'center', minHeight: 52, overflow: 'visible' },
   content: { gap: 6 },
   part: { position: 'absolute', top: 0, bottom: 0, borderRadius: 7 },
-  name: { position: 'absolute', left: 0, top: barTop - nameHeight - 2 },
+  // It stands on the bar: larger letters go up from there.
+  name: { position: 'absolute', left: 0, top: barTop - nameHeight * 3, height: nameHeight * 3 - 2, justifyContent: 'flex-end' },
   nameText: { fontFamily: fonts.mono, fontSize: 10, lineHeight: nameHeight, includeFontPadding: false },
   times: { paddingHorizontal: 2 },
   time: { fontSize: 12, lineHeight: 16, fontWeight: '600', fontVariant: ['tabular-nums'], includeFontPadding: false },

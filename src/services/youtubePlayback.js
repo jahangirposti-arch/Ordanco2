@@ -3,7 +3,8 @@ import appConfig from '../../app.json';
 import { getVideoMatch, rememberMusicEntities, removeVideoMatch, saveVideoMatch } from '../library/deviceLibrary.js';
 import { deezerProvider } from '../catalog/providers/deezer.js';
 import { getRecording } from './musicBrainzService.js';
-import { getYouTubeAudio } from './youtubeAudio.js';
+import { heardVideoId } from './songVersions.js';
+import { getYouTubeAudio, keepsToVisiblePlayer } from './youtubeAudio.js';
 import { isVideoId, isYouTubeRecording, youtubeVideoId } from './youtubeData.js';
 import { findOnYouTubeMusic } from './youtubeMusic.js';
 
@@ -14,6 +15,8 @@ const android = Platform.OS === 'android';
 const appId = android ? appConfig.expo.android.package : appConfig.expo.ios.bundleIdentifier;
 export const embedOrigin = 'https://' + appId.toLowerCase();
 
+// Until this day a music video could be kept as the match of a recording that has its song too: those are looked for again.
+const songsFirstSince = Date.UTC(2026, 11, 31);
 const recordingMbid = track => track.mbid ?? track.id.slice('musicbrainz:recording:'.length);
 // Uploads YouTube refused to play in this app (embedding blocked, removed…), and the other matches of
 // each search, so a refusal moves to the next match without spending another search.
@@ -43,15 +46,15 @@ async function matchDeezerSong(track, signal) {
 }
 
 export async function resolveYouTubeRecording(track, signal) {
-  // A YouTube Music song is its own video: there is nothing to match.
+  // A YouTube Music song is its own video, or the one of its record: there is nothing to match.
   const direct = youtubeVideoId(track);
-  if (direct) return unplayable.has(direct) ? null : direct;
+  if (direct) return [heardVideoId(track), direct].find(id => !unplayable.has(id)) ?? null;
   if (!isYouTubeRecording(track)) return matchDeezerSong(track, signal);
   const mbid = recordingMbid(track);
   const previous = await getVideoMatch(mbid);
   if (signal?.aborted) return null;
   // The repository expires associations before returning them.
-  if (isVideoId(previous?.videoId) && !unplayable.has(previous.videoId)) return previous.videoId;
+  if (isVideoId(previous?.videoId) && !unplayable.has(previous.videoId) && previous.verifiedAt >= songsFirstSince) return previous.videoId;
   if (previous) await removeVideoMatch(mbid);
   const recording = track.duration > 0 && track.artist ? track : { ...track, ...await getRecording(mbid, signal) };
   if (signal?.aborted) return null;
@@ -84,7 +87,7 @@ const preparedLifetime = 10 * 60_000;
 export async function resolveYouTubeAudio(track, signal, { light = false } = {}) {
   const ready = prepared.get(track.id);
   prepared.delete(track.id);
-  if (ready && ready.light === light && ready.at > Date.now() - preparedLifetime) {
+  if (ready && ready.light === light && ready.at > Date.now() - preparedLifetime && !keepsToVisiblePlayer()) {
     const source = await ready.source.catch(() => null);
     if (source && !signal?.aborted) return source;
   }

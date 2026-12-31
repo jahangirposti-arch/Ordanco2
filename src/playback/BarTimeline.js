@@ -5,12 +5,11 @@ import Animated, { useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSh
 import { scheduleOnRN } from 'react-native-worklets';
 import { formatTime } from '../catalog/catalog.js';
 import { useFolioTheme } from '../theme/appearance.js';
-import { alpha } from '../theme/tokens.js';
+import { alpha, springs } from '../theme/tokens.js';
 import { holdPosition } from './PlaybackTimeline.js';
 import { useChorus } from './useChorus.js';
 import { usePlaybackTime } from './usePlaybackTime.js';
 
-const settle = { duration: 160, dampingRatio: 1, overshootClamping: true };
 const thin = 4;
 const thick = 8;
 const bubbleWidth = 44;
@@ -45,7 +44,7 @@ export function BarTimeline({ audio }) {
   const shown = useDerivedValue(() => (dragging.get() >= 0 ? dragging.get() : pending.get() >= 0 ? pending.get() : played.get()));
   const awake = useDerivedValue(() => {
     const target = pointed.get() >= 0 ? 1 : 0;
-    return reduceMotion ? target : withSpring(target, settle);
+    return reduceMotion ? target : withSpring(target, springs.thumb);
   });
 
   const gesture = useMemo(() => {

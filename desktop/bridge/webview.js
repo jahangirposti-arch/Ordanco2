@@ -41,7 +41,7 @@ export function WebView({ ref, source, onMessage, onError, containerStyle }) {
   }, [source]);
   return (
     <View style={[StyleSheet.absoluteFill, containerStyle]}>
-      {address ? React.createElement('iframe', { ref: frame, src: address, title: 'Reproductor de YouTube', allow: 'autoplay; encrypted-media',
+      {address ? React.createElement('iframe', { ref: frame, src: address, title: 'Reproductor de vídeo', allow: 'autoplay; encrypted-media',
         style: { width: '100%', height: '100%', border: 0 } }) : null}
     </View>
   );

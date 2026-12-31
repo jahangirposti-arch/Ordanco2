@@ -4,12 +4,13 @@ import Animated from 'react-native-reanimated';
 import { Artwork, CreatorAvatar } from '../components/Artwork.js';
 import { ActionButton } from '../components/Controls.js';
 import { distinctCovers } from '../components/distinctCovers.js';
+import { FitText } from '../components/FitText.js';
 import { LivingCover } from '../components/LivingCover.js';
 import { PlayingBars } from '../components/PlayingBars.js';
 import { recapTotals } from '../library/listeningStats.js';
 import { NowPlaying } from '../playback/nowPlaying.js';
 import { useFolioTheme } from '../theme/appearance.js';
-import { alpha, fonts, keyRadius, spacing, type } from '../theme/tokens.js';
+import { alpha, durations, fonts, keyRadius, spacing, type } from '../theme/tokens.js';
 import { Portrait } from './ArtistScreen.js';
 import { portraitUrls } from './artistPage.js';
 import { fitting, minutes, minutesWord, playsText, recapBars, recapDays, tallest } from './recapFigures.js';
@@ -45,7 +46,7 @@ export const Kicker = ({ children }) => {
 };
 export const Big = ({ children, size, lines = 3 }) => {
   const { color } = useFolioTheme();
-  return <Text accessibilityRole="header" {...fits} numberOfLines={web ? undefined : lines} style={[ui.big, { color: color.ink, fontSize: size, lineHeight: Math.round(size * leading.title), letterSpacing: -size * .014 }]}>{children}</Text>;
+  return <FitText accessibilityRole="header" {...fits} numberOfLines={web ? undefined : lines} style={[ui.big, { color: color.ink, fontSize: size, lineHeight: Math.round(size * leading.title), letterSpacing: -size * .014 }]}>{children}</FitText>;
 };
 export const Line = ({ children, large = false }) => {
   const { color } = useFolioTheme();
@@ -142,7 +143,7 @@ function YearBars({ unit, bars, height, shown, onTouch }) {
         {bars.map((bar, position) => (
           <Column key={bar.key} accessible accessibilityLabel={`${name(bar)}: ${minutes(bar.seconds)} ${minutesWord(bar.seconds)}`} {...reach(bar)} style={ui.column}>
             <Animated.View style={[ui.bar, { height: bar.seconds ? Math.max(8, Math.round(height * bar.seconds / best.seconds)) : 3, backgroundColor: bar === best ? color.accent : alpha(color.ink, bar === told ? .72 : .3) },
-              reduceMotion ? null : !shown ? ui.folded : { animationName: { from: { transform: [{ scaleY: 0 }] }, to: { transform: [{ scaleY: 1 }] } }, animationDuration: 520, animationDelay: Math.round(position * 300 / bars.length), animationFillMode: 'backwards', animationTimingFunction: 'ease-out' }]} />
+              reduceMotion ? null : !shown ? ui.folded : { animationName: { from: { transform: [{ scaleY: 0 }] }, to: { transform: [{ scaleY: 1 }] } }, animationDuration: durations.grow, animationDelay: Math.round(position * 300 / bars.length), animationFillMode: 'backwards', animationTimingFunction: 'ease-out' }]} />
           </Column>
         ))}
       </View>

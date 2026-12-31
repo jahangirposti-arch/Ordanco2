@@ -50,7 +50,7 @@ function throwIfAborted(signal) {
 
 export const audiusProvider = Object.freeze({
   id: 'audius',
-  name: 'Audius',
+  name: 'Catálogo',
   genres: audiusGenres,
   capabilities: Object.freeze({
     playback: true,

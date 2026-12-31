@@ -1,6 +1,7 @@
 /**
- * What the code on the computer says: `ondarco://sync?k=<key>&p=<port>&h=<addresses>&n=<name>`. The key is the secret the two
- * share from then on (seal.js); the addresses are the ones the computer has at home, so nothing of it leads out of there.
+ * What the code on the computer says: `ondarco://sync?k=<key>&p=<port>&h=<addresses>&n=<name>`. The key is the secret with which the
+ * phone comes in, once and within a few minutes (desktop/main/sync.js); the addresses are the ones the computer has at home, so nothing of
+ * it leads out of there.
  * @typedef {{ key: string, port: number, hosts: string[], name: string }} SyncLink
  */
 const prefix = 'ondarco://sync?';
@@ -9,6 +10,9 @@ const opening = /^\s*ondarco:\/\/sync\/?\?(\S*)\s*$/;
 const keyShape = /^[A-Za-z0-9_-]{43}$/;
 const nameShape = /^[a-z0-9](?:[a-z0-9-]{0,62})\.local$/i;
 const hostLimit = 5;
+
+/** Whether it has the shape of a key: 32 bytes, in letters. @param {unknown} key @returns {key is string} */
+export const isKey = key => typeof key === 'string' && keyShape.test(key);
 
 /** Whether an address is one of a network at home (or of this same device), never of the internet. @param {string} host */
 export function isNearby(host) {
@@ -33,7 +37,7 @@ export function parseSyncLink(text) {
   const key = fields.get('k') ?? '';
   const port = Number(fields.get('p'));
   const hosts = (fields.get('h') ?? '').split(',').filter(isNearby).slice(0, hostLimit);
-  if (!keyShape.test(key) || !Number.isInteger(port) || port < 1024 || port > 65535 || !hosts.length) return null;
+  if (!isKey(key) || !Number.isInteger(port) || port < 1024 || port > 65535 || !hosts.length) return null;
   let name = '';
   try {
     name = decodeURIComponent(fields.get('n') ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);

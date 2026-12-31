@@ -27,6 +27,15 @@ const isPicture = file => file.type.startsWith('image/');
 const listPrefix = 'playlist:';
 const listIn = to => (to?.startsWith(listPrefix) ? to.slice(listPrefix.length) : null);
 
+/** The arrows to the sides in a menu that is open: into what one of its options holds, and back. */
+function turnMenu(into) {
+  const at = into ? document.activeElement : document.querySelector('[role="menu"] [data-menuback]');
+  if (!(at instanceof HTMLElement) || !at.matches(into ? '[data-menuopens]' : '[data-menuback]')) return false;
+  document.documentElement.dataset.tabbing = '';
+  at.click();
+  return true;
+}
+
 /** The arrows in a menu that is open, which Intro then chooses from. */
 function stepMenu(delta) {
   const items = [...document.querySelectorAll('[role="menu"] [role="menuitem"]:not([aria-disabled="true"])')];
@@ -82,7 +91,9 @@ export function DeskTools({ audio, sound, picked, library, tracksById, nav, save
   });
   const arrow = useEffectEvent(event => {
     const delta = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
-    if (!delta || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || isField(event.target) || event.target.closest?.(ownArrows)) return;
+    if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || isField(event.target) || event.target.closest?.(ownArrows)) return;
+    if ((event.key === 'ArrowRight' || event.key === 'ArrowLeft') && turnMenu(event.key === 'ArrowRight')) event.preventDefault();
+    if (!delta) return;
     if (stepMenu(delta)) { event.preventDefault(); return; }
     const step = asking() ? null : stepRow(delta);
     if (!step) return;
@@ -139,7 +150,7 @@ export function DeskTools({ audio, sound, picked, library, tracksById, nav, save
 
   const orders = {
     toggle: audio.togglePlayback, next: () => audio.skip(1), previous: () => audio.skip(-1),
-    favorite: () => does.save(track), addCurrent: () => nav.showDialog('add', { track, direct: true }), radio: () => nav.playRadio(track),
+    favorite: () => does.save(track), addCurrent: () => nav.showDialog('add', { track }), radio: () => nav.playRadio(track),
     artist: () => nav.openCreator({ id: track.creatorId, name: track.artist, handle: track.creatorHandle, verified: track.creatorVerified, providerId: track.providerId }),
     album: () => nav.openCollection(albumOf(track)), wave: () => nav.playWave(), player: nav.openPlayer, disc: does.disc, room: does.room,
     lyrics: () => does.turn('lyrics'), queue: () => does.turn('queue'), saveQueue: does.saveQueue, shuffle: audio.toggleShuffle, repeat: audio.cycleRepeat,

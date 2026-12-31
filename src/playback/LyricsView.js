@@ -10,11 +10,11 @@ import { ActionButton } from '../components/Controls.js';
 import { edgeFade } from '../components/edgeFade.js';
 import { selection } from '../components/haptics.js';
 import { PulseSkeleton } from '../components/motion.js';
-import { youtubeVideoId } from '../services/youtubeData.js';
+import { soundingVideoId } from '../services/youtubeData.js';
 import { getLyrics } from '../services/youtubeMusic.js';
-import { findLyrics, getSyncedLyrics, lineAt, lyricsQuery } from '../services/syncedLyrics.js';
+import { findLyrics, getSyncedLyrics, lineAt, lyricsKey } from '../services/syncedLyrics.js';
 import { useFolioTheme } from '../theme/appearance.js';
-import { durations, motion, spacing } from '../theme/tokens.js';
+import { durations, motion, spacing, springs } from '../theme/tokens.js';
 import { breakBeats, playFrom, withIntro } from './lyricLines.js';
 import { usePlaybackTime } from './usePlaybackTime.js';
 
@@ -32,14 +32,13 @@ const topFade = 28;
 const underButtons = 22;
 // The sung line rests this far down the open part of the view.
 const restingAt = .24;
-const glideSpring = { duration: 620, dampingRatio: 1 };
 
 function loadLyrics(track, signal) {
   return findLyrics({
     signal,
     timed: () => getSyncedLyrics(track, { signal }),
     plain: async () => {
-      const videoId = youtubeVideoId(track);
+      const videoId = soundingVideoId(track);
       return videoId ? getLyrics(videoId, { signal }) : null;
     },
   });
@@ -49,8 +48,8 @@ function loadLyrics(track, signal) {
 const retryLyrics = (failures, error) => failures < 1 && error?.name !== 'AbortError';
 
 /** How the lyrics of a song are asked for: once, and kept for the session. The search tells its versions apart by their `duration`. */
-export const lyricsOptions = (track, duration) => ({ queryKey: [lyricsQuery, track.id], staleTime: Infinity, gcTime: 30 * 60_000, retry: retryLyrics,
-  queryFn: ({ signal }) => loadLyrics({ title: track.title, artist: track.artist, duration, id: track.id, externalId: track.externalId }, signal) });
+export const lyricsOptions = (track, duration) => ({ queryKey: lyricsKey(track), staleTime: Infinity, gcTime: 30 * 60_000, retry: retryLyrics,
+  queryFn: ({ signal }) => loadLyrics({ title: track.title, artist: track.artist, duration, id: track.id, heardId: track.heardId }, signal) });
 
 /** The lyrics of a song. One request per song, made only once they are asked for (`enabled`), and kept for the session. */
 export function useLyrics(track, audio, enabled = true) {
@@ -96,7 +95,6 @@ export function LyricsView({ track, audio, bottomInset = 0, padding, covered = 0
       <ScrollView style={styles.grow} contentContainerStyle={frame} showsVerticalScrollIndicator={false}>
         <Text style={styles.muted}>Letra sin sincronizar con la música</Text>
         <Text selectable style={[styles.playerTitle, ui.plain, small && ui.plainSmall, largeLyrics && (small ? ui.plain : ui.plainLarge)]}>{lyrics.data.plain}</Text>
-        {lyrics.data.source ? <Text style={styles.muted}>{lyrics.data.source}</Text> : null}
       </ScrollView>
     </Animated.View>
   );
@@ -228,7 +226,7 @@ function TimedLyrics({ lyrics, audio, padding, covered, away, full, small, botto
       'worklet';
       if (jump) { cancelAnimation(glide); glide.set(-1); scrollTo(list, 0, to, false); return; }
       glide.set(Math.max(0, offset.get()));
-      glide.set(withSpring(to, glideSpring));
+      glide.set(withSpring(to, springs.read));
     });
   }, [bottomInset, covered, glide, list, offset, reduceMotion]);
   useEffect(() => {
@@ -292,7 +290,6 @@ function TimedLyrics({ lyrics, audio, padding, covered, away, full, small, botto
         return <LyricLine key={position} line={line} position={position} state={state} word={state === 'sung' ? word : -1}
           opacity={state === 'sung' ? 1 : state === 'past' ? past : ahead} offset={offset} bottom={bottom} small={small} onPlace={onPlace} onPress={onPress} />;
       })}
-      <Passing offset={offset} bottom={bottom}><Text style={[styles.muted, ui.source]}>{lyrics.source}</Text></Passing>
     </Animated.ScrollView>
   );
 }
@@ -328,13 +325,12 @@ const ui = StyleSheet.create({
   wordGapSmall: { marginEnd: 5 },
   plainLarge: { fontSize: 31, lineHeight: 43 },
   ease: { transitionProperty: 'opacity', transitionDuration: durations.base },
-  grow: { transitionProperty: ['opacity', 'transform'], transitionDuration: 420, transitionTimingFunction: motion.cssEaseOut },
+  grow: { transitionProperty: ['opacity', 'transform'], transitionDuration: durations.settle, transitionTimingFunction: motion.cssEaseOut },
   words: { flexDirection: 'row', flexWrap: 'wrap' },
   wordGap: { marginEnd: 8 },
   dots: { flexDirection: 'row', alignItems: 'center', gap: 9, height: 38, alignSelf: 'flex-start', transformOrigin: 'left center' },
   dot: { width: 12, height: 12, borderRadius: 6 },
   dotEase: { transitionProperty: 'opacity', transitionDuration: 500 },
-  source: { marginTop: 24 },
   skeleton: { gap: 18, marginTop: 20 },
   skeletonLine: { height: 26, borderRadius: 8 },
 });

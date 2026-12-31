@@ -14,14 +14,12 @@ export function remoteCatalogId(id) {
   return null;
 }
 
-/** @param {string} id */
+/** For the listener there is one catalogue, whoever answers behind it. @param {string} id */
 export function remoteCatalogName(id) {
   switch (remoteCatalogId(id)) {
     case 'retired': return 'Catálogo retirado';
     case 'radio': return 'Radio';
-    case 'youtube': return 'Catálogo';
-    case 'deezer': return 'Deezer';
-    default: return 'Audius';
+    default: return 'Catálogo';
   }
 }
 
@@ -34,7 +32,7 @@ export function remotePlaceholder(id, pending) {
   return {
     id, providerId: providerId ?? undefined, artist: name,
     ...(station ? { live: true, kind: 'station' } : {}),
-    title: station ? (waiting ? 'Emisora de radio' : 'Emisora no disponible') : waiting ? `Pista de ${name}` : 'Pista no disponible',
+    title: station ? (waiting ? 'Emisora de radio' : 'Emisora no disponible') : waiting ? 'Pista del catálogo' : 'Pista no disponible',
     metadataPending: waiting,
     availability: waiting ? 'unknown' : 'unavailable',
     isPlayable: waiting ? undefined : false,

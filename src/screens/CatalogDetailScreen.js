@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { showAlert } from '../components/AppAlert.js';
 import Feather from '@expo/vector-icons/Feather';
 import { CatalogResults } from '../catalog/CatalogResults.js';
@@ -9,17 +9,20 @@ import { MusicShelf } from '../components/MusicShelves.js';
 import { ShelfSkeleton } from '../components/Skeletons.js';
 import { splitTitle } from '../catalog/cleanTitle.js';
 import { useCatalogResults } from '../catalog/useCatalogResults.js';
+import { OnceArrived } from '../components/arrival.js';
 import { AlbumTitle } from '../components/AlbumTitle.js';
 import { AliveCover } from '../components/AliveCover.js';
 import { AmbientLight } from '../components/AmbientLight.js';
 import { Artwork, ArtworkCollage, artworkSource, artworkTone } from '../components/Artwork.js';
-import { ActionButton, BackButton, GlassButton, PlayButton, RoundAction, TextButton } from '../components/Controls.js';
-import { CoverHeading, CoverPage, PictureTheme, TopActions } from '../components/ImmersivePage.js';
+import { ActionButton, BackButton, GlassButton, TextButton } from '../components/Controls.js';
+import { GenreArt, genreHue, genreLook } from '../components/GenreArt.js';
+import { CoverHeading, CoverPage, ImmersivePage, PictureTheme, TopActions } from '../components/ImmersivePage.js';
 import { mixCollections } from '../components/MixShelf.js';
 import { PageAction, PageActions, SmartShuffle } from '../components/PageActions.js';
 import { totalDuration } from '../library/playlistText.js';
 import { usePrepareFirst } from '../playback/usePrepareFirst.js';
 import { useFolioTheme } from '../theme/appearance.js';
+import { sheetPicture } from '../theme/layout.js';
 import { elevation, spacing } from '../theme/tokens.js';
 import { heroSize } from './heroSize.js';
 
@@ -114,8 +117,8 @@ function CollectionDetail({ entry, layout, nav, actions, library, immersive, fra
     handle: creator.creatorHandle, verified: creator.creatorVerified, providerId: creator.providerId ?? providerId }) : undefined;
   const canSave = (providerId === 'audius' && entry.kind === 'album') || providerId === 'youtube';
   const saveLabel = saved ? 'Quitar de tu biblioteca' : `Guardar ${album ? 'el álbum' : 'la playlist'} en tu biblioteca`;
-  const options = <GlassButton icon="more-horizontal" label={`Más opciones de ${entry.title}`}
-    onPress={() => nav.showEntryMenu({ ...entry, creatorId: creator?.creatorId, artist: entry.artist ?? creator?.artist }, { page: true, songs: tracks })} />;
+  const options = <GlassButton icon="more-horizontal" label={`Opciones de ${entry.title}`}
+    onPress={() => nav.showEntryMenu({ ...entry, creatorId: creator?.creatorId, artist: entry.artist ?? creator?.artist }, { songs: tracks })} />;
   const buttons = (
     <PageActions of={entry.title} tracks={tracks} nav={nav} plain={layout.wide ? 'start' : immersive ? undefined : 'center'} picture={immersive ? undefined : artworkTone(entry)}>
       <SmartShuffle tracks={tracks} nav={nav} />
@@ -124,12 +127,12 @@ function CollectionDetail({ entry, layout, nav, actions, library, immersive, fra
   );
   const list = (
     <>
-      {device ? nav.renderTracks(tracks, tracks, false, true)
+      {device ? nav.renderTracks(tracks, tracks, true)
         : <CatalogResults providerId={providerId} mode="collection" entityId={entry.id} renderTracks={nav.renderTracks} onPlay={nav.play}
           onOpenCollection={nav.openCollection} onOpenCreator={nav.openCreator} numbered={album} hideHeading />}
       {entry.creditUrl ? <View style={ui.footer}>
         <ActionButton icon="external-link" role="link" onPress={() => openExternal(entry.creditUrl, 'No se pudo abrir el catálogo')}>
-          Ver la fuente
+          Ver en la web
         </ActionButton>
       </View> : null}
     </>
@@ -165,7 +168,7 @@ function MixDetail({ entry, layout, nav, actions, library, immersive, frame, bot
   const [copy, setCopy] = useState(null);
   const kept = library.lists.some(list => list.id === copy);
   const first = entry.artwork?.[0] ?? entry.tracks[0];
-  const options = <GlassButton icon="more-horizontal" label={`Más opciones de ${entry.title}`} onPress={() => nav.showEntryMenu(entry, { page: true, songs: entry.tracks })} />;
+  const options = <GlassButton icon="more-horizontal" label={`Opciones de ${entry.title}`} onPress={() => nav.showEntryMenu(entry, { songs: entry.tracks })} />;
   const buttons = (
     <PageActions of={entry.title} tracks={entry.tracks} nav={nav} plain={layout.wide ? 'start' : immersive ? undefined : 'center'} picture={immersive || !first ? undefined : artworkTone(first)}>
       <SmartShuffle tracks={entry.tracks} nav={nav} />
@@ -181,7 +184,7 @@ function MixDetail({ entry, layout, nav, actions, library, immersive, frame, bot
     const art = entry.artwork?.length ? entry.artwork : entry.tracks;
     return (
       <PictureTheme enabled {...artworkTone(art[0])}>
-        <CoverPage layout={layout} alive={{ tracks: art }} onBack={nav.goBack} frame={frame} bottomInset={bottomInset} title={entry.title} cover={size => <ArtworkCollage tracks={art} size={size} radius={0} />}
+        <CoverPage layout={layout} alive={{ tracks: art }} onBack={nav.goBack} frame={frame} bottomInset={bottomInset} title={entry.title} cover={size => <ArtworkCollage tracks={art} size={size} radius={0} highResolution />}
           heading={<CoverHeading title={entry.title} subtitle={entry.kind ?? 'Hecho para ti'} meta={meta}>{layout.onTable ? <Description most={2}>{description}</Description> : null}{buttons}</CoverHeading>}
           actions={<TopActions>{options}</TopActions>}>
           {layout.onTable ? null : <Description>{description}</Description>}
@@ -200,61 +203,96 @@ function MixDetail({ entry, layout, nav, actions, library, immersive, frame, bot
   );
 }
 
-function GenreDetail({ genre, layout, nav }) {
-  const { styles } = useFolioTheme();
+// A genre has no picture: its page takes the colour of its tile.
+const noPicture = [];
+// How tall its drawing is on a phone, of the width and at most of the height of the screen.
+const genreHead = { ofWidth: .84, ofHeight: .4 };
+
+/**
+ * The page of a genre or a mood, which opens from its tile: the drawing of the tile fills its head (GenreArt), in its colour and with its
+ * name large over the foot. Without the room for it (`immersive`) it has a plain header.
+ */
+function GenrePage({ look, title, meta, buttons, layout, nav, immersive, frame, bottomInset, children }) {
+  const { styles, scheme, reduceMotion } = useFolioTheme();
+  const { width, height } = useWindowDimensions();
+  if (!immersive) return (
+    <>
+      <BackButton onPress={nav.goBack} />
+      <View style={ui.genreHeader}>
+        <View style={[ui.genreSwatch, { backgroundColor: genreHue(look) }]} />
+        <Text accessibilityRole="header" style={styles.heading}>{title}</Text>
+        <Text style={styles.muted}>{meta}</Text>
+      </View>
+      {buttons ? <View style={ui.actions}>{buttons}</View> : null}
+      {children}
+    </>
+  );
+  const beside = layout.lying ? sheetPicture(layout, height) : undefined;
+  const tall = beside ?? Math.round(Math.min(width * genreHead.ofWidth, height * genreHead.ofHeight));
+  return (
+    <PictureTheme enabled urls={noPicture} fallback={genreHue(look)}>
+      <ImmersivePage layout={layout} frame={frame} bottomInset={bottomInset} onBack={nav.goBack} title={title} pictureHeight={tall} pictureWidth={beside} plain fade={.62}
+        picture={<GenreArt look={look} scheme={scheme} width={beside ?? width} sweep={Boolean(beside) && !reduceMotion} />}
+        heading={<CoverHeading title={title} meta={meta}>{buttons}</CoverHeading>}>
+        {children}
+      </ImmersivePage>
+    </PictureTheme>
+  );
+}
+
+function GenreDetail({ genre, look, ...page }) {
+  const { layout, nav, immersive } = page;
   const trend = useCatalogResults({ mode: 'genre', query: genre });
+  usePrepareFirst(nav, trend.entries[0]);
+  const title = genre || 'Todos los géneros';
   return (
-    <>
-      <View style={ui.genreHeader}>
-        <Text style={styles.overline}>Tendencias</Text>
-        <Text accessibilityRole="header" style={styles.heading}>{genre || 'Todos los géneros'}</Text>
-      </View>
-      <View style={ui.genreActions}>
-        <PlayButton label={`Reproducir tendencias de ${genre || 'todos los géneros'}`} disabled={!trend.entries.length}
-          onPress={() => nav.play(trend.entries[0], trend.entries)} />
-        <RoundAction icon="shuffle" label="Reproducir en orden aleatorio" disabled={!trend.entries.length} onPress={() => nav.shufflePlay(trend.entries)} />
-      </View>
+    <GenrePage {...page} look={look ?? genreLook(title)} title={title} meta="Lo que más suena ahora"
+      buttons={<PageActions of={title} tracks={trend.entries} nav={nav} plain={layout.wide ? 'start' : immersive ? undefined : 'center'} />}>
       <CatalogResults mode="genre" query={genre} layout={layout} renderTracks={nav.renderTracks} onPlay={nav.play} hideHeading />
-    </>
+    </GenrePage>
   );
 }
 
-/** A YouTube Music mood or genre ("Calma", "Ejercicio"…): its playlists, shelf by shelf. */
-function ShelvesDetail({ page, layout, nav }) {
-  const { styles, color } = useFolioTheme();
-  const shelves = useQuery({ queryKey: ['ytm-browse', page.browseId, page.params], staleTime: 30 * 60_000,
-    queryFn: ({ signal }) => getBrowseShelves(page.browseId, page.params, { signal }) });
+// The shelves there is room for in the screen, under the head of the page.
+const firstShelves = 2;
+
+/** A mood or a genre of the catalogue ("Calma", "Ejercicio"…): its playlists, shelf by shelf. */
+function ShelvesDetail({ mood, ...page }) {
+  const { styles } = useFolioTheme();
+  const { layout, nav } = page;
+  const shelves = useQuery({ queryKey: ['ytm-browse', mood.browseId, mood.params], staleTime: 30 * 60_000,
+    queryFn: ({ signal }) => getBrowseShelves(mood.browseId, mood.params, { signal }) });
+  const total = shelves.data?.reduce((sum, shelf) => sum + shelf.entries.length, 0);
   return (
-    <>
-      <View style={ui.genreHeader}>
-        <View style={[ui.moodSwatch, { backgroundColor: page.color ?? color.accent }]} />
-        <Text accessibilityRole="header" style={styles.heading}>{page.title}</Text>
-        <Text style={styles.muted}>Playlists</Text>
-      </View>
+    <GenrePage {...page} look={mood.look ?? genreLook(mood.title)} title={mood.title} meta={total ? count(total, 'playlist', 'playlists') : 'Playlists'}>
       {shelves.isPending && shelves.isPaused ? <Text accessibilityLiveRegion="polite" style={styles.intro}>Sin conexión. Las playlists aparecerán al reconectar.</Text>
-        : shelves.isPending ? <ShelfSkeleton size={layout.shelfArtSize} label={`Cargando ${page.title}`} />
+        : shelves.isPending ? <ShelfSkeleton size={layout.shelfArtSize} label={`Cargando ${mood.title}`} />
         : shelves.isError ? <TextButton onPress={() => shelves.refetch()}>No se pudo consultar el catálogo. Reintentar</TextButton>
-          : shelves.data.map(shelf => <MusicShelf key={shelf.title} title={shelf.title} entries={shelf.entries} layout={layout} nav={nav} />)}
-    </>
+          : shelves.data.map((shelf, at) => {
+            const drawn = <MusicShelf key={shelf.title} title={shelf.title} entries={shelf.entries} layout={layout} nav={nav} />;
+            return at < firstShelves ? drawn : <OnceArrived key={shelf.title}>{drawn}</OnceArrived>;
+          })}
+    </GenrePage>
   );
 }
 
-/** An album, playlist or mix on a phone or a computer, edge to edge: it scrolls by itself. */
+/** The page of a genre, by what it is made of. */
+function Genre({ detail, ...page }) {
+  return detail.type === 'shelves' ? <ShelvesDetail {...page} mood={detail.mood} /> : <GenreDetail {...page} genre={detail.genre} look={detail.look} />;
+}
+const isGenre = detail => detail.type === 'shelves' || detail.type === 'genre';
+
+/** An album, playlist, mix or genre on a phone or a computer, edge to edge: it scrolls by itself. */
 export function CollectionScreen({ detail, ...props }) {
-  return detail.type === 'mix' ? <MixDetail {...props} entry={detail.entry} immersive /> : <CollectionDetail {...props} entry={detail.entry} immersive />;
+  return isGenre(detail) ? <Genre {...props} detail={detail} immersive />
+    : detail.type === 'mix' ? <MixDetail {...props} entry={detail.entry} immersive /> : <CollectionDetail {...props} entry={detail.entry} immersive />;
 }
 
 export function CatalogDetailScreen({ detail, library, layout, nav, actions }) {
   const { type, entry } = detail;
-  return (
-    <>
-      {type === 'shelves' || type === 'genre' ? <BackButton onPress={nav.goBack} /> : null}
-      {type === 'shelves' ? <ShelvesDetail page={detail.mood} layout={layout} nav={nav} />
-        : type === 'mix' ? <MixDetail entry={entry} layout={layout} nav={nav} actions={actions} library={library} />
-        : type === 'genre' ? <GenreDetail genre={detail.genre} layout={layout} nav={nav} />
-          : <CollectionDetail entry={entry} layout={layout} nav={nav} actions={actions} library={library} />}
-    </>
-  );
+  return isGenre(detail) ? <Genre detail={detail} layout={layout} nav={nav} />
+    : type === 'mix' ? <MixDetail entry={entry} layout={layout} nav={nav} actions={actions} library={library} />
+      : <CollectionDetail entry={entry} layout={layout} nav={nav} actions={actions} library={library} />;
 }
 
 const ui = StyleSheet.create({
@@ -270,9 +308,8 @@ const ui = StyleSheet.create({
   actions: { marginTop: spacing.lg, marginBottom: spacing.sm },
   actionsBeside: { marginTop: spacing.md, alignSelf: 'stretch' },
   after: { height: spacing.lg },
-  genreActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.xl, marginBottom: spacing.sm },
   about: { marginTop: spacing.xs, maxWidth: 640 },
   footer: { marginTop: spacing.xl },
   genreHeader: { marginTop: spacing.sm },
-  moodSwatch: { width: 44, height: 6, borderRadius: 3, marginBottom: spacing.md },
+  genreSwatch: { width: 44, height: 6, borderRadius: 3, marginBottom: spacing.md },
 });

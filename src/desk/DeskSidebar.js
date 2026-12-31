@@ -8,7 +8,7 @@ import { longPress } from '../components/longPress.js';
 import { ThemeToggle } from '../components/ThemeToggle.js';
 import { showCreateMenu } from '../library/createMenu.js';
 import { PlaylistCover } from '../library/PlaylistCover.js';
-import { FolderCover } from '../screens/FolderScreen.js';
+import { FolderCover } from '../library/FolderCover.js';
 import { useFolioTheme } from '../theme/appearance.js';
 import { alpha } from '../theme/tokens.js';
 import { DeskKey, keyRadius } from './DeskKey.js';
@@ -28,7 +28,7 @@ const LibraryRow = memo(function LibraryRow({ row, open, folded, lists, tracksBy
     else if (type === 'album') (item.kind === 'mb-album' ? nav.openMusicBrainz : nav.openCollection)(item);
     else (item.kind === 'mb-artist' ? nav.openMusicBrainz : nav.openCreator)(item);
   };
-  const options = () => (type === 'folder' ? nav.showDialog('folder', nav.folderSheet(item)) : nav.showEntryMenu(item));
+  const options = () => (type === 'folder' ? nav.showFolderMenu(item) : nav.showEntryMenu(item));
   return (
     <View {...hovers(type === 'playlist' ? 'playlist:' + item.id : undefined)} style={[ui.row, folded && ui.rowFolded, inside && !folded && ui.inside, open && { backgroundColor: color.ink + '14' }]}>
       <Pressable accessibilityRole="button" accessibilityLabel={folded ? title : `Abrir ${title}, ${detail}`} accessibilityState={{ selected: open }} onPress={go} {...longPress(options)} {...{ dataSet: { rowtap: '' } }}

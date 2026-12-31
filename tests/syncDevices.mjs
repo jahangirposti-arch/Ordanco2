@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createSeal, createSync } from '../desktop/main/sync.js';
+import { createSeal, createSync, packMessage, readMessage } from '../desktop/main/sync.js';
 import { initialLibrary, normalizeLibrary } from '../src/library/listeningLibrary.js';
 import { createClient } from '../src/sync/client.js';
 import { exchange } from '../src/sync/exchange.js';
@@ -42,16 +42,27 @@ function filesIn(root) {
   };
 }
 
-export async function createComputer(library, { port = 0 } = {}) {
+/** What Windows does with a secret, as far as a test can see it: what goes to the disk is not what it says. */
+export const vaultOf = (user = 'ada') => ({
+  close: async text => Buffer.from(user + '|' + text).toString('base64'),
+  async open(closed) {
+    const [owner, ...text] = Buffer.from(closed, 'base64').toString().split('|');
+    if (owner !== user) throw new Error('It is of another user.');
+    return text.join('|');
+  },
+});
+
+export async function createComputer(library, { port = 0, sync: agreed = {}, times } = {}) {
   const root = await folder();
   const files = filesIn(root);
   let state = library;
-  let kept = { sync: { key: null, port, devices: {} } };
+  let kept = { sync: { port, devices: {}, ...agreed } };
+  let vault = vaultOf();
   const shelf = createShelf({ save: async () => {}, deleteFile: entry => fs.rm(files.at('music', entry.filename), { force: true }), deletePicture: name => fs.rm(files.at('cover', name), { force: true }) });
   const host = createHost(shelf);
   const told = [];
   const make = () => {
-    const sync = createSync({ root, address: '127.0.0.1', name: 'PC DE PRUEBA', preferences: { get: name => kept[name], set: changes => { kept = structuredClone({ ...kept, ...changes }); } }, send(channel, ...values) {
+    const sync = createSync({ root, times, address: '127.0.0.1', name: 'PC DE PRUEBA', vault: { close: text => vault.close(text), open: closed => vault.open(closed) }, preferences: { get: name => kept[name], set: changes => { kept = structuredClone({ ...kept, ...changes }); } }, send(channel, ...values) {
       if (channel === 'sync:status') { told.push(values[0]); return; }
       const [id, what, payload] = structuredClone(values);
       Promise.resolve().then(() => host[what](payload)).then(result => sync.calls.answer(id, null, structuredClone(result)), error => sync.calls.answer(id, error.code ?? 'failed'));
@@ -62,6 +73,7 @@ export async function createComputer(library, { port = 0 } = {}) {
     root, files, host, told, sync: make(),
     library: () => state,
     kept: () => kept.sync,
+    use: next => { vault = next; },
     set(update, what = 'lists') {
       const next = typeof update === 'function' ? update(state) : update;
       if (next === state) return;
@@ -96,7 +108,7 @@ export async function createPhone(library) {
   const shelf = createShelf({ save: async () => {}, deleteFile: entry => fs.rm(files.at('music', entry.filename), { force: true }), deletePicture: name => fs.rm(files.at('cover', name), { force: true }) });
   const sizeOf = path => fs.stat(path).then(stat => stat.size, () => null);
   const phone = {
-    root, files, gone, shelf, id: randomUUID(), kept: null, held: [], listen: listener => heard.add(listener), written: [],
+    root, files, gone, shelf, id: randomUUID(), key: null, kept: null, held: [], listen: listener => heard.add(listener), written: [],
     library: () => state,
     set(update) {
       const next = typeof update === 'function' ? update(state) : update;
@@ -126,7 +138,17 @@ export async function createPhone(library) {
           async drop() { await handle.close(); await fs.rm(path + '.part'); }, async finish() { await handle.close(); await fs.rename(path + '.part', path); } };
       },
     },
-    connect: (link, request) => createClient({ link, device: { id: link.id ?? phone.id, name: 'iPhone' }, seal: createSeal(link.key), randomBytes: size => new Uint8Array(randomBytes(size)), request }),
+    /** With the code of the computer or, when it is not showing any, with the key this phone has. */
+    connect: (link, request, takeKey = async key => { phone.key = key; }) => createClient({ link, device: { id: link.id ?? phone.id, name: 'iPhone' }, seal: createSeal(link.key ?? phone.key),
+      randomBytes: size => new Uint8Array(randomBytes(size)), request, renew: async key => { await takeKey(key); return createSeal(key); } }),
+    /** One that was made before the computer could change its key. */
+    connectAsBefore: (link, id = phone.id) => createClient({ link, device: { id, name: 'iPhone' }, seal: createSeal(link.key), randomBytes: size => new Uint8Array(randomBytes(size)),
+      request: (url, options) => {
+        const seal = createSeal(link.key);
+        const { head, body } = readMessage(seal.open(Buffer.from(options.body), 'ask'));
+        delete head.v;
+        return fetch(url, { ...options, body: seal.close(packMessage(head, body), 'ask') });
+      } }),
     /** Puts itself in step with the computer, once. */
     meet: (client, more = {}) => exchange({ client, shelf, files: phone.device, kept: phone.kept, held: phone.held, newToken: randomUUID,
       keep: async kept => { phone.kept = JSON.parse(JSON.stringify(kept)); }, hold: async ids => { phone.held = [...ids]; }, ...more }),

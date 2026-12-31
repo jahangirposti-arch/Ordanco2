@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaFrame } from 'react-native-safe-area-context';
 import Animated, {
-  interpolate, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring, withTiming,
+  cancelAnimation, interpolate, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring, withTiming,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { splitTitle } from '../catalog/cleanTitle.js';
@@ -13,9 +13,9 @@ import { useFolioTheme } from '../theme/appearance.js';
 import { durations, springs, touch, type } from '../theme/tokens.js';
 import { cardFrame, coverFrame, dismisses, thrownVelocity, underCover } from './playerCard.js';
 
-// Neither overshoots: past the screen the page would uncover its own edges, and past the mini player it would shake it.
-const opening = { duration: 440, dampingRatio: 1 };
-const leavingSpring = { duration: 420, dampingRatio: 1, overshootClamping: true };
+// How it opens and how it closes. Neither overshoots: past the screen the page would uncover its own edges, and past the mini player
+// it would shake it.
+const { settle: opening, leave: leavingSpring } = springs;
 // The last hundredths of a spring cannot be seen: the player is gone before them, and the app answers sooner.
 const gone = .03;
 // If the movement were ever cut short, the player still closes.
@@ -44,12 +44,12 @@ export function LandingCover({ style, idle = false, children }) {
  * caught half way. With Reduce Motion it still follows the finger, and then fades.
  *
  * `locate(done)` says where the mini player is now (see `cardFrame`; null when there is none) and `origin` where it was
- * when the player was opened. `closing` sends the card back; `onLeaving` tells that the finger did. `pull` (a shared
+ * when the player was opened. `onOpened` is told once the card is all of the screen. `closing` sends it back; `onLeaving` tells that the finger did. `pull` (a shared
  * value) is how far it has been dragged. A drag counts from the top down to `handle`, and under a list only once that is
  * at its top: `scroll` has its native gesture and its offset. `flight` is the cover that flies: `size`, and where it is,
  * as a rectangle (`from`) or a view to measure (`view`), of which it only fills `rest` (1 is all of it).
  */
-export function PlayerSheet({ origin, locate, closing, onLeaving, onClosed, pull, handle, scroll, flight, children }) {
+export function PlayerSheet({ origin, locate, closing, onOpened, onLeaving, onClosed, pull, handle, scroll, flight, children }) {
   const { color, reduceMotion: still } = useFolioTheme();
   const { width, height } = useSafeAreaFrame();
   const screen = useMemo(() => ({ width, height }), [width, height]);
@@ -75,7 +75,8 @@ export function PlayerSheet({ origin, locate, closing, onLeaving, onClosed, pull
 
   const enter = useEffectEvent(() => {
     leaving.set(0);
-    open.set(still ? 1 : withSpring(1, opening));
+    if (still) onOpened();
+    open.set(still ? 1 : withSpring(1, opening, whole => { if (whole) scheduleOnRN(onOpened); }));
   });
   const leave = useEffectEvent(isCurrent => {
     // The finger may have already sent it off.
@@ -116,7 +117,13 @@ export function PlayerSheet({ origin, locate, closing, onLeaving, onClosed, pull
       })
       .onStart(event => {
         // From where the finger is now, so that the page does not jump; a list above its top is scrolled first.
-        start.set({ x: event.translationX, y: event.translationY + Math.max(0, offset.get()), grabX: event.x, grabY: event.y });
+        // Caught on its way back up, it stays where it is, and goes on being held by the point it was taken by.
+        const down = Math.max(0, pull.get());
+        const { grabX, grabY } = start.get();
+        start.set({ x: event.translationX - (down ? pullX.get() : 0), y: event.translationY + Math.max(0, offset.get()) - down,
+          grabX: down ? grabX : event.x, grabY: down ? grabY : event.y });
+        cancelAnimation(pull);
+        cancelAnimation(pullX);
         scheduleOnRN(taken);
       })
       .onUpdate(event => {

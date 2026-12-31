@@ -1,13 +1,14 @@
 import React, { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { showAlert } from '../components/AppAlert.js';
 import Feather from '@expo/vector-icons/Feather';
 import Animated from 'react-native-reanimated';
+import { OnceArrived } from '../components/arrival.js';
 import { AliveCover } from '../components/AliveCover.js';
 import { AmbientLight } from '../components/AmbientLight.js';
 import { Artwork } from '../components/Artwork.js';
 import { ActionButton, BackButton, EmptyState, GlassButton, IconButton, RoundAction } from '../components/Controls.js';
 import { DraggableList } from '../components/DraggableList.js';
+import { showMenu } from '../components/GlassMenu.js';
 import { glide } from '../components/glide.js';
 import { CoverHeading, CoverPage, PictureTheme, TopActions, useEdgeToEdge } from '../components/ImmersivePage.js';
 import { PendingReference } from '../components/MusicRows.js';
@@ -16,13 +17,12 @@ import { PageScrollView } from '../components/pageScroll.js';
 import { PlaylistTitle } from '../components/PlaylistTitle.js';
 import { SlidingList } from '../components/SlidingList.js';
 import { ImportProgress } from '../library/ImportProgress.js';
-import { repeatedPositions } from '../library/playlistDuplicates.js';
 import { PlaylistSuggestions } from '../library/PlaylistSuggestions.js';
 import { PlaylistCover, playlistArt, playlistTone } from '../library/PlaylistCover.js';
 import { withoutWords } from '../library/playlistPictures.js';
 import { heroSize } from './heroSize.js';
 import { totalDuration } from '../library/playlistText.js';
-import { placeInList, playlistView, sortTitle } from '../library/playlistView.js';
+import { placeInList, playlistSorts, playlistView, sortTitle } from '../library/playlistView.js';
 import { uniqueRecordings } from '../playback/recordingIdentity.js';
 import { usePrepareFirst } from '../playback/usePrepareFirst.js';
 import { useFolioTheme } from '../theme/appearance.js';
@@ -104,46 +104,12 @@ function PlaylistPage({ list, tracksById, layout, actions, nav, editable, frame,
   const art = playlistArt(pictured, tracksById);
   const count = list.ids.length;
   const meta = [`${count} ${count === 1 ? 'canción' : 'canciones'}`, duration].filter(Boolean).join(' · ');
-  // The same song twice is shown once: the menu offers to take the copies out.
-  const repeats = useMemo(() => repeatedPositions(list.ids, id => tracksById.get(id) ?? { id }).length, [list.ids, tracksById]);
-
-  const confirmDelete = useCallback(() => {
-    showAlert('¿Eliminar la playlist?', `«${list.title}» se eliminará de este dispositivo.`, [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Eliminar', style: 'destructive', onPress: () => { actions.deletePlaylist(list.id); onDeleted(); } },
-    ]);
-  }, [actions, list.id, list.title, onDeleted]);
 
   const move = useCallback((id, index) => actions.reorderPlaylist(list.id, id, placeInList(list.ids, tracks, id, index)), [actions, list.id, list.ids, tracks]);
 
-  // What its sheet of options can do here and nowhere else, besides what it does from any cover (useEntryMenus.js).
-  const sheet = {
-    onEnqueue: () => nav.enqueueAll(tracks),
-    onPick: () => nav.startPicking(null, tracks),
-    onDuplicate: () => {
-      const copy = actions.duplicatePlaylist(list.id);
-      if (copy) onFeedback('Playlist duplicada.');
-    },
-    repeats,
-    onMoved: folder => onFeedback(folder ? `«${list.title}» está ahora en «${folder.title}».` : `«${list.title}» ya no está en ninguna carpeta.`),
-    onRemoveRepeats: repeats ? () => {
-      const before = list.ids;
-      actions.removeRepeats(list.id);
-      onFeedback({ text: repeats === 1 ? 'Quitada 1 canción repetida.' : `Quitadas ${repeats} canciones repetidas.`, action: 'Deshacer',
-        onAction: () => { actions.setPlaylistSongs(list.id, before); onFeedback(''); } });
-    } : null,
-    onReorder: () => setReordering(true),
-    onDelete: confirmDelete,
-    onCover: () => actions.chooseCover(list.id).catch(() => onFeedback('No se pudo usar esa imagen.')),
-    onRemoveCover: list.cover ? () => actions.removeCover(list.id) : null,
-    onCoverDesigned: () => onFeedback('Portada guardada.'),
-  };
-  const openMenu = () => nav.showEntryMenu(list, { page: true, songs: tracks, sheet, more: [
-    { icon: 'create-outline', label: 'Editar nombre, letra y descripción', disabled: !editable, onPress: () => nav.showDialog('details', { playlistId: list.id }) },
-    { icon: 'color-palette-outline', label: 'Diseñar portada', disabled: !editable, onPress: () => nav.showDialog('cover', { playlistId: list.id, ...sheet }) },
-    { icon: 'checkmark-done-outline', label: 'Seleccionar canciones', disabled: !tracks.length, onPress: () => nav.startPicking(null, tracks) },
-  ] });
-  const options = <GlassButton icon="more-horizontal" label="Más opciones de la playlist" onPress={openMenu} />;
+  // Its menu is the one of its cover (useEntryMenus.js), with what needs its songs in sight.
+  const openMenu = () => nav.showEntryMenu(list, { songs: tracks, onPick: () => nav.startPicking(null, tracks), onReorder: () => setReordering(true), onDeleted });
+  const options = <GlassButton icon="more-horizontal" label="Opciones de la playlist" onPress={openMenu} />;
   const buttons = (
     <PageActions of="la playlist" tracks={tracks} nav={nav} plain={layout.wide ? 'start' : immersive ? undefined : 'center'} picture={immersive ? undefined : playlistTone(list, tracksById)}>
       <SmartShuffle tracks={tracks} nav={nav} />
@@ -161,7 +127,7 @@ function PlaylistPage({ list, tracksById, layout, actions, nav, editable, frame,
     ? <ImportProgress importer={importer} onMissing={() => nav.showDialog('missing', { songs: importer.job.missing })} /> : null;
   const onSort = next => actions.updatePlaylist(list.id, { sort: next });
   const tools = !reordering && ordered.length >= searchable ? <ListTools query={query} onQuery={setQuery} onFocused={setFocused} sort={sort} asks={layout.onTable}
-    onSort={() => nav.showDialog('sort', { sort, onSort })} /> : null;
+    onSort={() => showMenu('Ordenar por', playlistSorts.map(item => ({ icon: item.icon, label: item.title, chosen: item.id === sort, onPress: () => onSort(item.id) })))} /> : null;
   const columns = !reordering && tracks.length > 1 && isTable(layout) ? <SongColumns sort={sort} natural="added" onSort={onSort} /> : null;
   // In its own order, its songs are moved by dragging them with the mouse (src/desk/songDrag.js).
   const sortable = layout.desk && editable && sort === 'added' && !query ? { dataSet: { reorder: list.id } } : null;
@@ -214,7 +180,7 @@ function PlaylistPage({ list, tracksById, layout, actions, nav, editable, frame,
     </EmptyState>
   ) : null;
   const suggestions = !query && !reordering && ordered.length
-    ? <PlaylistSuggestions list={list} tracks={ordered} nav={nav} actions={actions} editable={editable} /> : null;
+    ? <OnceArrived><PlaylistSuggestions list={list} tracks={ordered} nav={nav} actions={actions} editable={editable} /></OnceArrived> : null;
   const footer = (pending.length && !query) || suggestions ? <>
     {query ? null : pending.map(id => <PendingReference key={id} id={id} kind="Canción" onRemove={() => actions.changeMembership(list.id, { id }, false)} />)}
     {suggestions}
@@ -226,7 +192,7 @@ function PlaylistPage({ list, tracksById, layout, actions, nav, editable, frame,
       <View {...sortable} style={styles.grow}>
       <CoverPage layout={layout} alive={art} onBack={query ? () => setQuery('') : onBack} backLabel={query ? 'Dejar de buscar' : 'Biblioteca'} compact={searching} frame={frame} bottomInset={bottomInset}
         title={list.title}
-        cover={size => <PlaylistCover list={pictured} tracksById={tracksById} size={size} radius={0} />}
+        cover={size => <PlaylistCover list={pictured} tracksById={tracksById} size={size} radius={0} highResolution />}
         heading={<CoverHeading title={list.title} playlist={{ list, tracks: ordered }} meta={['Playlist', meta].join(' · ')}>
           {list.description && layout.onTable ? <Text style={[styles.intro, ui.description]} numberOfLines={3}>{list.description}</Text> : null}{buttons}</CoverHeading>}
         actions={<TopActions>{options}</TopActions>}

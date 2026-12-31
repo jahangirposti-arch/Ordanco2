@@ -1,30 +1,22 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { useKeyboardOpen } from '../app/useKeyboardOpen.js';
-import { Artwork, ArtworkCollage, artworkTone } from '../components/Artwork.js';
-import { ActionButton, Chip, IconButton, ListGroup, MenuAction, SegmentedControl } from '../components/Controls.js';
-import { RecordingCredits } from '../components/MusicDetails.js';
+import { Artwork, ArtworkCollage } from '../components/Artwork.js';
+import { ActionButton, Chip, IconButton, MenuAction, SegmentedControl } from '../components/Controls.js';
+import { GlassDialog, useLingering } from '../components/GlassDialog.js';
+import { GlassSheet, SheetHead, SheetScroll, useSheetEnd } from '../components/GlassSheet.js';
 import { PlaylistTitle } from '../components/PlaylistTitle.js';
-import { SwipeHandle } from '../components/motion.js';
-import Animated, { FadeIn, Keyframe } from 'react-native-reanimated';
-import { usePictureTheme } from '../theme/pictureTone.js';
 import { appLetters, faceOfCover } from '../theme/playlistLetters.js';
-import { artworkRadius, curves, durations } from '../theme/tokens.js';
+import { artworkRadius } from '../theme/tokens.js';
 import { sameRecording } from '../playback/recordingIdentity.js';
-import { GlassSurface, GlassTargetContext, InsideGlassContext, useFolioTheme, useNativeGlass, useOnGlass } from '../theme/appearance.js';
-import { modalOrientations } from '../theme/layout.js';
+import { useFolioTheme, useWell } from '../theme/appearance.js';
 import { useLayout } from '../theme/useLayout.js';
 
 import { parsePlaylistLink } from '../services/playlistImport.js';
 import { parsePlaylistShare } from './playlistLink.js';
-import { playlistSorts } from './playlistView.js';
 import { buildPlaylistSeed, seedLimits, seedOrders, seedSources, songCount } from './playlistSeed.js';
 import { folderOf } from './playlistFolders.js';
-import { albumOf, hasAlbumPage } from '../catalog/collectionSongs.js';
 import { PlaylistCover, playlistTone } from './PlaylistCover.js';
 import { SongPicker, SongPickerHead } from './SongPicker.js';
 import { coverFonts } from './coverDesign.js';
@@ -32,27 +24,27 @@ import { CoverDesigner } from './CoverDesigner.js';
 import { FacePicker, Section } from './FacePicker.js';
 import { pickCoverImage } from './musicFiles.js';
 
-// As wide as a sheet gets (styles.sheet).
-const sheetWidth = 720;
+// In the window of a computer it is a dialog in the middle: a form is narrower than a list, which is no taller than this.
+const pane = Platform.OS === 'web' ? { form: 480, list: 640, tallest: 780, edge: 36 } : null;
 // The letters of the name of a playlist: those that come in a file and, before them, the ones that go with it and the ones of the app.
 const drawnFaces = coverFonts.filter(font => font.group !== 'plain');
 const ownLetters = [{ id: null, label: 'Automática' }, { id: appLetters, label: 'La de Ondarco' }];
 
+// What the sheet is for: forms and lists to choose from. The options of a song or a playlist are not one of them, but a menu (useEntryMenus.js).
 const titles = {
-  actions: 'Opciones', add: 'Añadir a una playlist', create: 'Nueva playlist', details: 'Editar playlist',
-  rename: 'Editar playlist', edit: 'Añadir canciones', info: 'Grabación', playlist: 'Playlist', import: 'Importar playlist',
-  sort: 'Ordenar por', missing: 'No se encontraron', cover: 'Diseñar portada',
-  move: 'Mover a una carpeta', folder: 'Carpeta', 'folder-create': 'Nueva carpeta', 'folder-add': 'Playlists de la carpeta',
-  'folder-rename': 'Cambiar nombre',
+  add: 'Añadir a una playlist', create: 'Nueva playlist', details: 'Editar playlist', edit: 'Añadir canciones',
+  import: 'Importar playlist', missing: 'No se encontraron', cover: 'Diseñar portada',
+  'folder-create': 'Nueva carpeta', 'folder-add': 'Playlists de la carpeta', 'folder-rename': 'Cambiar nombre',
 };
 
 function Field({ label, value, onChange, onSubmit, multiline = false, maxLength, autoFocus = false, placeholder }) {
   const { color, styles, scheme } = useFolioTheme();
+  const well = useWell();
   const [focused, setFocused] = useState(false);
   return (
     <View style={ui.field}>
       <Text style={styles.overline}>{label}</Text>
-      <View style={[styles.search, focused && styles.searchFocused, multiline && ui.multiline]}>
+      <View style={[styles.search, well, focused && styles.searchFocused, multiline && ui.multiline]}>
         <TextInput accessibilityLabel={label} value={value} onChangeText={onChange} maxLength={maxLength} onSubmitEditing={onSubmit}
           multiline={multiline} autoFocus={autoFocus} placeholder={placeholder ?? (multiline ? 'Opcional' : 'Escribe un nombre')}
           autoCapitalize={placeholder ? 'none' : 'sentences'} autoCorrect={!placeholder}
@@ -76,48 +68,18 @@ function Importer({ nav, onClose }) {
   };
   return (
     <>
-      <Text style={styles.intro}>Pega el enlace de una playlist o un álbum, también de Spotify.</Text>
-      <Field label="Enlace" value={link} onChange={setLink} onSubmit={submit} autoFocus placeholder="https://open.spotify.com/playlist/…" />
+      <Text style={styles.intro}>Pega el enlace de una playlist o un álbum, también de otra app de música.</Text>
+      <Field label="Enlace" value={link} onChange={setLink} onSubmit={submit} autoFocus placeholder="https://…" />
       {link.trim() && !valid ? <Text style={styles.notice}>Ese enlace no es de una playlist o un álbum compatible.</Text> : null}
       <View style={styles.spaceAbove}>
         <ActionButton icon="download" strong disabled={!valid} onPress={submit}>Importar</ActionButton>
       </View>
       <View style={styles.spaceAbove}>
         <MenuAction icon="maximize" title="Escanear un código QR" detail={Platform.OS === 'web' ? 'Con la cámara, o desde una imagen' : 'Uno que lleve el enlace de una playlist'} onPress={() => { onClose(); nav.scanPlaylist(); }} />
-        <MenuAction icon="file-text" title="Importar un archivo" detail="Para listas de más de 100 canciones de Spotify: el CSV que crea exportify.net"
+        <MenuAction icon="file-text" title="Importar un archivo" detail="Una lista de canciones en CSV, M3U o TXT. La mejor forma de traer más de 100 de otra app"
           onPress={() => { onClose(); nav.importSongFile(); }} />
       </View>
     </>
-  );
-}
-
-/** One of the three actions in a row at the top of a song's options. */
-function QuickAction({ icon, label, onPress, disabled = false }) {
-  const { color, styles } = useFolioTheme();
-  const onGlass = useOnGlass();
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
-      style={({ pressed }) => [ui.quickAction, { backgroundColor: onGlass ? color.listFill : color.wash }, pressed && styles.pressed, disabled && styles.disabled]}>
-      <Feather accessible={false} name={icon} size={22} color={color.ink} />
-      <Text style={[ui.quickLabel, { color: color.ink }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.85}>{label}</Text>
-    </Pressable>
-  );
-}
-
-/** A row of a grouped list of options: an icon, what it does, and a chevron when it opens another page. */
-function OptionRow({ icon, title, detail, onPress, disabled = false, destructive = false, active = false, chevron = false }) {
-  const { color, styles } = useFolioTheme();
-  const tint = destructive ? color.danger : active ? color.accent : color.ink;
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityHint={detail} accessibilityState={{ disabled, selected: active }}
-      disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.menuRow, ui.option, pressed && { backgroundColor: color.listFill }, disabled && styles.disabled]}>
-      <Feather accessible={false} name={icon} size={19} color={tint} />
-      <View style={styles.grow}>
-        <Text style={[styles.trackTitle, { color: destructive ? color.danger : color.ink }]}>{title}</Text>
-        {detail ? <Text style={styles.muted}>{detail}</Text> : null}
-      </View>
-      {chevron ? <Feather accessible={false} name="chevron-right" size={18} color={color.faint} /> : null}
-    </Pressable>
   );
 }
 
@@ -125,7 +87,7 @@ function Choice({ title, detail, checked, onPress, disabled = false, role = 'rad
   const { color, styles } = useFolioTheme();
   return (
     <Pressable accessibilityRole={role} accessibilityLabel={title} accessibilityHint={detail} accessibilityState={{ checked, disabled }}
-      disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.menuAction, pressed && styles.pressed, disabled && styles.disabled]}>
+      disabled={disabled} onPress={onPress} style={({ pressed }) => [ui.choice, pressed && styles.pressed, disabled && styles.disabled]}>
       <View style={styles.grow}>
         <Text style={styles.trackTitle}>{title}</Text>
         {detail ? <Text style={styles.muted}>{detail}</Text> : null}
@@ -141,7 +103,7 @@ function PlaylistChoice({ playlist, tracksById, detail, already, onPress }) {
   const count = playlist.ids.length;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={playlist.title} accessibilityHint={detail} accessibilityState={{ disabled: already }}
-      disabled={already} onPress={onPress} style={({ pressed }) => [styles.menuAction, ui.choiceRow, pressed && styles.pressed, already && ui.already]}>
+      disabled={already} onPress={onPress} style={({ pressed }) => [ui.choice, pressed && styles.pressed, already && ui.already]}>
       <PlaylistCover list={playlist} tracksById={tracksById} size={48} />
       <View style={styles.grow}>
         <Text style={styles.trackTitle} numberOfLines={1}>{playlist.title}</Text>
@@ -320,105 +282,50 @@ function CreatePlaylist({ dialog, pools, designing, onDesigning, onCreate, onImp
       </Text>
       <ActionButton strong icon="plus" style={ui.commit} disabled={!title.trim()} onPress={commit}>Crear playlist</ActionButton>
       {dialog.track || given.length ? null : (
-        <MenuAction icon="download" title="Importar desde un enlace" detail="Una playlist o un álbum, también de Spotify" onPress={onImport} />
+        <MenuAction icon="download" title="Importar desde un enlace" detail="Una playlist o un álbum, también de otra app" onPress={onImport} />
       )}
     </View>
   );
 }
 
-/** Lists and pickers open tall; menus and forms fit their content. */
+/** Lists and pickers open tall; forms fit their content. */
 function isCompact(kind) {
-  return ['actions', 'details', 'rename', 'playlist', 'import', 'sort', 'move', 'folder', 'folder-create', 'folder-rename'].includes(kind);
+  return ['details', 'import', 'folder-create', 'folder-rename'].includes(kind);
 }
 
-// The song's cover comes forward as its options open, as a peek does: from a little smaller, settling at its size.
-const peeks = new Keyframe({
-  0: { opacity: 0, transform: [{ scale: .82 }] },
-  100: { opacity: 1, transform: [{ scale: 1 }], easing: curves.easeOut },
-}).duration(durations.emphasis + 40);
-
-/** The cover at the head of a song's options, over a soft shadow in its own colour. */
-function PeekArtwork({ track }) {
-  const { reduceMotion } = useFolioTheme();
-  const { theme } = usePictureTheme({ enabled: true, ...artworkTone(track) });
-  return (
-    <Animated.View entering={reduceMotion ? FadeIn.duration(durations.fast) : peeks}
-      style={[ui.peek, { shadowColor: theme.color.accent }]}>
-      <Artwork track={track} size={64} />
-    </Animated.View>
-  );
-}
-
-function DialogBody({ dialog, lists, folders = [], tracks, legacyIds, seeds, actions, nav, about, savedIndex, onClose, onShow, onCreate, onSchedule, onAdded,
-  designing, onDesigning, native = false }) {
+function DialogBody({ dialog, lists, folders = [], tracks, legacyIds, seeds, actions, nav, onClose, onShow, onCreate, onAdded, designing, onDesigning }) {
   const { styles, color } = useFolioTheme();
   const layout = useLayout();
-  const { width } = useWindowDimensions();
-  const glass = useNativeGlass();
+  const end = useSheetEnd();
   const { kind, track, tracks: chosen, playlistId } = dialog;
   const list = lists.find(item => item.id === playlistId);
   const folder = folders.find(item => item.id === dialog.folderId);
-  const listFolder = list ? folderOf(folders, list.id) : null;
   const contains = (playlist, entry) => playlist.ids.some(id => sameRecording(actions.tracksById.get(id) ?? { id }, entry));
   // The designer takes the place of the form of a new playlist, and starts at the top as the form does on return.
   const designingNew = kind === 'create' && designing;
   const scroll = useRef(null);
   useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [designingNew]);
-  const compact = isCompact(kind);
-  const height = compact ? undefined : '86%';
-  // Over the keyboard there is no system bar to keep clear of, and Android may count the keyboard itself as one.
-  const keyboardOpen = useKeyboardOpen();
-  const edges = keyboardOpen && Platform.OS === 'android' ? ['left', 'right'] : ['bottom', 'left', 'right'];
-  const folderPage = kind === 'folder-add' || kind === 'folder-rename';
-  // Opened straight from the menu of a song, the list of playlists has nothing to go back to.
-  const back = designingNew || (chosen ? kind === 'create' : track ? ['create', 'info'].includes(kind) || (kind === 'add' && !dialog.direct) : (kind === 'folder-create' && Boolean(list)) || folderPage
-    || (kind === 'cover' && Boolean(list)));
-  // The playlist's menu, with what it was opened with, from a page opened from it.
-  const { kind: _shown, ...menu } = dialog;
-  const onBack = () => {
-    if (designingNew) onDesigning(false);
-    else if (kind === 'cover') onShow('playlist', menu);
-    else if (kind === 'folder-create') onShow('move', { playlistId, onMoved: dialog.onMoved });
-    else if (folderPage) onShow('folder', { folderId: dialog.folderId, onDelete: dialog.onDelete });
-    else onShow(kind === 'create' ? 'add' : 'actions', menu);
-  };
-  const saved = track && savedIndex ? !!savedIndex.find(track) : false;
-  const imported = about.isImported(track);
-  const heard = about.inHistory(track);
-  const hidden = about.isHidden(track);
-  const canHide = about.canHide(track);
-  const run = action => () => { onClose(); action?.(); };
+  // A form is as tall as what it holds, and is scrolled once it is as tall as it gets.
+  const size = isCompact(kind) ? ui.shrink : styles.grow;
+  // A new playlist for the songs that were being added goes back to the list of them.
+  const back = designingNew || (kind === 'create' && Boolean(track || chosen));
+  const { kind: _shown, ...asked } = dialog;
+  const onBack = () => (designingNew ? onDesigning(false) : onShow('add', asked));
 
   const picking = kind === 'edit' && list;
-  // The options of a song are headed by the song itself, as in Apple Music, not by a title.
-  const masthead = picking ? <SongPickerHead key={list.id} list={list} tracksById={actions.tracksById} onClose={onClose}
-    style={[{ paddingHorizontal: layout.gutter }, native && ui.nativeMasthead]} /> : kind === 'actions' && track ? (
-    <View style={[ui.songHead, { paddingHorizontal: layout.gutter }, native && ui.nativeMasthead]}>
-      <PeekArtwork track={track} />
-      <View style={styles.grow}>
-        <Text accessibilityRole="header" style={styles.trackTitle} numberOfLines={2}>{track.title}</Text>
-        <Text style={styles.muted} numberOfLines={1}>{track.artist}</Text>
-      </View>
-      <IconButton icon="x" label="Cerrar" tint={color.soft} style={[ui.close, { backgroundColor: color.listFill }]} size={32} iconSize={17} onPress={onClose} />
-    </View>
-  ) : (
-    <View style={[styles.masthead, { paddingHorizontal: layout.gutter - 4 }, native && ui.nativeMasthead]}>
+  const masthead = picking ? <SongPickerHead key={list.id} list={list} tracksById={actions.tracksById} onClose={onClose} style={{ paddingHorizontal: layout.gutter }} /> : (
+    <View style={[styles.masthead, { paddingHorizontal: layout.gutter - 4 }]}>
       {back ? <IconButton icon="chevron-left" label="Volver" onPress={onBack} /> : <View style={styles.iconButton} />}
       <Text accessibilityRole="header" style={[styles.screenTitle, styles.grow]}>{titles[designingNew ? 'cover' : kind]}</Text>
       <IconButton icon="x" label="Cerrar" tint={color.soft} onPress={onClose} />
     </View>
   );
-  const body = (
-      <SafeAreaView edges={edges} style={height ? styles.grow : ui.shrink}>
-        {/* iOS sheets bring their own grabber and swipe to dismiss; the custom sheet draws them. */}
-        {native ? masthead : <SwipeHandle direction="down" onSwipe={onClose}>
-          <View style={styles.sheetHandle} />
-          {masthead}
-        </SwipeHandle>}
-        {/* Compact sheets grow with their content and scroll once they reach the maximum height. */}
+  return (
+      <View style={size}>
+        {pane ? masthead : <SheetHead>{masthead}</SheetHead>}
         {picking ? <SongPicker key={list.id} list={list} actions={actions} seeds={seeds} nav={nav}
-          tracks={tracks.filter(entry => list.ids.includes(entry.id) || !legacyIds.has(entry.id))} /> : <ScrollView key={kind} ref={scroll} style={height ? styles.grow : ui.shrink} contentContainerStyle={[styles.content, styles.dialogContent, {
-          paddingHorizontal: layout.gutter, paddingBottom: 20,
+          tracks={tracks.filter(entry => list.ids.includes(entry.id) || !legacyIds.has(entry.id))} /> : <SheetScroll key={kind} ref={scroll} style={size} contentContainerStyle={[styles.content, styles.dialogContent, {
+          paddingHorizontal: layout.gutter, paddingBottom: end,
         }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
           {track && kind === 'add' ? (
             <View style={styles.optionTrack}>
@@ -429,71 +336,6 @@ function DialogBody({ dialog, lists, folders = [], tracks, legacyIds, seeds, act
               </View>
             </View>
           ) : null}
-          {kind === 'actions' && track ? <View style={ui.options}>
-            <View style={ui.quick}>
-              <QuickAction icon="corner-down-right" label="A continuación" onPress={() => onSchedule('play-next', track)} />
-              <QuickAction icon="list" label="A la cola" onPress={() => onSchedule('enqueue', track)} />
-              <QuickAction icon="plus-circle" label="A una playlist" disabled={!actions.editable} onPress={() => onShow('add', menu)} />
-            </View>
-            <ListGroup>
-              <OptionRow key="save" icon="heart" title={saved ? 'Quitar de favoritos' : 'Añadir a favoritos'} active={saved} disabled={!actions.editable}
-                onPress={run(() => actions.toggleSaved(track))} />
-              {track.kind !== 'station' && !imported ? <OptionRow key="radio" icon="radio" title="Ir a la radio de la canción"
-                onPress={run(() => nav.playRadio(track))} /> : null}
-              {hasAlbumPage(track) ? <OptionRow key="album" icon="disc" title="Ir al álbum" chevron onPress={run(() => nav.openCollection(albumOf(track)))} /> : null}
-              {track.creatorId ? <OptionRow key="artist" icon="user" title="Ir al artista" chevron onPress={run(() => nav.openCreator({
-                id: track.creatorId, name: track.artist, handle: track.creatorHandle, verified: track.creatorVerified, providerId: track.providerId,
-              }))} /> : null}
-            </ListGroup>
-            <ListGroup>
-              <OptionRow key="info" icon="info" title={track.kind === 'station' ? 'Información de la emisora' : 'Información de la grabación'} chevron
-                onPress={() => onShow('info', menu)} />
-              {dialog.onDrive ? <OptionRow key="drive" icon={Platform.OS === 'web' ? 'tv' : 'navigation'} title={Platform.OS === 'web' ? 'Modo sala' : 'Modo coche'} chevron onPress={run(dialog.onDrive)} /> : null}
-              {dialog.canPick ? <OptionRow key="pick" icon="check-square" title="Seleccionar varias" onPress={run(() => nav.startPicking(track))} /> : null}
-            </ListGroup>
-            {heard || canHide || imported ? <ListGroup>
-              {heard ? <OptionRow key="history" icon="clock" title="Quitar del historial" onPress={run(() => nav.removeFromHistory(track))} /> : null}
-              {canHide ? <OptionRow key="hide" icon={hidden ? 'eye' : 'eye-off'}
-                title={hidden ? 'Volver a recomendar' : 'No recomendar esta canción'}
-                detail={hidden ? undefined : 'No aparecerá en tus mezclas ni en Para ti'} onPress={run(() => nav.toggleHidden(track))} /> : null}
-              {imported ? <OptionRow key="delete" icon="trash-2" title="Eliminar del dispositivo" detail="Borra el archivo importado"
-                destructive disabled={!actions.editable} onPress={run(() => nav.deleteImported(track))} /> : null}
-            </ListGroup> : null}
-          </View> : null}
-          {kind === 'playlist' && list ? <>
-            <MenuAction icon="edit-2" title="Editar nombre, letra y descripción" disabled={!actions.editable} onPress={() => onShow('details', { playlistId })} />
-            {parsePlaylistLink(list.source) ? <MenuAction icon="refresh-cw" title="Actualizar" detail="Añade las canciones nuevas de la playlist original"
-              disabled={!actions.editable} trailing={null} onPress={run(() => nav.importPlaylist(list.source))} /> : null}
-            <MenuAction icon="pen-tool" title="Diseñar portada" detail="Colores, texto, icono o tus carátulas"
-              disabled={!actions.editable} onPress={() => onShow('cover', menu)} />
-            <MenuAction icon="image" title={list.cover ? 'Cambiar portada' : 'Elegir portada'} detail="Una imagen de tu dispositivo"
-              disabled={!actions.editable} trailing={null} onPress={run(dialog.onCover)} />
-            {dialog.onRemoveCover ? <MenuAction icon="grid" title="Usar portada generada" detail="Con las carátulas de las canciones" trailing={null}
-              onPress={run(dialog.onRemoveCover)} /> : null}
-            {/* What needs the songs in sight is only offered on the playlist's own page. */}
-            {dialog.onPick ? <MenuAction icon="check-square" title="Seleccionar canciones" disabled={!list.ids.length} trailing={null} onPress={run(dialog.onPick)} /> : null}
-            {dialog.onReorder ? <MenuAction icon="move" title="Cambiar el orden a mano" disabled={!actions.editable || list.ids.length < 2} trailing={null}
-              onPress={run(dialog.onReorder)} /> : null}
-            <MenuAction icon="list" title="Añadir todo a la cola" disabled={!list.ids.length} trailing={null} onPress={run(dialog.onEnqueue)} />
-            <MenuAction icon="folder" title="Mover a una carpeta" detail={listFolder ? `Ahora en «${listFolder.title}»` : undefined}
-              disabled={!actions.editable} onPress={() => onShow('move', { playlistId, onMoved: dialog.onMoved })} />
-            {dialog.onRemoveRepeats ? <MenuAction icon="scissors" title="Quitar canciones repetidas"
-              detail={dialog.repeats === 1 ? 'Hay 1 canción repetida' : `Hay ${dialog.repeats} canciones repetidas`} disabled={!actions.editable} trailing={null}
-              onPress={run(dialog.onRemoveRepeats)} /> : null}
-            <MenuAction icon="copy" title="Duplicar" disabled={!actions.editable} trailing={null} onPress={run(dialog.onDuplicate)} />
-            <MenuAction icon="trash-2" title="Eliminar playlist" destructive disabled={!actions.editable} trailing={null} onPress={run(dialog.onDelete)} />
-          </> : null}
-          {kind === 'info' && track ? <RecordingCredits track={track} /> : null}
-          {kind === 'move' && list ? <>
-            <MenuAction icon="folder-plus" title="Nueva carpeta" onPress={() => onShow('folder-create', { playlistId, onMoved: dialog.onMoved })} />
-            {folders.map(item => (
-              <MenuAction key={item.id} icon={item.id === listFolder?.id ? 'check' : 'folder'} title={item.title} trailing={null}
-                detail={`${item.ids.length} ${item.ids.length === 1 ? 'playlist' : 'playlists'}`} disabled={item.id === listFolder?.id}
-                onPress={run(() => { actions.moveToFolder(list.id, item.id); dialog.onMoved?.(item); })} />
-            ))}
-            {listFolder ? <MenuAction icon="corner-up-left" title="Sacar de la carpeta" detail={`Vuelve a la lista de playlists`} trailing={null}
-              onPress={run(() => { actions.moveToFolder(list.id, null); dialog.onMoved?.(null); })} /> : null}
-          </> : null}
           {kind === 'folder-create' ? <FolderName action="Crear carpeta" onClose={onClose}
             onSave={title => {
               const id = actions.createFolder(title, list ? [list.id] : []);
@@ -501,14 +343,6 @@ function DialogBody({ dialog, lists, folders = [], tracks, legacyIds, seeds, act
             }} /> : null}
           {kind === 'folder-rename' && folder ? <FolderName initial={folder.title} action="Guardar" onClose={onClose}
             onSave={title => actions.renameFolder(folder.id, title)} /> : null}
-          {kind === 'folder' && folder ? <>
-            <MenuAction icon="plus" title="Añadir playlists" detail="Elige las que van en esta carpeta" disabled={!actions.editable}
-              onPress={() => onShow('folder-add', { folderId: folder.id, onDelete: dialog.onDelete })} />
-            <MenuAction icon="edit-2" title="Cambiar nombre" disabled={!actions.editable}
-              onPress={() => onShow('folder-rename', { folderId: folder.id, onDelete: dialog.onDelete })} />
-            <MenuAction icon="trash-2" title="Eliminar carpeta" detail="Sus playlists se quedan en tu biblioteca" destructive disabled={!actions.editable}
-              trailing={null} onPress={run(dialog.onDelete)} />
-          </> : null}
           {kind === 'folder-add' && folder ? lists.map(playlist => {
             const inside = folder.ids.includes(playlist.id);
             const elsewhere = inside ? null : folderOf(folders, playlist.id);
@@ -520,9 +354,6 @@ function DialogBody({ dialog, lists, folders = [], tracks, legacyIds, seeds, act
           }) : null}
           {kind === 'folder-add' && folder && !lists.length ? <Text style={styles.intro}>Aún no tienes playlists.</Text> : null}
           {kind === 'import' ? <Importer nav={nav} onClose={onClose} /> : null}
-          {kind === 'sort' ? playlistSorts.map(sort => (
-            <MenuAction key={sort.id} icon={sort.icon} title={sort.title} trailing={sort.id === dialog.sort ? 'check' : null} onPress={run(() => dialog.onSort(sort.id))} />
-          )) : null}
           {kind === 'missing' ? dialog.songs.map((song, index) => <Text key={index} selectable style={[styles.trackTitle, ui.missing]}>{song}</Text>) : null}
           {kind === 'add' && chosen ? (
             <View style={styles.optionTrack}>
@@ -534,9 +365,9 @@ function DialogBody({ dialog, lists, folders = [], tracks, legacyIds, seeds, act
             </View>
           ) : null}
           {kind === 'add' && (track || chosen) ? <>
-            <Pressable accessibilityRole="button" accessibilityLabel="Nueva playlist" onPress={() => onShow('create', menu)}
-              style={({ pressed }) => [styles.menuAction, ui.choiceRow, pressed && styles.pressed]}>
-              <View style={[ui.newCover, { backgroundColor: color.wash }]}><Feather accessible={false} name="plus" size={22} color={color.accent} /></View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Nueva playlist" onPress={() => onShow('create', asked)}
+              style={({ pressed }) => [ui.choice, pressed && styles.pressed]}>
+              <View style={[ui.newCover, { backgroundColor: color.accentSoft }]}><Feather accessible={false} name="plus" size={22} color={color.accent} /></View>
               <Text style={[styles.trackTitle, styles.grow]}>Nueva playlist</Text>
             </Pressable>
             {lists.map(playlist => {
@@ -555,7 +386,7 @@ function DialogBody({ dialog, lists, folders = [], tracks, legacyIds, seeds, act
             })}
           </> : null}
           {kind === 'create' ? <CreatePlaylist dialog={dialog} pools={seeds} designing={designingNew} onDesigning={onDesigning} onCreate={onCreate} onImport={() => onShow('import')} /> : null}
-          {kind === 'details' || kind === 'rename' ? <Editor key={kind + (playlistId ?? '')} dialog={dialog} list={list} tracksById={actions.tracksById}
+          {kind === 'details' ? <Editor key={playlistId ?? ''} dialog={dialog} list={list} tracksById={actions.tracksById}
             onUpdate={actions.updatePlaylist} onClose={onClose} /> : null}
           {kind === 'cover' && list ? <CoverDesigner key={list.id} list={list} tracksById={actions.tracksById} disabled={!actions.editable}
             onSave={async (uri, design, bare) => {
@@ -565,80 +396,35 @@ function DialogBody({ dialog, lists, folders = [], tracks, legacyIds, seeds, act
               dialog.onCoverDesigned?.();
               onClose();
             }} /> : null}
-        </ScrollView>}
-      </SafeAreaView>
-  );
-  // A native sheet is a page of the system's own: nothing in it is glass.
-  if (native) return <InsideGlassContext.Provider value="sheet">{body}</InsideGlassContext.Provider>;
-  // On iOS 26 the sheet is clean Liquid Glass, with the page showing through it and through its groups; a material that
-  // cannot blur what is behind as well gets the dense tint of a dialog.
-  return (
-    <GlassSurface radius={34} prominent={!glass} appear style={[styles.sheet, width > sheetWidth && ui.centered, { height, maxHeight: '90%', minHeight: layout.shortLandscape ? 170 : 240 }]}>
-      {body}
-    </GlassSurface>
+        </SheetScroll>}
+      </View>
   );
 }
 
 /**
- * iOS lists and forms that need room: the system page sheet, with its own presentation, swipe to dismiss and
- * the card behind it pulled back. It presents over whatever is on screen, the player included. Short menus stay
- * in the floating glass sheet below, which is the native glass material on iOS 26.
+ * What a list of songs is made and changed with: a sheet of glass at the foot of a phone, the same on iOS and Android, and a dialog of glass in
+ * the middle of a window. `dialog` says what it is for (`kind`) and about what, and is null when there is none.
  */
-function NativeSheetDialog({ dialog, onClose, ...props }) {
-  const { styles, color } = useFolioTheme();
-  return (
-    <Modal visible={!!dialog} presentationStyle="pageSheet" animationType="slide" allowSwipeDismissal
-      supportedOrientations={modalOrientations} onRequestClose={onClose}>
-      {dialog ? (
-        <GestureHandlerRootView style={[styles.grow, { backgroundColor: color.elevated }]}>
-          <SafeAreaProvider style={styles.grow}>
-            <DialogBody {...props} dialog={dialog} onClose={onClose} native />
-          </SafeAreaProvider>
-        </GestureHandlerRootView>
-      ) : null}
-    </Modal>
-  );
-}
-
 export function PlaylistDialog({ dialog, onClose, ...props }) {
-  const { styles, reduceMotion } = useFolioTheme();
-  const glass = useNativeGlass();
-  const ios = Platform.OS === 'ios';
-  const tall = ios && !!dialog && !isCompact(dialog.kind);
-  const compact = tall ? null : dialog;
-  // A new playlist's cover being designed. Android's back button returns from it to the form.
+  const window = useWindowDimensions();
+  // A new playlist's cover being designed. The way back returns from it to the form.
   const [designing, setDesigning] = useState(false);
-  if (designing && dialog?.kind !== 'create') setDesigning(false);
-  const steps = { designing, onDesigning: setDesigning };
-  // iOS cannot present a sheet while another is still sliding away: a list opened from a menu waits for it.
-  const [compactShown, setCompactShown] = useState(false);
-  if (ios && compact && !compactShown) setCompactShown(true);
+  const { what: asked, open, id, gone } = useLingering(dialog);
+  if (designing && asked?.kind !== 'create') setDesigning(false);
+  if (!asked) return null;
+  const compact = isCompact(asked.kind);
+  const steps = { open, back: designing ? () => setDesigning(false) : undefined, onLeft: onClose, onClosed: gone };
+  const body = <DialogBody {...props} dialog={asked} designing={designing} onDesigning={setDesigning} onClose={onClose} />;
+  if (!pane) return <GlassSheet key={id} {...steps} tall={!compact}>{body}</GlassSheet>;
+  const most = window.height - pane.edge * 2;
   return (
-    <>
-      <Modal visible={!!compact} transparent animationType={reduceMotion ? 'fade' : 'slide'} supportedOrientations={modalOrientations}
-        statusBarTranslucent navigationBarTranslucent onRequestClose={designing ? () => setDesigning(false) : onClose} onDismiss={() => setCompactShown(false)}>
-        {compact ? (
-          <GestureHandlerRootView style={styles.grow}>
-            <SafeAreaProvider>
-              <KeyboardAvoidingView behavior="padding" style={[styles.sheetBackdrop, glass && ui.lightBackdrop]} accessibilityViewIsModal>
-                <Pressable accessibilityRole="button" accessibilityLabel="Cerrar" style={StyleSheet.absoluteFill} onPress={onClose} />
-                {/* The sheet lives in its own window, so it cannot sample the app content behind it. */}
-                <GlassTargetContext.Provider value={null}>
-                  <DialogBody {...props} {...steps} dialog={compact} onClose={onClose} />
-                </GlassTargetContext.Provider>
-              </KeyboardAvoidingView>
-            </SafeAreaProvider>
-          </GestureHandlerRootView>
-        ) : null}
-      </Modal>
-      {ios ? <NativeSheetDialog {...props} {...steps} dialog={tall && !compactShown ? dialog : null} onClose={onClose} /> : null}
-    </>
+    <GlassDialog key={id} {...steps} style={{ width: Math.min(compact ? pane.form : pane.list, window.width - 32), height: compact ? undefined : Math.min(most, pane.tallest), maxHeight: most }}>
+      {() => body}
+    </GlassDialog>
   );
 }
 
 const ui = StyleSheet.create({
-  // Wider than a sheet grows, the screen has it in the middle.
-  centered: { alignSelf: 'center', width: sheetWidth },
   field: { gap: 6 },
   // As tall as the letters may be, so that nothing moves when others are tried.
   lettersShown: { height: 92, justifyContent: 'center', overflow: 'hidden' },
@@ -647,9 +433,6 @@ const ui = StyleSheet.create({
   multilineInput: { minHeight: 88, textAlignVertical: 'top' },
   note: { marginTop: 8 },
   shrink: { flexGrow: 0, flexShrink: 1 },
-  nativeMasthead: { paddingTop: 14 },
-  // Glass needs something to show through it: the page behind is dimmed only enough to set it back.
-  lightBackdrop: { backgroundColor: 'rgba(0, 0, 0, .2)' },
   cover: { alignSelf: 'center', alignItems: 'center', gap: 10, paddingTop: 4 },
   coverImage: { width: 148, height: 148, borderRadius: artworkRadius(148) },
   coverChoices: { justifyContent: 'center' },
@@ -658,16 +441,8 @@ const ui = StyleSheet.create({
   commit: { alignSelf: 'stretch', justifyContent: 'center' },
   summary: { textAlign: 'center' },
   missing: { paddingVertical: 10 },
-  choiceRow: { gap: 12, minHeight: 64 },
+  // On the sheet itself, as the songs are on a page: a list of boxes would hide it.
+  choice: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
   already: { opacity: .72 },
   newCover: { width: 48, height: 48, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  songHead: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingTop: 12, paddingBottom: 6 },
-  peek: { borderRadius: 10, shadowOpacity: .45, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 8 },
-  close: { borderRadius: 16 },
-  options: { gap: 12 },
-  option: { minHeight: 48, paddingVertical: 6 },
-  quick: { flexDirection: 'row', gap: 8 },
-  quickAction: { flex: 1, minHeight: 68, borderRadius: 16, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', gap: 7,
-    paddingHorizontal: 6 },
-  quickLabel: { fontSize: 13, fontWeight: '600' },
 });

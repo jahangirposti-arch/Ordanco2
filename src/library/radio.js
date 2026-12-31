@@ -1,13 +1,13 @@
 import { hasAlternateVersionLabel } from '../catalog/recordingVersions.js';
-import { getDeezerRelatedArtists, getDeezerTopTracks, searchDeezerArtists } from '../services/deezerService.js';
-import { searchRecordings } from '../services/musicBrainzService.js';
+import { deezerProvider } from '../catalog/providers/deezer.js';
+import { getDeezerRelatedArtists, searchDeezerArtists } from '../services/deezerService.js';
 import { youtubeVideoId } from '../services/youtubeData.js';
-import { songKey, titleWords, words } from './songKey.js';
+import { isNobody, songKey, words } from './songKey.js';
 
 /**
  * A radio for the queue: the best-known songs of the artist playing now, alternated with those of a few
- * related artists. Deezer chooses the songs; each one is matched to its MusicBrainz recording, so it plays
- * through the same YouTube match, history and favorites as a MusicBrainz search result.
+ * related artists. Deezer chooses them, and each one is a song like any other of the catalogue: it sounds through the
+ * same recording on YouTube (services/youtubePlayback.js), and is kept, liked and counted as the rest.
  */
 
 /**
@@ -22,7 +22,7 @@ export function composeRadio({ seed = [], similar = [], exclude = [], count = 12
     const unique = [];
     for (const track of tracks) {
       const key = songKey(track);
-      if (!key || taken.has(key) || keys.has(key) || hasAlternateVersionLabel(track.fullTitle ?? track.title) || hasAlternateVersionLabel(`(${track.version ?? ''})`)) continue;
+      if (!key || taken.has(key) || keys.has(key) || hasAlternateVersionLabel(track.title)) continue;
       keys.add(key);
       unique.push(track);
       if (unique.length >= depth) break;
@@ -52,68 +52,20 @@ export function composeRadio({ seed = [], similar = [], exclude = [], count = 12
   return result;
 }
 
-const otherPerformance = /\b(?:live|en vivo|en directo|acoustic|acustic[oa]|unplugged|remix|instrumental|karaoke|demo|cover|a ?capp?ella)\b/;
-
-function creditNames(track) {
-  return [track.primaryArtist, ...String(track.artist ?? '').split(/\s*(?:&|,|\+|\/|\bfeat\.?|\bft\.?|\bfeaturing\b|\bx\b|\by\b|\band\b|\bwith\b|\bcon\b)\s*/i)]
-    .map(name => words(name).replace(/ /g, '')).filter(Boolean);
-}
-
-/**
- * The MusicBrainz recording of a Deezer song: the same title, an artist of the credit, a compatible length
- * and no other performance. Recordings with a length and a cover rank first.
- */
-export function pickRecording(song, recordings) {
-  const title = titleWords(song.title);
-  const credits = new Set(creditNames(song));
-  const wantsVersion = otherPerformance.test(words(`${song.fullTitle ?? ''} ${song.version ?? ''}`));
-  const candidates = recordings.filter(recording => {
-    if (titleWords(recording.title) !== title) return false;
-    if (!creditNames(recording).some(name => credits.has(name))) return false;
-    const notes = words(`${recording.title} ${recording.disambiguation ?? ''}`);
-    if (!wantsVersion && (otherPerformance.test(notes) || hasAlternateVersionLabel(recording.title))) return false;
-    return !(song.duration && recording.duration) || Math.abs(song.duration - recording.duration) <= Math.max(8, song.duration * .05);
-  });
-  const rank = recording => (recording.duration ? 0 : 20) + (recording.releaseGroupId ? 0 : 5)
-    + (song.duration && recording.duration ? Math.abs(song.duration - recording.duration) : 0);
-  return candidates.sort((a, b) => rank(a) - rank(b))[0] ?? null;
-}
-
-const quote = (value, limit) => '"' + String(value).replace(/["\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, limit) + '"';
-
-/** Search MusicBrainz for the song's recording, and keep the Deezer cover and length where it has none. */
-export async function findRecording(song, signal, search = searchRecordings) {
-  const { tracks } = await search(`recording:${quote(song.title, 60)} AND artist:${quote(song.primaryArtist, 40)}`, signal);
-  const recording = pickRecording(song, tracks);
-  if (!recording) return null;
-  const covers = song.covers ?? [];
-  const merge = list => [...new Set([...covers, ...(list ?? [])].filter(Boolean))];
-  return {
-    ...recording,
-    duration: recording.duration ?? song.duration,
-    deezerArtistId: song.deezerArtistId,
-    artworkUrl: covers[0] ?? recording.artworkUrl,
-    artworkUrls: merge(recording.artworkUrls),
-    artworkLargeUrls: merge(recording.artworkLargeUrls),
-    thumbnailUrl: covers[0] ?? recording.thumbnailUrl,
-    thumbnailUrls: merge(recording.thumbnailUrls),
-  };
-}
-
-const placeholderArtists = new Set(['tu musica', 'unknown', 'desconocido', 'various artists', 'varios artistas']);
-
 /** The Deezer artist of a track: the one a radio song came from, or the exact name match of a search. */
 async function deezerArtistFor(track, signal, search) {
-  if (Number.isSafeInteger(track.deezerArtistId)) return track.deezerArtistId;
+  const own = /^deezer:artist:(\d{1,15})$/.exec(track.creatorId ?? '')?.[1];
+  if (own) return Number(own);
   const name = track.primaryArtist || String(track.artist ?? '').split(/\s*(?:&|,|\bfeat\.?|\bft\.?)\s*/i)[0];
   const key = words(name).replace(/ /g, '');
-  if (!key || placeholderArtists.has(words(name))) return null;
+  if (!key || isNobody(name)) return null;
   const artists = await search(name, { signal });
   return artists.find(artist => words(artist.name).replace(/ /g, '') === key)?.id ?? null;
 }
 
 export const radioServices = Object.freeze({
-  searchArtists: searchDeezerArtists, topTracks: getDeezerTopTracks, relatedArtists: getDeezerRelatedArtists, findRecording,
+  searchArtists: searchDeezerArtists, relatedArtists: getDeezerRelatedArtists,
+  topTracks: async (id, { signal } = {}) => (await deezerProvider.artistTopTracks('deezer:artist:' + id, signal)).tracks,
 });
 
 /**
@@ -141,9 +93,8 @@ async function youtubeRadio(track, { exclude, count, signal, onTrack, services }
 }
 
 /**
- * Recommended songs to follow `track`. YouTube Music's radio comes first when it is available; otherwise
- * Deezer chooses the songs and each one is handed to `onTrack` as soon as MusicBrainz confirms it, one
- * lookup at a time so the listener's own searches never wait long.
+ * Recommended songs to follow `track`, each handed to `onTrack`. YouTube Music's radio comes first when it is available; otherwise
+ * Deezer chooses them.
  */
 export async function buildRadio(track, {
   exclude = [], count = 10, similarArtists = 3, signal, random = Math.random, onTrack, services = radioServices,
@@ -159,54 +110,22 @@ export async function buildRadio(track, {
   }
   const rethrowAbort = error => { if (signal?.aborted || error?.name === 'AbortError') throw error; return []; };
   const artistId = await deezerArtistFor(track, signal, services.searchArtists);
-  if (!artistId) throw new Error('Deezer no conoce a este artista.');
+  if (!artistId) throw new Error('No hay artistas parecidos a este.');
   const [seed, related] = await Promise.all([
-    services.topTracks(artistId, { signal, limit: 25 }).catch(rethrowAbort),
+    services.topTracks(artistId, { signal }).catch(rethrowAbort),
     services.relatedArtists(artistId, { signal, limit: 10 }).catch(rethrowAbort),
   ]);
   // A few of the closest artists, not always the same ones.
   const chosen = related.slice(0, 6).map((artist, index) => ({ artist, rank: index + random() * 3 }))
     .sort((a, b) => a.rank - b.rank).slice(0, similarArtists).map(entry => entry.artist);
   const neighbours = await Promise.all(chosen.map(async artist => ({
-    artist, tracks: await services.topTracks(artist.id, { signal, limit: 10 }).catch(rethrowAbort),
+    artist, tracks: await services.topTracks(artist.id, { signal }).catch(rethrowAbort),
   })));
-  const songs = composeRadio({ seed, similar: neighbours, exclude: [track, ...exclude], count: count * 2, random });
+  const songs = composeRadio({ seed, similar: neighbours, exclude: [track, ...exclude], count, random });
+  if (signal?.aborted) throw abortError();
   if (!songs.length) throw new Error('No hay recomendaciones para este artista.');
-  const excluded = new Set(exclude.map(entry => entry.id).concat(track.id));
-  const found = [];
-  let failures = 0;
-  const lookup = async song => {
-    try {
-      return await services.findRecording(song, signal);
-    } catch (error) {
-      if (signal?.aborted) throw error;
-      // MusicBrainz asks clients to pause for a few seconds when it is busy; try this song once more after.
-      if (![429, 503].includes(error?.status)) throw error;
-      await pause(retryDelay, signal);
-      return services.findRecording(song, signal);
-    }
-  };
-  for (const song of songs) {
-    if (found.length >= count) break;
-    if (signal?.aborted) throw abortError();
-    const recording = await lookup(song).catch(error => { if (signal?.aborted) throw error; failures++; return null; });
-    if (!recording || excluded.has(recording.id)) continue;
-    excluded.add(recording.id);
-    found.push(recording);
-    onTrack?.(recording);
-  }
-  if (!found.length && failures) throw new Error('MusicBrainz no respondió. Inténtalo en un momento.');
-  return found;
+  songs.forEach(song => onTrack?.(song));
+  return songs;
 }
 
-const retryDelay = 6000;
 const abortError = () => Object.assign(new Error('Consulta cancelada'), { name: 'AbortError' });
-
-function pause(milliseconds, signal) {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) { reject(abortError()); return; }
-    const timer = setTimeout(() => { signal?.removeEventListener('abort', abort); resolve(); }, milliseconds);
-    const abort = () => { clearTimeout(timer); reject(abortError()); };
-    signal?.addEventListener('abort', abort, { once: true });
-  });
-}

@@ -3,13 +3,14 @@ import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 
 // A device in memory: what the app stores by name, its files, its library and its pictures.
-const device = { rows: new Map(), files: new Set(), library: [], pictures: 0, broken: '' };
+const device = { rows: new Map(), secrets: new Map(), files: new Set(), library: [], pictures: 0, broken: '' };
 globalThis.eraseTestDevice = device;
 const nativeModules = {
   '@react-native-async-storage/async-storage': `const { rows } = globalThis.eraseTestDevice;
     export default {
       getItem: async key => rows.get(key) ?? null,
       setItem: async (key, value) => { rows.set(key, value); },
+      removeItem: async key => { rows.delete(key); },
       getAllKeys: async () => [...rows.keys()],
       multiRemove: async keys => { keys.forEach(key => rows.delete(key)); },
     };`,
@@ -30,6 +31,14 @@ const nativeModules = {
   './createLibraryId.js': "export const createLibraryId = () => 'id';",
   'expo-network': "export const getNetworkStateAsync = async () => ({ type: 'WIFI' }); export const getIpAddressAsync = async () => '10.0.0.2';",
   'react-native': "export const Platform = { OS: 'ios' };",
+  // The keychain, where only the key shared with the computer is.
+  expo: `const { secrets } = globalThis.eraseTestDevice;
+    export const requireOptionalNativeModule = name => (name === 'ExpoSecureStore' ? {
+      AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 1,
+      getValueWithKeyAsync: async key => secrets.get(key) ?? null,
+      setValueWithKeyAsync: async (value, key) => { secrets.set(key, value); },
+      deleteValueWithKeyAsync: async key => { secrets.delete(key); },
+    } : null);`,
   '../library/deviceLibrary.js': `const { library } = globalThis.eraseTestDevice;
     export const saveDeviceLibrary = async next => { library.push(['save', next]); };
     export const clearDeviceCatalogCache = async () => { library.push(['forget']); };`,
@@ -54,6 +63,7 @@ function fill() {
   device.rows.clear();
   for (const key of kept) device.rows.set(key, '["privado"]');
   device.rows.set('another-library', 'not ours');
+  device.secrets.set('ondarco.sync.key', 'secreto');
   device.files = new Set();
   for (const file of ['documents/music/a.mp3', 'documents/music/artwork/a.mp3.jpg', 'documents/covers/profile-1.jpg', 'documents/SQLite/velason-library.db',
     'cache/DocumentPicker/1/song.mp3', 'cache/Ondarco-biblioteca-2026-12-24.json', 'cache/song-list', 'cache/ExponentAsset-1.ttf']) device.files.add('file:///' + file);
@@ -71,6 +81,7 @@ test('erasing everything leaves nothing of the listener on the device, and nothi
   assert.equal(await eraseDeviceData(client), true);
   assert.deepEqual(kept.filter(key => device.rows.has(key)), []);
   assert.equal(device.rows.get('another-library'), 'not ours');
+  assert.equal(device.secrets.size, 0);
   // The database is emptied by the library itself, and the typefaces in the cache belong to the app.
   assert.deepEqual([...device.files].sort(), ['file:///cache/ExponentAsset-1.ttf', 'file:///documents/SQLite/velason-library.db']);
   assert.deepEqual(device.library, [['save', initialLibrary], ['forget']], 'first the library, then what the catalogues remember');

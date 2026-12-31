@@ -149,7 +149,7 @@ function Story({ onClose, onPlay, onArtist, onShare, ...told }) {
           <View pointerEvents="box-none" style={ui.centre}><Chapters chapters={chapters} at={at} named={roomy} onGo={go} /></View>
         </View>
 
-        <Animated.View key={chapter.id} entering={(reduceMotion ? FadeIn.duration(durations.fast) : way > 0 ? FadeInRight.duration(380) : FadeInLeft.duration(380)).easing(curves.easeOut)} style={ui.stage}>
+        <Animated.View key={chapter.id} entering={(reduceMotion ? FadeIn.duration(durations.fast) : way > 0 ? FadeInRight.duration(durations.settle) : FadeInLeft.duration(durations.settle)).easing(curves.easeOut)} style={ui.stage}>
           <ScrollView style={[ui.scroller, { zoom: scale }]} contentContainerStyle={[ui.page, !roomy && Boolean(chapter.picture) && ui.low, { paddingHorizontal: side / scale }]}>
             {chapter.id === 'share' ? <Share height={Math.round(down * (roomy ? .94 : .62))} wide={across} roomy={roomy} scale={scale} recap={recap} onShare={onShare} />
               : <RecapPage id={chapter.id} recap={recap} room={room} onPlay={onPlay} onArtist={onArtist} />}
@@ -188,7 +188,7 @@ export function ListeningRecap({ visible, onClose, onArtist, ...recap }) {
 const ui = StyleSheet.create({
   root: { flex: 1, overflow: 'hidden' },
   grow: { flex: 1, minWidth: 0 },
-  eases: /** @type {any} */ ({ transitionProperty: 'opacity', transitionDuration: '520ms', transitionTimingFunction: 'ease-in-out' }),
+  eases: /** @type {any} */ ({ transitionProperty: 'opacity', transitionDuration: `${durations.glide}ms`, transitionTimingFunction: 'ease-in-out' }),
   gone: { opacity: 0 },
   picture: { position: 'absolute', top: 0, right: 0, overflow: 'hidden' },
   meltsAcross: /** @type {any} */ ({ maskImage: 'linear-gradient(to right, transparent, rgba(0, 0, 0, .16) 16%, rgba(0, 0, 0, .66) 38%, #000 58%)' }),

@@ -7,7 +7,7 @@ import { Artwork } from '../components/Artwork.js';
 import { ActionButton, Chip } from '../components/Controls.js';
 import { distinctCovers } from '../components/distinctCovers.js';
 import { selection, success } from '../components/haptics.js';
-import { useFolioTheme } from '../theme/appearance.js';
+import { useFolioTheme, useWell } from '../theme/appearance.js';
 import { usePictureTheme } from '../theme/pictureTone.js';
 import { alpha, spacing, type } from '../theme/tokens.js';
 import { useLayout } from '../theme/useLayout.js';
@@ -91,10 +91,11 @@ function Photos({ tracks, chosen, onChoose }) {
 
 function Line({ label, value, onChange, placeholder }) {
   const { color, styles, scheme } = useFolioTheme();
+  const well = useWell();
   return (
     <View style={ui.section}>
       <Text style={styles.overline}>{label}</Text>
-      <View style={styles.search}>
+      <View style={[styles.search, well]}>
         <TextInput accessibilityLabel={label} value={value} onChangeText={onChange} maxLength={40} placeholder={placeholder}
           placeholderTextColor={color.faint} selectionColor={color.accent} keyboardAppearance={scheme === 'light' ? 'light' : 'dark'}
           returnKeyType="done" style={styles.input} />

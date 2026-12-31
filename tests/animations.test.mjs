@@ -22,6 +22,21 @@ function sums(code, file) {
   return found;
 }
 
+// What is always moving, or takes the time of something real, is no answer to a finger: the light that beats while something loads,
+// the numbers of the clock by night, the cover that is alive and the drawing of the logo.
+const ownTimes = ['components/BrandArcs.js', 'components/motion.js', 'desk/DeskTable.js', 'playback/LoadingRing.js', 'playback/LyricsView.js', 'playback/PlayerArtwork.js', 'playback/StandMode.js',
+  'playback/Transport.js'];
+
+test('everything that moves takes its time and its spring from the same place', () => {
+  const source = fileURLToPath(new URL('../src/', import.meta.url));
+  const files = readdirSync(source, { recursive: true }).map(file => String(file).replaceAll('\\', '/')).filter(file => /\.jsx?$/.test(file) && file !== 'theme/tokens.js');
+  const read = file => readFileSync(source + file, 'utf8');
+  assert.deepEqual(files.filter(file => /dampingRatio:/.test(read(file))), []);
+  const loose = /(?:with(?:Timing|Spring)\([^\n]*duration: ?[1-9]|\.duration\([1-9]|(?:transition|animation)Duration: ?['"]?[1-9])/;
+  assert.ok(loose.test('withTiming(1, { duration: 240 })') && loose.test("transitionDuration: '460ms'") && !loose.test('withTiming(1, { duration: durations.fast })'));
+  assert.deepEqual(files.filter(file => loose.test(read(file))).sort(), ownTimes);
+});
+
 // A browser ignores a style that makes no sense; the phone shows an error instead of the page.
 test('no style adds a number to an animation', () => {
   assert.equal(sums('const a = () => ({ y: b + (c ? 0 : withTiming(1)) });', 'wrong').length, 1);

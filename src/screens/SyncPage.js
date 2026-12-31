@@ -8,6 +8,7 @@ import { success } from '../components/haptics.js';
 import { useClock } from '../components/motion.js';
 import { scanQr } from '../library/playlistSources.js';
 import { qrImage } from '../library/qrImage.js';
+import { clashText } from '../sync/clash.js';
 import { parseSyncLink, syncLink } from '../sync/link.js';
 import { useFolioTheme } from '../theme/appearance.js';
 import { corner, fonts, spacing } from '../theme/tokens.js';
@@ -29,8 +30,9 @@ const troubles = {
   away: 'No lo encuentra. Se pondrá al día cuando Ondarco esté abierta en el PC y los dos estén en la misma Wi‑Fi.',
   busy: 'El PC está ocupado. Vuelve a probar en un momento.',
   space: 'No queda sitio en el móvil para la música que falta.',
-  key: 'El PC ya no tiene este móvil. Escanea otra vez su código.',
+  key: 'El PC ya no reconoce este móvil. Escanea el código que se ve ahora en él.',
   old: 'Ese código ya no vale. Escanea el que se ve ahora en el PC.',
+  vault: 'Este móvil no ha podido guardar la llave en su almacén seguro, y en otro sitio no se guarda. Reinícialo y vuelve a escanear el código.',
   shut: 'Ahora mismo Windows no deja que el móvil llegue hasta aquí. Lo volverá a intentar en unos segundos.',
   unseen: 'No se encontró el PC. Comprueba que los dos están en la misma Wi‑Fi, que en Windows pulsaste «Permitir» y que Ondarco tiene permiso para usar la red local en los ajustes del móvil.',
 };
@@ -64,7 +66,7 @@ function PhoneSync({ sync }) {
   const status = useSyncExternalStore(sync.subscribe, sync.get);
   const now = useClock(true, 30_000);
   const [message, setMessage] = useState('');
-  const { state, name, trouble } = status;
+  const { state, name, trouble, clashes } = status;
 
   async function scan() {
     setMessage('');
@@ -108,9 +110,21 @@ function PhoneSync({ sync }) {
           : <SettingRow key="now" icon="refresh-cw" label="Sincronizar ahora" disabled={busy} onPress={() => { sync.syncNow().catch(() => {}); }} />}
       </ListGroup>
       <View style={ui.gap} />
+      {clashes.length ? (
+        <View>
+          <ListGroup footer="Eran distintos en el móvil y en el PC, y solo puede quedar uno. Todo lo demás se ha juntado.">
+            {clashes.map(clash => {
+              const { label, detail } = clashText(clash);
+              return <SettingRow key={label + detail} icon="git-merge" label={label} detail={detail} />;
+            })}
+            <SettingRow key="read" icon="check" accent label="Entendido" onPress={sync.readClashes} />
+          </ListGroup>
+          <View style={ui.gap} />
+        </View>
+      ) : null}
       <ListGroup>
         <SettingRow key="leave" icon="x-circle" label={state === 'pairing' ? 'Cancelar' : 'Dejar de sincronizar'} destructive
-          onPress={state === 'pairing' ? () => { sync.forget().catch(() => {}); } : leave} />
+          onPress={state === 'pairing' ? () => { sync.cancel().catch(() => {}); } : leave} />
       </ListGroup>
       {message ? <Text accessibilityLiveRegion="polite" style={[styles.notice, ui.said]}>{message}</Text> : null}
     </>
@@ -134,6 +148,12 @@ function ComputerSync({ sync }) {
     setAnother(false);
   }
 
+  function remove(device) {
+    showAlert(`¿Quitar «${device.name}»?`, 'Dejará de sincronizarse con este PC, y los demás siguen igual. Cada uno se queda con lo que tiene ahora.', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Quitar', style: 'destructive', onPress: () => { sync.remove(device.id).catch(() => {}); } },
+    ]);
+  }
   function leave() {
     showAlert('¿Dejar de sincronizar?', 'El PC y el móvil se quedan con lo que tienen ahora y cada uno sigue por su lado. Para volver a unirlos, escanea el código nuevo.', [
       { text: 'Cancelar', style: 'cancel' },
@@ -146,7 +166,9 @@ function ComputerSync({ sync }) {
       {count ? (
         <View>
           <ListGroup footer="Se pone al día solo mientras Ondarco está abierta en los dos y en la misma Wi‑Fi: aquí basta con que esté junto al reloj. Lo que cambies, borres o importes en uno cambia también en el otro. Los ajustes son de cada uno.">
-            {devices.map(device => <SettingRow key={device.id} icon="smartphone" accent label={device.name} detail={lastTime(device.at, now)} />)}
+            {devices.map(device => (
+              <SettingRow key={device.id} icon="smartphone" accent label={device.name} detail={lastTime(device.at, now)} onPress={count > 1 ? () => remove(device) : undefined} />
+            ))}
             {another ? null : <SettingRow key="another" icon="plus" label="Añadir otro móvil" onPress={() => setAnother(true)} />}
           </ListGroup>
           {failed ? <Text accessibilityLiveRegion="polite" style={[styles.notice, ui.said]}>{troubles.shut}</Text> : null}
@@ -161,7 +183,7 @@ function ComputerSync({ sync }) {
           </View>
           <Text style={[styles.trackTitle, ui.name]}>{name}</Text>
           <Text style={[styles.muted, ui.centred]}>{failed ? troubles.shut
-            : on && !hosts.length ? 'Este PC no está en ninguna red. Conéctalo a la Wi‑Fi del móvil.' : 'Este código es la llave de tu biblioteca: no lo compartas.'}</Text>
+            : on && !hosts.length ? 'Este PC no está en ninguna red. Conéctalo a la Wi‑Fi del móvil.' : 'Sirve para un solo móvil y cambia cada cinco minutos. No lo compartas: abre tu biblioteca.'}</Text>
         </View>
       ) : null}
       {!count || another ? (

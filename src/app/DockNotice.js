@@ -40,7 +40,8 @@ export function NoticeHost({ notice }) {
     const gone = setTimeout(() => setShown(null), reduceMotion ? 0 : durations.fast + 50);
     return () => clearTimeout(gone);
   }, [opacity, present, reduceMotion]);
-  const fading = useAnimatedStyle(() => ({ opacity: opacity.get() }));
+  // It comes up from the dock, and goes back to it.
+  const fading = useAnimatedStyle(() => ({ opacity: opacity.get(), transform: [{ translateY: reduceMotion ? 0 : (1 - opacity.get()) * 8 }] }));
   if (!shown) return null;
   return <Animated.View pointerEvents={present ? 'box-none' : 'none'} accessibilityElementsHidden={!present} style={fading}><DockNotice notice={shown} /></Animated.View>;
 }

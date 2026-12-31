@@ -1,12 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { dehydrate, hydrate } from '@tanstack/react-query';
 import { albumCoverQuery } from '../services/albumCover.js';
-import { albumGenreQuery } from '../services/deezerService.js';
+import { albumGenreQuery, songFactsQuery } from '../services/deezerService.js';
+import { songRecordQuery } from '../services/recordingCredits.js';
 import { lyricsQuery } from '../services/syncedLyrics.js';
 
 /**
- * Keeps on the device what YouTube Music already answered: Home, its pages, the listener's artists, recent searches and
- * lyrics. Opening the app shows them at once and, while they are fresh, asks YouTube nothing; older ones are
+ * Keeps on the device what YouTube Music already answered: Home, its pages, the listener's artists, recent searches,
+ * lyrics and the records of the songs. Opening the app shows them at once and, while they are fresh, asks YouTube nothing; older ones are
  * shown while they refresh. Copies older than six hours are dropped.
  */
 const storageKey = 'folio.query-cache.v1';
@@ -15,7 +16,7 @@ const maxAge = 6 * 3600_000;
 const maxSize = 1_500_000;
 const saveDelay = 3000;
 const kept = new Set(['ytm-home', 'ytm-releases', 'ytm-charts', 'ytm-moods', 'ytm-browse',
-  'youtube-home-artists', 'youtube-home-radio', 'youtube-home-because', 'listened-artist', 'listened-album', 'music-catalog', lyricsQuery, albumGenreQuery, albumCoverQuery]);
+  'youtube-home-artists', 'youtube-home-radio', 'youtube-home-because', 'listened-artist', 'listened-album', 'music-catalog', lyricsQuery, albumGenreQuery, albumCoverQuery, songFactsQuery, songRecordQuery]);
 
 const fresh = (query, now) => now - query.state.dataUpdatedAt < maxAge;
 

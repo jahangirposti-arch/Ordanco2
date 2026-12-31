@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useEffectEvent, useReducer, useRef, useState, useSyncExternalStore } from 'react';
-import { AccessibilityInfo, AppState, BackHandler, Platform, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, AppState, BackHandler, Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useKeepAwake } from 'expo-keep-awake';
 import { onlineManager } from '@tanstack/react-query';
 import Animated, { useAnimatedReaction, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -8,6 +8,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { NoticeHost } from '../app/DockNotice.js';
 import { useHandlers } from '../app/useHandlers.js';
 import { youtubeMusicProvider } from '../catalog/providers/youtubeMusic.js';
+import { SystemBars } from '../components/SystemBars.js';
 import { GlassButton } from '../components/Controls.js';
 import { selection, success } from '../components/haptics.js';
 import { inTitle } from '../desk/DeskKey.js';
@@ -303,7 +304,7 @@ function Feed({ songs, known, hidden, savedIndex, editable, main, sound, busy, n
       onAccessibilityEscape={does.leave} onMagicTap={does.toggle} testID="discover-feed"
       onLayout={({ nativeEvent: { layout } }) => setSize(previous => (previous.width === layout.width && previous.height === layout.height ? previous : { width: layout.width, height: layout.height }))}
       style={[ui.over, { backgroundColor: color.paper }, place]}>
-      {going ? null : <StatusBar barStyle="light-content" />}
+      {going ? null : <SystemBars light />}
       {!going && !paused && stage === 'ready' ? <StayAwake /> : null}
       {feed?.length ? <Animated.FlatList ref={list} data={feed} keyExtractor={keyOf} pagingEnabled showsVerticalScrollIndicator={false} scrollsToTop={false}
         getItemLayout={(_, index) => ({ length: height, offset: height * index, index })} initialNumToRender={1} maxToRenderPerBatch={1} windowSize={3}

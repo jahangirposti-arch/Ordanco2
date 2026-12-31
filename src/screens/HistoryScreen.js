@@ -5,14 +5,14 @@ import { remoteCatalogId } from '../catalog/remoteCatalog.js';
 import { ActionButton, BackButton, EmptyState, SectionHeader } from '../components/Controls.js';
 import { historyByDay, listeningTime } from '../library/historyDays.js';
 import { useFolioTheme } from '../theme/appearance.js';
-import { spacing } from '../theme/tokens.js';
+import { durations, spacing } from '../theme/tokens.js';
 
 // Days shown at first, and added by "Mostrar días anteriores".
 const page = 14;
 // Each day's bar grows from the left when it first appears.
 const grows = {
   animationName: { from: { transform: [{ scaleX: 0 }] }, to: { transform: [{ scaleX: 1 }] } },
-  animationDuration: 520, animationTimingFunction: 'ease-out',
+  animationDuration: durations.grow, animationTimingFunction: 'ease-out',
 };
 
 /** How much of the busiest day shown this one's listening was, as a bar. */

@@ -1,4 +1,5 @@
 import { remoteCatalogId } from '../catalog/remoteCatalog.js';
+import { ownerName, plainAbout, plainTitle } from '../catalog/unbranded.js';
 import { isSwipeAction } from './swipeActions.js';
 import { addListeningDay, normalizeListeningDays, rankedArtists } from './listeningStats.js';
 import { cleanYouTubeCredit } from '../services/youtubeCredit.js';
@@ -76,7 +77,8 @@ import { keepCover } from './videoThumbnails.js';
  *   normalizeVolume: boolean, crossfade: number, pinned: string[], swipeRight: string, swipeLeft: string,
  *   welcomed: boolean, lastBackupAt: number, volume: number, playerVolume: boolean, highContrast: boolean, reduceTransparency: boolean,
  *   largeLyrics: boolean, bigControls: boolean, longNotices: boolean, announceSongs: boolean, wave: import('./wave.js').WaveKind,
- *   livingCovers: boolean, deskPanel: 'queue' | 'lyrics' | 'off', tastes: string[], nightstand: boolean, nightCover: boolean, nightTheme: string, emptyIsland: boolean}} Preferences
+ *   livingCovers: boolean, deskPanel: 'queue' | 'lyrics' | 'off', tastes: string[], nightstand: boolean, nightCover: boolean, nightTheme: string, emptyIsland: boolean,
+ *   officialPlayer: boolean}} Preferences
  */
 /** @typedef {{name: string, photo?: string}} Profile */
 /** @typedef {{id: string, title: string, ids: string[], description?: string, cover?: string, scene?: string, letters?: string, sort?: string, source?: string}} Playlist */
@@ -124,7 +126,7 @@ export const initialLibrary = Object.freeze({
     welcomed: false, lastBackupAt: 0, volume: 1, playerVolume: true, highContrast: false, reduceTransparency: false,
     largeLyrics: false, bigControls: false, longNotices: false, announceSongs: false, wave: 'mixed',
     livingCovers: true, deskPanel: 'queue', tastes: [], nightstand: true, nightCover: true, nightTheme: 'dark',
-    emptyIsland: false,
+    emptyIsland: false, officialPlayer: false,
   }),
   profile: Object.freeze({ name: '' }),
 });
@@ -171,6 +173,16 @@ function soundDetails(entry) {
     ...listDetails.filter(key => given[key] != null && !(Array.isArray(given[key]) && given[key].every(item => typeof item === 'string'))),
   ]);
   return wrong.size ? /** @type {T} */ (Object.fromEntries(Object.entries(given).filter(([key]) => !wrong.has(key)))) : entry;
+}
+/**
+ * A playlist of the catalogue saved with what a service wrote of itself in it, as they were before the catalogue was one for the listener.
+ * @template {{id: string}} T @param {T} entry @returns {T}
+ */
+function plainPlaylist(entry) {
+  const { kind, title, artist, description } = /** @type {Record<string, any>} */ (entry);
+  if (kind !== 'playlist') return entry;
+  const plain = { title: plainTitle(title), artist: ownerName(artist), description: plainAbout(description) };
+  return plain.title === title && plain.artist === artist && plain.description === description ? entry : { ...entry, ...plain };
 }
 /** @param {{id: string}} entry */
 const savedAlbumReference = entry => ({ id: entry.id, kind: 'album' });
@@ -312,11 +324,13 @@ export function updatePreferences(library, patch = {}) {
     // Whether the covers move, and what the panel beside the page shows on a computer (DeskPanel).
     livingCovers: typeof patch.livingCovers === 'boolean' ? patch.livingCovers : preferences.livingCovers,
     deskPanel: patch.deskPanel === 'queue' || patch.deskPanel === 'lyrics' || patch.deskPanel === 'off' ? patch.deskPanel : preferences.deskPanel,
-    // Whether the phone becomes a clock when it lies charging (useNightstand), and whether the cover is beside it.
+    // Whether Modo coche y mesilla opens by itself when the phone lies charging (useNightstand), and whether there is more than the clock in it.
     nightstand: typeof patch.nightstand === 'boolean' ? patch.nightstand : preferences.nightstand,
     nightCover: typeof patch.nightCover === 'boolean' ? patch.nightCover : preferences.nightCover,
     // Whether the app keeps the song out of the Dynamic Island by hand while it is open (dynamicIsland.js).
     emptyIsland: typeof patch.emptyIsland === 'boolean' ? patch.emptyIsland : preferences.emptyIsland,
+    // Whether the songs of YouTube sound only in its own player, in sight (youtubeAudio.js).
+    officialPlayer: typeof patch.officialPlayer === 'boolean' ? patch.officialPlayer : preferences.officialPlayer,
     // The artists picked in the welcome whose page is still to be found: then they are followed (followTastes).
     tastes: Array.isArray(patch.tastes) ? tasteNames(patch.tastes) : preferences.tastes,
   };
@@ -423,7 +437,7 @@ export function normalizeLibrary(raw, keepMetadata = false) {
     onlineTracks: array(stored.onlineTracks).filter(entry => isLibraryRecording(entry?.id))
       .map(entry => keepMetadata ? trackSnapshot(entry) ?? providerReference(entry) : providerReference(entry)),
     savedAlbums: array(stored.savedAlbums).filter(entry => savableAlbum(entry?.id))
-      .map(entry => keepMetadata ? soundDetails(entry) : savedAlbumReference(entry)),
+      .map(entry => keepMetadata ? plainPlaylist(soundDetails(entry)) : savedAlbumReference(entry)),
     followedArtists: array(stored.followedArtists).filter(entry => followableArtist(entry?.id))
       .map(entry => keepMetadata ? soundDetails(entry) : providerReference(entry)),
     searchHistory: textList(stored.searchHistory, searchLimit).map(query => label(query, 160)).filter(Boolean),

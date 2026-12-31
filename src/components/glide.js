@@ -6,9 +6,10 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { isLoaded } from 'expo-font';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated from 'react-native-reanimated';
+import { durations } from '../theme/tokens.js';
 
 /** As long as a page takes to arrive or to leave: its colours and those of the dock over it change together. */
-const glideTime = 420;
+export const glideTime = durations.glide;
 
 /**
  * For a view, a text or an icon whose colours come from the page on screen: they pass from one page's to the next one's

@@ -1,5 +1,6 @@
 import { splitTitle } from '../catalog/cleanTitle.js';
 import { withRequestTimeout } from '../catalog/requestTimeout.js';
+import { askSource } from './sourceHealth.js';
 
 /**
  * Deezer's public API, with no key, knows each artist's most played songs and related artists across a
@@ -35,14 +36,14 @@ export function askDeezer(path, { signal, fetchImpl = defaultFetch, fresh = fals
   const entry = cache.get(path);
   if (!fresh && entry && entry.expiresAt > Date.now()) return abortable(entry.value, signal);
   if (!entry && cache.size >= cacheLimit) cache.delete(cache.keys().next().value);
-  const value = withRequestTimeout(undefined, 12_000, async deadline => {
-    const response = await fetchImpl(apiBase + path, { headers: { Accept: 'application/json' }, signal: deadline });
-    if (!response.ok) throw new Error('No se pudo consultar Deezer.');
+  const value = askSource('deezer', () => withRequestTimeout(undefined, 12_000, async deadline => {
+    const response = await fetchImpl(apiBase + path, { headers: { Accept: 'application/json', 'Accept-Language': 'es' }, signal: deadline });
+    if (!response.ok) throw Object.assign(new Error('No se pudo consultar el catálogo.'), { status: response.status });
     const data = await response.json();
     // Deezer reports errors, including its rate limit, with status 200 and an error object.
-    if (data?.error) throw new Error(data.error.code === 4 ? 'Deezer está limitando las consultas.' : 'Deezer no pudo responder.');
+    if (data?.error) throw Object.assign(new Error(data.error.code === 4 ? 'El catálogo está limitando las consultas.' : 'El catálogo no pudo responder.'), { status: data.error.code === 4 ? 429 : 404 });
     return data;
-  });
+  }));
   cache.set(path, { value, expiresAt: Date.now() + lifetime });
   value.catch(() => { if (cache.get(path)?.value === value) cache.delete(path); });
   return abortable(value, signal);
@@ -53,33 +54,11 @@ async function request(path, fetchImpl, signal) {
   const data = await askDeezer(path, { signal, fetchImpl });
   if (Array.isArray(data?.data)) return data.data;
   cache.delete(path);
-  throw new Error('Deezer ha devuelto una respuesta incompleta.');
+  throw new Error('El catálogo ha devuelto una respuesta incompleta.');
 }
 
 export function clearDeezerCache() {
   cache.clear();
-}
-
-/** A Deezer song with what is needed to find its MusicBrainz recording and YouTube upload. */
-export function normalizeDeezerTrack(raw) {
-  const title = text(raw?.title_short) || text(raw?.title);
-  const primaryArtist = text(raw?.artist?.name);
-  if (!Number.isSafeInteger(raw?.id) || !title || !primaryArtist) return null;
-  const credits = (Array.isArray(raw.contributors) ? raw.contributors : []).map(entry => text(entry?.name)).filter(Boolean);
-  const album = raw.album ?? {};
-  const covers = [album.cover_big, album.cover_xl, album.cover_medium].filter(url => typeof url === 'string' && /^https:\/\//.test(url));
-  return {
-    deezerId: raw.id,
-    deezerArtistId: Number.isSafeInteger(raw.artist.id) ? raw.artist.id : undefined,
-    title,
-    fullTitle: text(raw.title) || title,
-    version: text(raw.title_version).replace(/^[([]|[)\]]$/g, '') || undefined,
-    artist: credits.length > 1 ? [...new Set(credits)].join(' & ') : primaryArtist,
-    primaryArtist,
-    duration: Number.isFinite(raw.duration) && raw.duration > 0 ? raw.duration : undefined,
-    album: text(album.title) || undefined,
-    covers,
-  };
 }
 
 export function normalizeDeezerArtist(raw) {
@@ -108,8 +87,9 @@ export async function getDeezerPopularArtists({ signal, fetchImpl = defaultFetch
 const plainKey = value => text(value).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 // What Deezer calls an album when it knows no better: pop, or nothing.
 const vague = new Set([-1, 0, 132]);
-/** The key of the genres of albums among the answers that are kept. */
+/** The keys of the genres of albums and of what a record says of a song among the answers that are kept. */
 export const albumGenreQuery = 'album-genre';
+export const songFactsQuery = 'song-facts';
 
 /** The number Deezer gives to the genre of an album, or null when it does not know the album. Of several editions, the one that says most counts. */
 export async function getDeezerAlbumGenre({ title, artist }, { signal, fetchImpl = defaultFetch } = {}) {
@@ -122,13 +102,6 @@ export async function getDeezerAlbumGenre({ title, artist }, { signal, fetchImpl
     return Number.isSafeInteger(album?.genre_id) && whose && (by.includes(whose) || whose.includes(by)) && (other === wanted || other.startsWith(wanted + ' '));
   });
   return (same.find(album => !vague.has(album.genre_id)) ?? same.find(album => album.genre_id > 0))?.genre_id ?? null;
-}
-
-/** The artist's most played songs, most played first. */
-export async function getDeezerTopTracks(artistId, { signal, fetchImpl = defaultFetch, limit = 25 } = {}) {
-  if (!Number.isSafeInteger(artistId)) return [];
-  const list = await request(`artist/${artistId}/top?limit=${limit}`, fetchImpl, signal);
-  return list.map(normalizeDeezerTrack).filter(Boolean);
 }
 
 /** Artists Deezer relates to this one, closest first. */

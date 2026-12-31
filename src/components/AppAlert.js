@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFolioTheme } from '../theme/appearance.js';
-import { modalOrientations } from '../theme/layout.js';
-import { corner, elevation, spacing, touch } from '../theme/tokens.js';
+import { corner, spacing, touch } from '../theme/tokens.js';
+import { GlassDialog } from './GlassDialog.js';
 
 /** @typedef {{ text: string, style?: 'default' | 'cancel' | 'destructive', onPress?: () => void }} AlertButton */
 /** @typedef {{ title: string, message?: string, buttons: AlertButton[] }} AppAlertContent */
@@ -10,6 +10,9 @@ import { corner, elevation, spacing, touch } from '../theme/tokens.js';
 /** @type {((alert: AppAlertContent) => void) | null} */
 let present = null;
 let scheme = 'dark';
+let asked = 0;
+/** A number that no alert has had. */
+const another = () => ++asked;
 
 function attach(host, hostScheme) {
   present = host;
@@ -28,44 +31,39 @@ export function showAlert(title, message, buttons = [{ text: 'Aceptar' }]) {
 
 /** Where the alerts of `showAlert` appear. Drawn once, over everything, inside the theme they should wear. */
 export function AlertHost() {
-  const { color, styles, scheme: current, reduceMotion } = useFolioTheme();
-  const [alert, setAlert] = useState(/** @type {AppAlertContent | null} */ (null));
+  const { color, styles, scheme: current } = useFolioTheme();
+  const [alert, setAlert] = useState(/** @type {(AppAlertContent & { id: number }) | null} */ (null));
   useEffect(() => {
-    attach(setAlert, current);
+    attach(content => setAlert({ ...content, id: another() }), current);
     return () => attach(null, current);
   }, [current]);
   if (!alert) return null;
-  const choose = button => {
-    setAlert(null);
-    button?.onPress?.();
-  };
-  const leave = () => choose(alert.buttons.find(button => button.style === 'cancel') ?? (alert.buttons.length === 1 ? alert.buttons[0] : undefined));
+  const { id, title, message, buttons } = alert;
+  const unanswered = buttons.find(button => button.style === 'cancel') ?? (buttons.length === 1 ? buttons[0] : undefined);
+  // One that comes of the answer to another takes its place at once, and is not taken away with it.
   return (
-    <Modal transparent animationType={reduceMotion ? 'none' : 'fade'} supportedOrientations={modalOrientations} statusBarTranslucent
-      navigationBarTranslucent onRequestClose={leave}>
-      <View style={[ui.backdrop, { backgroundColor: color.scrim }]} accessibilityViewIsModal>
-        <Pressable accessibilityRole="button" accessibilityLabel="Cerrar" style={StyleSheet.absoluteFill} onPress={leave} />
-        <View accessibilityRole="alert" style={[ui.card, elevation(2, color), { backgroundColor: color.elevated, borderColor: color.lineStrong }]}>
-          <Text accessibilityRole="header" style={[styles.screenTitle, ui.title]}>{alert.title}</Text>
-          {alert.message ? <Text style={[styles.intro, ui.message]}>{alert.message}</Text> : null}
-          <View style={[ui.buttons, alert.buttons.length > 2 && ui.stacked]}>
-            {alert.buttons.map(button => (
-              <Pressable key={button.text} accessibilityRole="button" onPress={() => choose(button)} style={({ pressed }) => [ui.button, pressed && styles.pressed]}>
+    <GlassDialog key={id} accessibilityRole="alert" radius={corner.xl} style={ui.card} onLeft={unanswered?.onPress} onClosed={() => setAlert(now => (now?.id === id ? null : now))}>
+      {leave => (
+        <View style={ui.words}>
+          <Text accessibilityRole="header" style={[styles.screenTitle, ui.title]}>{title}</Text>
+          {message ? <Text style={[styles.intro, ui.message]}>{message}</Text> : null}
+          <View style={[ui.buttons, buttons.length > 2 && ui.stacked]}>
+            {buttons.map(button => (
+              <Pressable key={button.text} accessibilityRole="button" onPress={() => leave(button.onPress)} style={({ pressed }) => [ui.button, pressed && styles.pressed]}>
                 <Text style={[styles.primaryActionText, { color: button.style === 'destructive' ? color.danger : button.style === 'cancel' ? color.soft : color.accent }]}>
                   {button.text}</Text>
               </Pressable>
             ))}
           </View>
         </View>
-      </View>
-    </Modal>
+      )}
+    </GlassDialog>
   );
 }
 
 const ui = StyleSheet.create({
-  backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
-  card: { width: '100%', maxWidth: 420, borderRadius: corner.xl, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: spacing.xl, paddingTop: spacing.xl, paddingBottom: spacing.sm },
+  card: { width: '100%', maxWidth: 420 },
+  words: { paddingHorizontal: spacing.xl, paddingTop: spacing.xl, paddingBottom: spacing.sm },
   title: { textAlign: 'left' },
   message: { marginTop: spacing.sm },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: spacing.xl, marginTop: spacing.md },

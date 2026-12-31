@@ -108,7 +108,7 @@ export function importStatus(job) {
   if (job.status === 'done') return job.missing.length === 1 ? 'No se encontró 1 canción' : `No se encontraron ${job.missing.length} canciones`;
   const progress = `${job.next} de ${job.songs.length}`;
   if (job.status === 'paused') return `En pausa · ${progress}`;
-  if (job.status === 'limited') return `${progress} · esperando a que YouTube deje seguir`;
+  if (job.status === 'limited') return `${progress} · esperando al catálogo`;
   if (job.status === 'offline') return `${progress} · esperando conexión`;
   return `Importando · ${progress}` + (left > 40 ? ` · unos ${minutesLeft(job.songs.length, job.next)} min` : '');
 }

@@ -1,23 +1,20 @@
 import React, { useEffect } from 'react';
-import { KeyboardAvoidingView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { LinearTransition, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { DeskBar, deskBar } from '../playback/DeskBar.js';
 import { PlaybackDock } from '../playback/PlaybackDock.js';
-import { GlassGroup, NATIVE_GLASS, useFolioTheme } from '../theme/appearance.js';
+import { EdgeMist, GlassGroup, NATIVE_GLASS, useFolioTheme } from '../theme/appearance.js';
 import { deskMargin, dockStand } from '../theme/layout.js';
 import { curves, durations, spacing, springs } from '../theme/tokens.js';
 import { Arriving } from './Arriving.js';
 import { NoticeHost } from './DockNotice.js';
 import { dockSizes } from './dockShape.js';
 import { FoldingDock } from './FoldingDock.js';
-import { TabBar } from './Navigation.js';
+import { TabBar, barHeight } from './Navigation.js';
 
 const reflow = LinearTransition.duration(durations.emphasis).easing(curves.easeOut);
 
-// The dock follows a scroll and can turn round half way, at the speed it had. What gives a little at the end is its pieces
-// (FoldingDock), never where they are going.
-const folding = { duration: 480, dampingRatio: 1 };
 // The dock of a phone on its side and of a tablet is no wider than this.
 const widest = 664;
 
@@ -56,15 +53,25 @@ export function BottomDock({ audio, song, dock, layout, fold, notice, bar, searc
   const placed = useAnimatedStyle(() => ({ transform: [{ translateY: entranceY.get() + loweredY.get() }] }));
   const folds = floating && !bar && !typing && !screenReaderEnabled && Boolean(audio.track || !hasPlayer);
   const aim = useDerivedValue(() => (folds ? fold.get() : 0));
-  const progress = useDerivedValue(() => (reduceMotion ? aim.get() : withSpring(aim.get(), folding)));
+  // The dock follows a scroll and can turn round half way, at the speed it had. What gives a little at the end is its pieces
+  // (FoldingDock), never where they are going.
+  const progress = useDerivedValue(() => (reduceMotion ? aim.get() : withSpring(aim.get(), springs.settle)));
   const rowsHeight = useSharedValue(0);
   // What is said over the dock comes down with it.
   const follow = useAnimatedStyle(() => ({ transform: [{ translateY: floating ? progress.get() * Math.max(0, rowsHeight.get() - dockSizes.folded) : 0 }] }));
+  // The mini player has a row of its own over the tabs, and what is seen between the two goes out of focus as well: the mist
+  // reaches the top of both, and comes down with the dock.
+  const second = bar || (hasPlayer && !typing) ? dockSizes.gap + dockSizes.player : 0;
+  const settling = useAnimatedStyle(() => ({ transform: [{ translateY: progress.get() * second }] }));
   const room = dock.bar ? Math.min(deskBar.width + side * 2, layout.windowWidth - layout.sideNavWidth - layout.sheetEnd) : layout.contentWidth + (layout.gutter - side) * 2;
   return (
     // Only Buscar goes up with the keyboard. The rest of the time this does nothing, but stays: the dock is then the same one
     // on the way to Buscar and back.
     <KeyboardAvoidingView enabled={searching} behavior="padding" pointerEvents="box-none" style={[over && ui.over, dock.bar && { left: layout.sideNavWidth, right: layout.sheetEnd }]}>
+    {/* What passes under the dock goes out of sight before the edge of the screen, and no line of text is left between the two. */}
+    {Platform.OS === 'android' && floating && over ? <Animated.View pointerEvents="none" style={[ui.foot, { height: foot + barHeight.full + second }, settling]}>
+      <EdgeMist foot strength={second ? .9 : .7} />
+    </Animated.View> : null}
     <View testID="bottom-dock" collapsable={false} pointerEvents="box-none" style={styles.dockLayer}>
       <Animated.View pointerEvents="box-none" onLayout={event => onHeight(event.nativeEvent.layout.height)}
         style={[styles.dock, { paddingHorizontal: side, paddingBottom: foot }, { maxWidth: dock.bar ? room : Math.min(widest, room + side * 2) }, placed]}>
@@ -92,4 +99,5 @@ export function BottomDock({ audio, song, dock, layout, fold, notice, bar, searc
 const ui = StyleSheet.create({
   stack: { gap: dockSizes.gap },
   over: { ...StyleSheet.absoluteFill, justifyContent: 'flex-end', zIndex: 2 },
+  foot: { position: 'absolute', left: 0, right: 0, bottom: 0 },
 });

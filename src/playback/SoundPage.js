@@ -14,7 +14,7 @@ export function SoundPage({ audio, crossfade, normalizeVolume, editable, onPrefe
   const { styles } = useFolioTheme();
   const { track, rate, canSetRate, setRate, videoMode } = audio;
   const speedNote = canSetRate ? 'El tono de la música no cambia. Al cerrar la app vuelve a 1×.'
-    : videoMode ? 'El reproductor de YouTube suena siempre a su velocidad.' : 'Las emisiones en directo suenan siempre a su velocidad.';
+    : videoMode ? 'El reproductor de vídeo suena siempre a su velocidad.' : 'Las emisiones en directo suenan siempre a su velocidad.';
   return (
     <>
       {analysable(audio) ? <View style={ui.visualizer}><Visualizer key={track.id} audio={audio} /></View> : null}
@@ -26,8 +26,8 @@ export function SoundPage({ audio, crossfade, normalizeVolume, editable, onPrefe
         <SettingRow icon="sliders" label="Normalizar volumen" detail="Baja las canciones que suenan más fuerte que el resto" toggle={normalizeVolume}
           disabled={!editable} onToggle={value => onPreference({ normalizeVolume: value })} />
       </ListGroup>
-      {canAnalyse && track && !analysable(audio) ? <Text style={[styles.muted, ui.note]}>El visualizador aparece con tus archivos y con Audius: iOS no deja analizar el
-        sonido de las canciones que llegan por streaming HLS, como las de YouTube.</Text> : null}
+      {canAnalyse && track && !analysable(audio) ? <Text style={[styles.muted, ui.note]}>El visualizador se mueve con el sonido de verdad, y iOS solo deja analizar el de tus archivos
+        y el de parte del catálogo.</Text> : null}
       {track ? null : <Text style={styles.muted}>Estos ajustes se aplicarán a la próxima canción.</Text>}
     </>
   );

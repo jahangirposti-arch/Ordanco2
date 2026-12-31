@@ -1,16 +1,19 @@
-import React, { createContext, use, useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { createContext, use, useCallback, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { Artwork, CreatorAvatar } from './Artwork.js';
 import { InColumns } from './Columns.js';
 import { IconButton } from './Controls.js';
 import { PlayingBars } from './PlayingBars.js';
 import { SavedCheck } from './SavedCheck.js';
+import { usePageArrived } from './arrival.js';
+import { rowsNear } from './dragSlots.js';
 import { impact } from './haptics.js';
 import { longPress } from './longPress.js';
+import { usePagePart } from './pageScroll.js';
 import { useFolioTheme } from '../theme/appearance.js';
 import { alpha, corner, fonts, lengthColumn, songRow, spacing, springs, touch } from '../theme/tokens.js';
 import { formatTime } from '../catalog/catalog.js';
@@ -18,7 +21,7 @@ import { splitTitle } from '../catalog/cleanTitle.js';
 import { countryNames } from '../catalog/countryNames.js';
 import { useOnline } from '../app/useOnline.js';
 import { songRow as rowOf } from '../desk/index.js';
-import { remoteCatalogId, remoteCatalogName } from '../catalog/remoteCatalog.js';
+import { remoteCatalogId } from '../catalog/remoteCatalog.js';
 import { playsOffline } from '../library/offline.js';
 import { swipeActionFor } from '../library/swipeActions.js';
 
@@ -53,7 +56,10 @@ function SwipeRow({ saved, right, left, onSwipe, still, children }) {
   const toLeft = left?.id;
   const offset = useSharedValue(0);
   const armed = useSharedValue(0);
+  // There is nothing to see under a row until it is dragged, and most of them never are.
+  const [dragged, setDragged] = useState(false);
   const gesture = useMemo(() => Gesture.Pan().enabled(!still).activeOffsetX([-22, 22]).failOffsetY([-12, 12])
+    .onStart(() => { scheduleOnRN(setDragged, true); })
     .onUpdate(event => {
       offset.set(Math.max(toLeft ? -swipeEnd : 0, Math.min(toRight ? swipeEnd : 0, event.translationX * .8)));
       const side = offset.get() > swipeReach ? 1 : offset.get() < -swipeReach ? -1 : 0;
@@ -76,13 +82,15 @@ function SwipeRow({ saved, right, left, onSwipe, still, children }) {
   return (
     <GestureDetector gesture={gesture}>
       <Animated.View collapsable={false}>
-        {right ? <SwipeHint offset={offset} side={1} {...hint(right)} /> : null}
-        {left ? <SwipeHint offset={offset} side={-1} {...hint(left)} /> : null}
+        {dragged && right ? <SwipeHint offset={offset} side={1} {...hint(right)} /> : null}
+        {dragged && left ? <SwipeHint offset={offset} side={-1} {...hint(left)} /> : null}
         <Animated.View style={moving}>{children}</Animated.View>
       </Animated.View>
     </GestureDetector>
   );
 }
+
+const compact = new Intl.NumberFormat('es', { notation: 'compact', maximumFractionDigits: 1 });
 
 /** What a screen reader can do with a song without opening its options: what its swipes and its buttons do. */
 const spokenActions = [{ name: 'longpress', label: 'Opciones' }, { name: 'next', label: 'Reproducir a continuación' }, { name: 'queue', label: 'Añadir a la cola' }];
@@ -101,7 +109,7 @@ export const SongRows = createContext(/** @type {{ currentId?: string, playing: 
 const held = (track, playOrder) => ({ ref: rowOf(track, playOrder), dataSet: { row: '', song: track.id } });
 const tapped = { dataSet: { songtap: '' } };
 
-const TrackRow = React.memo(function TrackRow({ track, playOrder, manner, picked, saved, active, playing, showSource, number, ranked, ownArtist, offline }) {
+const TrackRow = React.memo(function TrackRow({ track, playOrder, manner, picked, saved, active, playing, number, ranked, ownArtist, offline }) {
   const { color, styles } = useFolioTheme();
   const { expandedText, editable, mouse, swipeRight, swipeLeft } = manner;
   const onPlay = event => (mouse ? manner.onPress(track, playOrder, event) : manner.onPlay(track, playOrder));
@@ -109,12 +117,11 @@ const TrackRow = React.memo(function TrackRow({ track, playOrder, manner, picked
   const onOptions = () => manner.onOptions(track);
   const onSwipe = action => manner.onSwipe(action, track);
   const onPick = manner.onPick ? () => manner.onPick(track) : undefined;
-  const catalog = remoteCatalogId(track.id);
-  const subtitle = showSource ? track.providerId === 'musicbrainz' ? 'Catálogo' : catalog ? remoteCatalogName(track.id) : 'En el dispositivo'
-    : number ? null : track.genre;
+  // The catalogue is one, and only part of it knows the genre of a song: it is said of the listener's own files.
+  const genre = number || remoteCatalogId(track.id) ? null : track.genre;
   const { name, note } = splitTitle(track.title);
   // A station has a country for an artist; what it plays goes first, as the country is the part that can be cut.
-  const detail = [offline && 'Sin conexión', ...(track.live ? ['En directo', track.genre, countryNames[track.countryCode] ?? track.artist] : [ownArtist ? null : track.artist, note, subtitle])].filter(Boolean).join(' · ');
+  const detail = [offline && 'Sin conexión', ...(track.live ? ['En directo', track.genre, countryNames[track.countryCode] ?? track.artist] : [ownArtist ? null : track.artist, note, genre])].filter(Boolean).join(' · ');
   const unavailable = track.isPlayable === false;
   const picking = Boolean(onPick);
   // Alone in the width of the page of a computer, it says more.
@@ -187,34 +194,69 @@ function albumArtist(entries) {
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
 }
 
+// So few that they are drawn as they are.
+const fewSongs = 6;
+// From this many on, a page that says how far it has scrolled (pageScroll.js) only has the ones near the screen.
+const manySongs = 20;
+// How much of the screen the rows of a page have when it opens: the rest is its head.
+const underHead = .6;
+
 /**
- * Short track lists inside a scrolling screen. Long collections use a virtualized list at screen level,
+ * The rows of more than a few songs. While the page they are in is on its way (arrival.js) there are only those that fill the screen, and in
+ * a long list never more than those near it: each is of some fifteen views, and a mix of fifty songs would be the most of what the app has.
+ * `alike` is whether every row is as tall as the others, which tells where each of them goes.
+ */
+function NearRows({ rows, alike, draw }) {
+  const arrived = usePageArrived();
+  const columns = use(InColumns);
+  const { height } = useWindowDimensions();
+  const { part: page, onLayout } = usePagePart();
+  const long = Boolean(page) && alike && !columns && rows.length > manySongs;
+  const [near, setNear] = useState(/** @type {{ from: number, to: number } | null} */ (null));
+  const show = useCallback((from, to) => setNear({ from, to }), []);
+  useAnimatedReaction(() => (long && page.height.get() ? rowsNear(page.offset.get() - page.top.get(), page.height.get(), songRow.height) : null), (now, before) => {
+    if (now && (now.from !== before?.from || now.to !== before?.to)) scheduleOnRN(show, now.from, now.to);
+  }, [long, page, show]);
+  const first = Math.ceil(height * underHead / songRow.height) * (columns ? 3 : 1);
+  if (!long) return (arrived ? rows : rows.slice(0, first)).map(draw);
+  const from = arrived && near ? Math.min(near.from, rows.length) : 0;
+  const to = arrived && near ? near.to : first;
+  return (
+    <View onLayout={onLayout} style={{ height: rows.length * songRow.height, paddingTop: from * songRow.height }}>
+      {rows.slice(from, to).map((row, place) => draw(row, from + place))}
+    </View>
+  );
+}
+
+/**
+ * Track lists inside a scrolling screen. The longest collections use a virtualized list at screen level,
  * so this never nests a vertical list inside another one. `numbered` puts the number of each in the place of its cover, as the
  * songs of an album have it; 'rank' puts it beside the cover, for the most listened ones, whose heart is then in their options.
- * @param {{ entries: any[], playOrder?: any[], showSource?: boolean, numbered?: boolean | 'rank' }} props
+ * @param {{ entries: any[], playOrder?: any[], numbered?: boolean | 'rank' }} props
  */
-export const TrackRows = React.memo(function TrackRows({ entries, playOrder = entries, showSource = false, numbered = false }) {
+export const TrackRows = React.memo(function TrackRows({ entries, playOrder = entries, numbered = false }) {
   const online = useOnline();
   const { currentId, playing, savedIndex, picked, manner } = use(SongRows);
   const { hideUnplayable } = manner;
   const shown = useMemo(() => (hideUnplayable ? entries.filter(entry => entry.isPlayable !== false) : entries), [entries, hideUnplayable]);
   const ranked = numbered === 'rank';
   const artist = useMemo(() => (numbered && !ranked ? albumArtist(shown) : null), [shown, numbered, ranked]);
-  return shown.map((entry, index) => (
+  const draw = (entry, index) => (
     <TrackRow key={entry.id} track={entry} playOrder={playOrder} manner={manner} offline={!online && !playsOffline(entry)} active={entry.id === currentId}
       playing={playing && entry.id === currentId} number={numbered ? index + 1 : undefined} ranked={ranked} ownArtist={numbered === true && entry.artist === artist}
-      showSource={showSource} saved={!!savedIndex.find(entry)} picked={picked?.has(entry.id) ?? false} />
-  ));
+      saved={!!savedIndex.find(entry)} picked={picked?.has(entry.id) ?? false} />
+  );
+  return shown.length > fewSongs ? <NearRows rows={shown} alike={!manner.expandedText} draw={draw} /> : shown.map(draw);
 });
 
 /** The rows of some songs, for the pages, which are given it (`nav.renderTracks`). `playOrder` is what sounds after the one pressed. */
-export function renderTracks(entries, playOrder = entries, showSource = false, numbered = /** @type {boolean | 'rank'} */ (false)) {
-  return <TrackRows entries={entries} playOrder={playOrder} showSource={showSource} numbered={numbered} />;
+export function renderTracks(entries, playOrder = entries, numbered = /** @type {boolean | 'rank'} */ (false)) {
+  return <TrackRows entries={entries} playOrder={playOrder} numbered={numbered} />;
 }
 
 export function CreatorRow({ creator, onPress, onLongPress, caption }) {
   const { color, styles } = useFolioTheme();
-  const detail = caption || [creator.handle && '@' + creator.handle, creator.verified && 'Verificado'].filter(Boolean).join(' · ');
+  const detail = caption || creator.subscribers || (creator.followerCount > 0 ? `${compact.format(creator.followerCount)} seguidores` : 'Artista');
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`Abrir ${creator.name}${creator.verified ? ', verificado' : ''}`}
       onPress={onPress} {...longPress(onLongPress)} style={({ pressed }) => [styles.trackRow, styles.creatorRow, pressed && styles.pressed]}>
@@ -224,7 +266,7 @@ export function CreatorRow({ creator, onPress, onLongPress, caption }) {
           <Text style={[styles.trackTitle, styles.flexText]} numberOfLines={1}>{creator.name}</Text>
           {creator.verified ? <Feather accessible={false} name="check-circle" size={14} color={color.accent} /> : null}
         </View>
-        {detail ? <Text style={styles.muted} numberOfLines={1}>{detail}</Text> : null}
+        <Text style={styles.muted} numberOfLines={1}>{detail}</Text>
       </View>
       <Feather accessible={false} name="chevron-right" size={20} color={color.faint} />
     </Pressable>
@@ -260,7 +302,7 @@ export function PendingReference({ id, kind, onRemove }) {
       <Feather accessible={false} name={catalog === 'retired' ? 'slash' : 'cloud-off'} size={18} color={color.faint} />
     </View>
     <View style={[styles.grow, ui.pendingCopy]}>
-      <Text style={styles.trackTitle}>{catalog === 'retired' ? 'Canción no disponible' : `${kind}${catalog ? ' de ' + remoteCatalogName(id) : ''} · ${identifier}`}</Text>
+      <Text style={styles.trackTitle}>{catalog === 'retired' ? 'Canción no disponible' : `${kind} · ${identifier}`}</Text>
       <Text style={styles.muted}>{catalog === 'retired' ? 'Catálogo retirado' : 'Información sin confirmar'}</Text>
     </View>
     <IconButton icon="x" label={`Quitar ${kind.toLowerCase()} ${identifier}`} tint={color.soft} onPress={onRemove} />

@@ -1,5 +1,7 @@
+import { askSource } from '../../services/sourceHealth.js';
 import { countryNames } from '../countryNames.js';
 import { remoteCatalogId, remotePlaceholder } from '../remoteCatalog.js';
+import { stationName } from '../stationName.js';
 
 /**
  * Live radio from the Radio Browser directory (https://www.radio-browser.info), a free, open and
@@ -66,7 +68,7 @@ export function normalizeStation(raw) {
   if (raw.lastcheckok !== 1 && raw.lastcheckok !== true) return null;
   const stream = secureUrl(raw.url_resolved) ?? secureUrl(raw.url);
   const homepage = webUrl(raw.homepage);
-  const name = text(raw.name, 120);
+  const name = stationName(text(raw.name, 240)).slice(0, 120);
   if (!stream || !homepage || !name) return null;
   const uuid = raw.stationuuid.toLowerCase();
   const tags = text(raw.tags, 400).split(',').map(tag => tag.trim()).filter(tag => tag && tag.length <= 32).slice(0, 6);
@@ -119,7 +121,10 @@ export function normalizeStations(list) {
 export function createRadioProvider({ fetchImpl = (...args) => globalThis.fetch(...args), hosts = defaultHosts, countryCode = null } = {}) {
   let preferred = 0;
 
-  async function request(path, params, signal) {
+  /** Of its servers, the first that answers: the source is down when none does. */
+  const request = (path, params, signal) => askSource('radio', () => askHosts(path, params, signal), () => signal?.aborted);
+
+  async function askHosts(path, params, signal) {
     const query = params ? '?' + new URLSearchParams(params).toString() : '';
     let failure;
     for (let attempt = 0; attempt < hosts.length; attempt++) {
@@ -133,7 +138,7 @@ export function createRadioProvider({ fetchImpl = (...args) => globalThis.fetch(
         const response = await fetchImpl(hosts[index] + path + query, {
           signal: controller.signal, headers: { 'User-Agent': userAgent, Accept: 'application/json' },
         });
-        if (!response.ok) throw new Error(`Radio Browser respondió ${response.status}`);
+        if (!response.ok) throw new Error(`Las emisoras no se pudieron consultar (${response.status}).`);
         const data = await response.json();
         preferred = index;
         return data;
@@ -145,7 +150,7 @@ export function createRadioProvider({ fetchImpl = (...args) => globalThis.fetch(
         signal?.removeEventListener?.('abort', abort);
       }
     }
-    throw failure ?? new Error('Radio Browser no está disponible');
+    throw failure ?? new Error('Las emisoras no están disponibles ahora.');
   }
 
   async function stations(params, signal, offset = 0) {
@@ -159,6 +164,8 @@ export function createRadioProvider({ fetchImpl = (...args) => globalThis.fetch(
   return Object.freeze({
     id: 'radio',
     name: 'Radio en directo',
+    /** The smallest question there is, to know whether the directory answers. @param {AbortSignal} [signal] */
+    ask: signal => request('/json/stations/topclick/1', null, signal),
     genres: radioGenres,
     countryCode,
     searchTimeout: 14000,

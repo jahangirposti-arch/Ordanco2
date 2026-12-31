@@ -57,7 +57,7 @@ export function CatalogResults({
         onLongPress={onLongPress && (() => onLongPress(entry))} />)) : null}
       {collections && !artShelf ? spread(entries.map(entry => <CollectionRow key={entry.id} collection={entry} onPress={() => onOpenCollection(entry)}
         onLongPress={onLongPress && (() => onLongPress(entry))} />)) : null}
-      {!artists && !collections && !artShelf ? spread(renderTracks(entries, entries, false, numbered)) : null}
+      {!artists && !collections && !artShelf ? spread(renderTracks(entries, entries, numbered)) : null}
       {request.isPaused ? (
         <Text accessibilityLiveRegion="polite" style={styles.intro}>Sin conexión. La lista se actualizará al reconectar.</Text>
       ) : request.isPending || request.isFetchingNextPage ? (

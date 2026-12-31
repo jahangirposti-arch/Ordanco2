@@ -1,0 +1,47 @@
+diff --git a/node_modules/react-native/Libraries/Text/Text.js b/node_modules/react-native/Libraries/Text/Text.js
+index 4044f0f..bbdd39f 100644
+--- a/node_modules/react-native/Libraries/Text/Text.js
++++ b/node_modules/react-native/Libraries/Text/Text.js
+@@ -21,6 +21,7 @@ import usePressability from '../Pressability/usePressability';
+ import flattenStyle from '../StyleSheet/flattenStyle';
+ import processColor from '../StyleSheet/processColor';
+ import StyleSheet from '../StyleSheet/StyleSheet';
++import PixelRatio from '../Utilities/PixelRatio';
+ import Platform from '../Utilities/Platform';
+ import TextAncestorContext from './TextAncestorContext';
+ import {
+@@ -285,6 +286,22 @@ const TextImpl: component(
+ 
+   processedProps.accessible = _accessible;
+   processedProps.allowFontScaling = allowFontScaling !== false;
++  // Android does not read `minimumFontScale`, only the smallest size itself, in
++  // pixels: without it a long text shrinks down to 4 points. It is that of the
++  // text before the listener makes it larger, as large text grows less.
++  if (
++    Platform.OS === 'android' &&
++    processedProps.adjustsFontSizeToFit === true &&
++    // $FlowFixMe[invalid-compare]
++    processedProps.minimumFontScale > 0
++  ) {
++    // $FlowFixMe[prop-missing]
++    processedProps.minimumFontSize =
++      (processedStyle?.fontSize ?? 14) *
++      Math.min(1, allowFontScaling === false ? 1 : PixelRatio.getFontScale()) *
++      processedProps.minimumFontScale *
++      PixelRatio.get();
++  }
+   processedProps.disabled = _disabled;
+   processedProps.ellipsizeMode = ellipsizeMode ?? 'tail';
+   processedProps.children = children;
+diff --git a/node_modules/react-native/Libraries/Text/TextNativeComponent.js b/node_modules/react-native/Libraries/Text/TextNativeComponent.js
+index 11c8691..3c2439b 100644
+--- a/node_modules/react-native/Libraries/Text/TextNativeComponent.js
++++ b/node_modules/react-native/Libraries/Text/TextNativeComponent.js
+@@ -43,6 +43,7 @@ const textViewConfig = {
+     selectionColor: true,
+     adjustsFontSizeToFit: true,
+     minimumFontScale: true,
++    minimumFontSize: true,
+     textBreakStrategy: true,
+     onTextLayout: true,
+     dataDetectorType: true,

@@ -1,9 +1,7 @@
 import React, { useEffect } from 'react';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useFolioTheme } from '../theme/appearance.js';
-import { curves, durations, spacing } from '../theme/tokens.js';
-
-const budding = { duration: 460, dampingRatio: .74 };
+import { curves, durations, spacing, springs } from '../theme/tokens.js';
 
 /**
  * What comes to the dock, the mini player or the bar of the chosen songs, rises to its place, whatever shape that has. With
@@ -13,7 +11,7 @@ const budding = { duration: 460, dampingRatio: .74 };
 export function Arriving({ children, style, out = 0 }) {
   const { reduceMotion } = useFolioTheme();
   const left = useSharedValue(reduceMotion ? 0 : 1);
-  useEffect(() => { left.set(out ? withSpring(0, budding) : withTiming(0, { duration: durations.base, easing: curves.easeOut })); }, [left, out]);
+  useEffect(() => { left.set(out ? withSpring(0, springs.snap) : withTiming(0, { duration: durations.base, easing: curves.easeOut })); }, [left, out]);
   const rise = useAnimatedStyle(() => {
     const still = left.get();
     if (!out) return { transform: [{ translateY: still * spacing.md }] };

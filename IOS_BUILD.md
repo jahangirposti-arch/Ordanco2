@@ -10,7 +10,7 @@ Ondarco is an Expo (React Native) app, so iOS uses Expo's own native build, not 
 | 2 | [scripts/build-unsigned-ipa.sh](scripts/build-unsigned-ipa.sh) | `expo prebuild --platform ios` generates `ios/` from [app.json](app.json), the config plugins and the native modules in [modules/](modules). `ios/` is generated every time and never committed. |
 | 3 | same | Entitlements audit, `pod install`, workspace and scheme detection. |
 | 4 | same | `xcodebuild` Release for `generic/platform=iOS`, `ARCHS=arm64`, with `CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""`. Hermes bytecode and assets are embedded (`main.jsbundle`), so no Metro server is needed. |
-| 5 | same | `Payload/Ondarco.app` → `Ondarco-<version>-<run>-unsigned.ipa`. Then it checks: executable and `Info.plist` present, arm64 only, iOS **device** platform (not simulator), JS bundle embedded, every framework has an arm64 slice, and no signature. |
+| 5 | same | `Payload/Ondarco.app` → `Ondarco-<version>-unsigned.ipa`. Then it checks: executable and `Info.plist` present, arm64 only, iOS **device** platform (not simulator), JS bundle embedded, every framework has an arm64 slice, and no signature. |
 | 6 | workflow | Uploaded as an Actions artifact (kept 7 days). It can also go to a GitHub Release. |
 
 The iOS features come from the app's existing native stack, which works the same on iPhone:
@@ -61,7 +61,7 @@ When **Unsigned IPA** stays queued and after 15 minutes fails with "The job was 
 
 ## 3. Download the IPA
 
-- **Artifact**: open the finished run → **Artifacts** → `Ondarco-<version>-<run>-unsigned`. The version goes up on its own: the one in `app.json` plus the run number. GitHub delivers it as a `.zip`; extract it to get the `.ipa`.
+- **Artifact**: open the finished run → **Artifacts** → `Ondarco-<version>-unsigned`. The version is the one written in `app.json`, and no build changes it: the run number only goes inside the app, as its build number. GitHub delivers it as a `.zip`; extract it to get the `.ipa`.
 - **Release** (if you ticked it): **Releases** → `ios-build-<run>` → download the `.ipa` directly.
 
 ## 4. Install on your iPhone with Sideloadly (Windows)
@@ -136,7 +136,7 @@ Ondarco uses **none** of the restricted capabilities: its entitlements file is e
 
 ```bash
 npm ci
-npm run ios:ipa            # same script as CI → build/ios/Ondarco-<version>-<build>-unsigned.ipa
+npm run ios:ipa            # same script as CI → build/ios/Ondarco-<version>-unsigned.ipa
 npm run ios:prebuild       # just regenerate ios/ (e.g. to open it in Xcode)
 ```
 

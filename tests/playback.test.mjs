@@ -32,12 +32,14 @@ const initialStatus = {
 
 // Drive the hook's effects with deterministic storage, lifecycle and native-player events.
 function createHarness({ saved = null, savedSongs = null, getTracks = async () => [], recall = async () => [], knownTracks = [], resolve, sourceError, onEvent, openVideo,
-  entities = [], getRecording = async () => null, now = Date.now, platform = 'android', youtubeAudio, crossfade = 0, volume, forgotten = [], reserve } = {}) {
-  // Android stops every timer of JavaScript while the app is not on the screen: `awake` false does the same.
+  entities = [], getRecording = async () => null, now = Date.now, platform = 'android', youtubeAudio, crossfade = 0, volume, forgotten = [], reserve,
+  versions, speed = 1 } = {}) {
+  // Android stops every timer of JavaScript while the app is not on the screen: `awake` false does the same. With a `speed` the
+  // timers run that many times as fast.
   let awake = true;
   const timers = {
-    setTimeout: (run, ms, ...values) => setTimeout(() => { if (awake) run(...values); }, ms),
-    setInterval: (run, ms, ...values) => setInterval(() => { if (awake) run(...values); }, ms),
+    setTimeout: (run, ms, ...values) => setTimeout(() => { if (awake) run(...values); }, ms / speed),
+    setInterval: (run, ms, ...values) => setInterval(() => { if (awake) run(...values); }, ms / speed),
     clearTimeout, clearInterval,
   };
   const listeners = new Set();
@@ -168,6 +170,8 @@ function createHarness({ saved = null, savedSongs = null, getTracks = async () =
     },
     '../services/youtubeData.js': youtubeData,
     '../services/reserveAudio.js': { orReserve: reserve ?? ((_track, _signal, ask) => ask()) },
+    // Which recording is heard of the songs that come by their videos: the same one, unless a test says otherwise.
+    '../services/songVersions.js': { asHeard: track => track, findHeard: async () => null, onSongsFound: () => () => {}, ...versions },
     '../services/youtubePlayback.js': {
       forgetAudioLink: uri => forgotten.push(uri),
       prepareYouTubeAudio: async () => null,
@@ -323,6 +327,48 @@ test('MusicBrainz plays the YouTube audio through Expo Audio, keeps playing in t
   assert.equal(restored.replacements.filter(Boolean).at(-1).uri, source.uri);
 });
 
+test('what sounds may be the song of the record and not the video it came by: the app and the lock screen say it, and nothing starts again', async t => {
+  const video = { id: 'youtube:tqgVideo000', providerId: 'youtube', title: 'KAROL G, Shakira - TQG (Official Video)', artist: 'KAROL G', duration: 217 };
+  const waiting = { id: 'youtube:titiVideo00', providerId: 'youtube', title: 'Bad Bunny - Tití Me Preguntó (Video Oficial)', artist: 'Bad Bunny', duration: 291 };
+  const records = new Map();
+  const listeners = new Set();
+  const asked = [], events = [];
+  const app = createHarness({
+    onEvent: event => events.push(event),
+    // The provider looks for the song of the record while it resolves the audio.
+    resolve: async track => {
+      if (track.id === video.id) records.set(video.id, { heardId: 'tqgSong0000', title: 'TQG', artist: 'KAROL G y Shakira', duration: 198 });
+      return { uri: 'https://rr1.googlevideo.com/' + track.id, format: 'AAC' };
+    },
+    versions: {
+      asHeard: track => (records.has(track.id) && track.heardId !== records.get(track.id).heardId ? { ...track, ...records.get(track.id) } : track),
+      findHeard: async track => { asked.push(track.id); return null; },
+      onSongsFound: listener => { listeners.add(listener); return () => listeners.delete(listener); },
+    },
+  });
+  t.after(app.cleanup);
+  await app.settle();
+  app.playback.play(video, [video, waiting, local]);
+  await app.settle();
+  assert.deepEqual([app.playback.track.id, app.playback.track.title, app.playback.track.artist, app.playback.track.duration],
+    [video.id, 'TQG', 'KAROL G y Shakira', 198]);
+  assert.equal(app.lockScreen.at(-1).title, 'TQG');
+  assert.equal(app.replacements.filter(Boolean).length, 1);
+  assert.deepEqual(events.map(event => [event.type, event.track.id, event.track.title]), [['start', video.id, 'TQG']]);
+  // A moment into the song, the version of the next one is found out, and the queue says it as soon as it is known.
+  app.status({ currentTime: 12 });
+  await app.settle();
+  assert.deepEqual(asked, [waiting.id]);
+  records.set(waiting.id, { heardId: 'titiSong000', title: 'Tití Me Preguntó', artist: 'Bad Bunny', duration: 244 });
+  listeners.forEach(listener => listener());
+  await app.settle();
+  assert.deepEqual(app.playback.session.upNext.map(track => [track.id, track.title]), [[waiting.id, 'Tití Me Preguntó'], [local.id, local.title]]);
+  assert.equal(app.replacements.filter(Boolean).length, 1);
+  assert.equal(app.playback.status.playing, true);
+  app.cleanup();
+  assert.equal(listeners.size, 0);
+});
+
 test('without a connection the song says so and can be tried again: it does not go to a video that would not open either', async t => {
   const track = { id: 'youtube:dQw4w9WgXcQ', providerId: 'youtube', title: 'Una', artist: 'Alguien', duration: 180 };
   let connected = false;
@@ -396,12 +442,12 @@ test('when YouTube withholds the audio, the visible player takes over and never 
   assert.equal(restored.playback.status.playing, false);
 });
 
-test('half a minute from the reserve starts at its beginning, says that it is only a piece, and says where it is from', async t => {
+test('half a minute from the reserve starts at its beginning and says that it is only a piece', async t => {
   const told = [];
   const app = createHarness({ youtubeAudio: async () => { throw new Error('not asked'); },
-    reserve: async () => ({ uri: 'https://piece.example/a.mp3', format: 'Fragmento de 30 s', reserve: { name: 'Deezer', excerpt: true } }) });
+    reserve: async () => ({ uri: 'https://piece.example/a.mp3', format: 'Fragmento de 30 s', reserve: { excerpt: true } }) });
   t.after(app.cleanup);
-  app.setProps({ onReserve: reserve => told.push(reserve.name) });
+  app.setProps({ onReserve: reserve => told.push(reserve) });
   await app.settle();
   const song = { id: 'deezer:12', title: 'Una canción', artist: 'Alguien', duration: 200, availability: 'public' };
   app.playback.play(song, [song], 0, { position: 120 });
@@ -411,7 +457,7 @@ test('half a minute from the reserve starts at its beginning, says that it is on
   assert.equal(app.playback.format.label, 'Fragmento de 30 s');
   assert.equal(app.playback.format.excerpt, true);
   assert.ok(app.playback.status.currentTime < 1);
-  assert.deepEqual(told, ['Deezer']);
+  assert.deepEqual(told, [{ excerpt: true }]);
 });
 
 test('actual video progress enriches recording genres and advances a mixed queue once on completion', async t => {
@@ -527,7 +573,7 @@ test('Restores an Audius session offline and refreshes metadata without loading 
   await harness.settle();
   assert.equal(harness.playback.restored, true);
   assert.equal(harness.playback.status.playing, false);
-  assert.equal(harness.playback.track.title, 'Pista de Audius');
+  assert.equal(harness.playback.track.title, 'Pista del catálogo');
   assert.equal(harness.playback.session.upNext[0].source, local.source);
   assert.equal(JSON.parse(harness.saved).current, current);
   assert.equal('remote' in JSON.parse(harness.saved), false);
@@ -1317,4 +1363,173 @@ test('the level of the app lowers every song, and moves with the finger before i
   assert.equal(app.decks[0].volume, 1);
   app.playback.previewVolume(undefined);
   assert.equal(app.decks[0].volume, 1);
+});
+
+/** An app whose songs of the network get a new link each time they are asked for, with a clock of its own. */
+function createStalling(options = {}) {
+  const time = { now: 1_000_000 };
+  const events = [];
+  let links = 0;
+  const app = createHarness({ now: () => time.now, speed: 50, onEvent: event => events.push(event),
+    resolve: async track => track.source ?? { uri: 'https://audio.example/' + ++links }, ...options });
+  return Object.assign(Object.create(app, Object.getOwnPropertyDescriptors(app)), {
+    time, events,
+    /** The seconds go by, and the timers of the app have the time to see it. */
+    async wait(seconds) {
+      time.now += seconds * 1000;
+      await new Promise(resolve => setTimeout(resolve, 45));
+      await app.settle();
+    },
+    /** The player is at this second and stops there, waiting for data. */
+    async stopAt(currentTime) {
+      app.status({ currentTime });
+      await app.settle();
+      app.status(cuts.ios);
+      await app.settle();
+    },
+    starts: () => events.filter(event => event.type === 'start').length,
+    links: () => app.replacements.filter(Boolean).map(source => source.uri),
+  });
+}
+
+test('a song that waits too long for its data is asked for again where it was, with a new link, and is heard once', async t => {
+  const forgotten = [];
+  const app = createStalling({ forgotten });
+  t.after(app.cleanup);
+  await app.settle();
+  app.playback.play(remote, [remote]);
+  await app.settle();
+  await app.stopAt(40);
+  await app.wait(10);
+  assert.equal(app.links().length, 1, 'ten seconds are a slow connection');
+  await app.wait(6);
+  assert.deepEqual(app.links(), ['https://audio.example/1', 'https://audio.example/2']);
+  assert.deepEqual(forgotten, ['https://audio.example/1']);
+  assert.equal(app.decks[0].player.currentTime, 40);
+  assert.equal(app.playback.status.playing, true);
+  assert.equal(app.playback.playbackNotice, '');
+  assert.equal(app.starts(), 1);
+});
+
+test('a song that stops again in the same place says so instead of waiting for ever', async t => {
+  const app = createStalling();
+  t.after(app.cleanup);
+  await app.settle();
+  app.playback.play(remote, [remote]);
+  await app.settle();
+  await app.stopAt(40);
+  await app.wait(16);
+  await app.stopAt(41);
+  await app.wait(16);
+  assert.equal(app.links().length, 2);
+  assert.equal(app.playback.status.isBuffering, false);
+  assert.equal(app.playback.playIcon, 'rotate-ccw');
+  assert.match(app.playback.playbackNotice, /conexión/);
+  // Further on it is another stop, with its own chance.
+  app.playback.togglePlayback();
+  await app.settle();
+  assert.equal(app.playback.status.playing, true);
+  await app.stopAt(90);
+  await app.wait(16);
+  assert.equal(app.playback.status.playing, true);
+  assert.equal(app.decks[0].player.currentTime, 90);
+});
+
+test('a jump in the song gives its data the whole time again', async t => {
+  const app = createStalling();
+  t.after(app.cleanup);
+  await app.settle();
+  app.playback.play(remote, [remote]);
+  await app.settle();
+  await app.stopAt(40);
+  await app.wait(12);
+  app.playback.seekTo(120);
+  await app.settle();
+  await app.wait(12);
+  assert.equal(app.links().length, 1);
+  await app.wait(4);
+  assert.equal(app.links().length, 2);
+  assert.equal(app.decks[0].player.currentTime, 120);
+});
+
+test('a song of the device that stops where its file cannot be read starts from the beginning', async t => {
+  const app = createStalling();
+  t.after(app.cleanup);
+  await app.settle();
+  app.playback.play(local, [local]);
+  await app.settle();
+  await app.stopAt(40);
+  await app.wait(16);
+  assert.equal(app.decks[0].player.currentTime, 0);
+  assert.equal(app.playback.status.playing, true);
+  assert.equal(app.starts(), 1);
+  // At the beginning there is nowhere else to go: the next stop is the last one.
+  await app.stopAt(1);
+  await app.wait(16);
+  assert.equal(app.playback.playIcon, 'rotate-ccw');
+});
+
+test('a song the connection takes away waits for it, says so, and goes on where it was', async t => {
+  const app = createStalling();
+  t.after(app.cleanup);
+  await app.settle();
+  app.playback.play(remote, [remote]);
+  await app.settle();
+  app.setProps({ online: false });
+  await app.stopAt(40);
+  await app.wait(60);
+  assert.equal(app.links().length, 1, 'nothing is asked for without a connection');
+  app.status({ error: 'connection lost' });
+  await app.settle();
+  assert.match(app.playback.playbackNotice, /Sin conexión/);
+  await app.wait(60);
+  app.setProps({ online: true });
+  await app.settle();
+  assert.equal(app.playback.status.playing, true);
+  assert.equal(app.decks[0].player.currentTime, 40);
+  assert.equal(app.playback.playbackNotice, '');
+  assert.equal(app.starts(), 1);
+});
+
+test('a song still waiting when the connection is back gets a new link sooner', async t => {
+  const app = createStalling();
+  t.after(app.cleanup);
+  await app.settle();
+  app.playback.play(remote, [remote]);
+  await app.settle();
+  app.setProps({ online: false });
+  await app.stopAt(40);
+  await app.wait(30);
+  app.setProps({ online: true });
+  await app.settle();
+  await app.wait(6);
+  assert.equal(app.links().length, 2);
+  assert.equal(app.playback.status.playing, true);
+});
+
+test('nothing starts to sound by itself when the connection comes back much later, or after a failure of the song itself', async t => {
+  const app = createStalling();
+  t.after(app.cleanup);
+  await app.settle();
+  app.playback.play(remote, [remote]);
+  await app.settle();
+  app.setProps({ online: false });
+  await app.stopAt(40);
+  app.status({ error: 'connection lost' });
+  await app.settle();
+  await app.wait(6 * 60);
+  app.setProps({ online: true });
+  await app.settle();
+  assert.equal(app.playback.status.playing, false);
+  assert.equal(app.playback.playIcon, 'rotate-ccw');
+
+  app.playback.togglePlayback();
+  await app.settle();
+  app.status({ error: 'bad file' });
+  await app.settle();
+  app.setProps({ online: false });
+  await app.settle();
+  app.setProps({ online: true });
+  await app.settle();
+  assert.equal(app.playback.status.playing, false);
 });

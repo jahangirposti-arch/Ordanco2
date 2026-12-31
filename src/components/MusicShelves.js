@@ -6,9 +6,10 @@ import { remoteCatalogId } from '../catalog/remoteCatalog.js';
 import { youtubeVideoId } from '../services/youtubeData.js';
 import { NowPlaying } from '../playback/nowPlaying.js';
 import { useFolioTheme } from '../theme/appearance.js';
+import { useWarmTone } from '../theme/pictureTone.js';
 import { heroColor } from '../theme/styles.js';
 import { useShelfEdge } from '../theme/useLayout.js';
-import { corner, spacing } from '../theme/tokens.js';
+import { artworkRadius, corner, spacing } from '../theme/tokens.js';
 import { Artwork, ArtworkCollage, CreatorAvatar, artworkTone } from './Artwork.js';
 import { Filters, IconButton, PlayButton, SectionHeader, TextButton } from './Controls.js';
 import { columnsFor } from './Columns.js';
@@ -17,6 +18,7 @@ import { GenreTiles, genreColumns } from './GenreTiles.js';
 import { PlayingBars } from './PlayingBars.js';
 import { longPress } from './longPress.js';
 import { PressableScale } from './motion.js';
+import { useCoverLift } from './useCoverLift.js';
 
 /**
  * The building blocks of a Spotify-like Home made of YouTube Music: mixed shelves of songs, albums, playlists
@@ -178,9 +180,31 @@ const deskCard = 300;
 // In one narrower than this the covers give way, or "Descubrimiento" would be cut in the middle of the word.
 const roomyCard = 350;
 
+/** One of them as a wide card, whose page comes out of its covers. */
+function WideMix({ item, layout, nav, width, quiet }) {
+  const { styles, color } = useFolioTheme();
+  const collage = !layout.desk ? 96 : width < roomyCard ? 80 : 112;
+  const cover = <ArtworkCollage tracks={item.tracks} size={collage} />;
+  const { view, press } = useCoverLift({ cover, radius: artworkRadius(collage), onPress: () => nav.openMix(item) });
+  const warm = useWarmTone();
+  return (
+    <PressableScale accessibilityRole="button" accessibilityLabel={`Abrir ${item.title}`} onPress={press} onPressIn={() => warm(mixTone(item))} {...longPress(() => nav.showEntryMenu(item))}
+      style={[ui.wideMix, layout.desk && { width, padding: spacing.sm, paddingEnd: spacing.lg, borderRadius: corner.lg, backgroundColor: color.listFill }]}>
+      <View ref={view} collapsable={false}>{cover}</View>
+      <View style={styles.grow}>
+        <Text style={[styles.trackTitle, ui.wideMixTitle]} numberOfLines={layout.largeText ? undefined : 2}>{item.title}</Text>
+        <Text style={styles.muted} numberOfLines={layout.largeText ? undefined : 2}>{`${item.kind}, ${item.tracks.length} canciones`}</Text>
+      </View>
+      {/* The page has one play button in ink already, for the wave: several more of them would all ask for the same. */}
+      <PlayButton size={44} quiet={quiet} label={`Reproducir ${item.title}`} onPress={() => nav.play(item.tracks[0], item.tracks)} />
+    </PressableScale>
+  );
+}
+
+const mixTone = item => artworkTone(item.artwork?.[0] ?? item.tracks[0]);
+
 /** "Hecho para ti": Daylist, Descubrimiento semanal and Radar de novedades, each a collage of its covers. */
 export function MadeForYou({ playlists, layout, nav }) {
-  const { styles, color } = useFolioTheme();
   const edge = useShelfEdge();
   if (!playlists.length) return null;
   const size = layout.shelfArtSize;
@@ -195,20 +219,7 @@ export function MadeForYou({ playlists, layout, nav }) {
       <>
         {header}
         <View style={ui.wideMixes}>
-          {playlists.map((item, at) => {
-            const width = leads && at === 0 ? layout.contentWidth : share;
-            const collage = !layout.desk ? 96 : width < roomyCard ? 80 : 112;
-            return <PressableScale key={item.id} accessibilityRole="button" accessibilityLabel={`Abrir ${item.title}`} onPress={() => nav.openMix(item)} {...longPress(() => nav.showEntryMenu(item))}
-              style={[ui.wideMix, layout.desk && { width, padding: spacing.sm, paddingEnd: spacing.lg, borderRadius: corner.lg, backgroundColor: color.listFill }]}>
-              <ArtworkCollage tracks={item.tracks} size={collage} />
-              <View style={styles.grow}>
-                <Text style={[styles.trackTitle, ui.wideMixTitle]} numberOfLines={layout.largeText ? undefined : 2}>{item.title}</Text>
-                <Text style={styles.muted} numberOfLines={layout.largeText ? undefined : 2}>{`${item.kind}, ${item.tracks.length} canciones`}</Text>
-              </View>
-              {/* The page has one play button in ink already, for the wave: several more of them would all ask for the same. */}
-              <PlayButton size={44} quiet={playlists.length > 1} label={`Reproducir ${item.title}`} onPress={() => nav.play(item.tracks[0], item.tracks)} />
-            </PressableScale>;
-          })}
+          {playlists.map((item, at) => <WideMix key={item.id} item={item} layout={layout} nav={nav} width={leads && at === 0 ? layout.contentWidth : share} quiet={playlists.length > 1} />)}
         </View>
       </>
     );
@@ -219,7 +230,7 @@ export function MadeForYou({ playlists, layout, nav }) {
       <FlatList horizontal data={playlists} keyExtractor={playlist => playlist.id} showsHorizontalScrollIndicator={false}
         style={edge.style} contentContainerStyle={[ui.shelf, edge.content]}
         renderItem={({ item }) => (
-          <CoverTile opens tone={() => artworkTone(item.artwork?.[0] ?? item.tracks[0])} title={item.title} detail={`${item.kind} · ${item.tracks.length} canciones`} size={size} label={`Abrir ${item.title}`}
+          <CoverTile opens tone={() => mixTone(item)} title={item.title} detail={`${item.kind} · ${item.tracks.length} canciones`} size={size} label={`Abrir ${item.title}`}
             onPress={() => nav.openMix(item)} onLongPress={() => nav.showEntryMenu(item)} cover={<ArtworkCollage tracks={item.tracks} size={size} />} />
         )} />
     </>
@@ -261,7 +272,7 @@ export function MoodGrid({ moods, layout, nav, whole = false, titled = true }) {
   return (
     <>
       {titled ? <SectionHeader title="Ánimos y géneros" /> : null}
-      <GenreTiles items={shown.map(mood => ({ id: mood.browseId + mood.params, title: mood.title }))} layout={layout} onOpen={at => nav.openShelves(shown[at])} />
+      <GenreTiles items={shown.map(mood => ({ id: mood.browseId + mood.params, title: mood.title }))} layout={layout} onOpen={at => nav.openShelves({ ...shown[at], look: at })} />
       {moods.length > few && !whole ? <TextButton onPress={() => setExpanded(value => !value)}>{expanded ? 'Ver menos' : `Ver los ${moods.length}`}</TextButton> : null}
     </>
   );

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getDockMetrics, getLayoutMetrics, immersiveCoverHeight, immersiveStageHeight, paneHeader, sheetPicture, shelfEdge } from '../src/theme/layout.js';
+import { coverGrid, getDockMetrics, getLayoutMetrics, immersiveCoverHeight, immersiveStageHeight, paneHeader, sheetPicture, shelfEdge, shelfGap } from '../src/theme/layout.js';
 
 test('a narrow phone keeps the transport accessible and respects safe areas', () => {
   const phone = getLayoutMetrics({width: 320, height: 568}, {top: 24, bottom: 28});
@@ -10,6 +10,18 @@ test('a narrow phone keeps the transport accessible and respects safe areas', ()
   assert.ok(phone.detailArtSize <= phone.contentWidth);
   assert.ok(phone.playerArtSize + 2 * phone.gutter <= 320);
   assert.ok(getLayoutMetrics({ width: 320, height: 568, fontScale: 1.8 }).playerArtSize < phone.playerArtSize);
+});
+
+test('a grid of covers fills its row, whatever the space there is', () => {
+  for (const contentWidth of [280, 320, 372, 420, 600, 800, 1100]) for (const faces of [false, true]) for (const largeText of [false, true]) {
+    const { columns, size } = coverGrid({ contentWidth, largeText }, faces);
+    const used = columns * size + shelfGap * (columns - 1);
+    assert.ok(used <= contentWidth && contentWidth - used < columns, `${contentWidth}: ${columns} of ${size}`);
+  }
+  assert.deepEqual([320, 420, 600, 800].map(contentWidth => coverGrid({ contentWidth }).columns), [2, 3, 4, 5]);
+  assert.equal(coverGrid({ contentWidth: 372 }, true).columns, 3, 'faces take less');
+  assert.deepEqual([240, 280, 372, 600, 800].map(contentWidth => coverGrid({ contentWidth, largeText: true }).columns), [1, 2, 2, 3, 4], 'large text: a cover is never as wide as a phone');
+  assert.equal(coverGrid({ contentWidth: 900, desk: true, shelfCount: 6 }).columns, 6, 'as many as the shelves of the page');
 });
 
 test('the picture of a playlist lies beside its title in a window of a computer, unless it is as tall as a phone', () => {

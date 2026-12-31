@@ -7,7 +7,7 @@ import { getMusicProvider } from '../catalog/musicProvider.js';
 import { selection } from '../components/haptics.js';
 import { PressableScale } from '../components/motion.js';
 import { useFolioTheme } from '../theme/appearance.js';
-import { alpha, curves, springs } from '../theme/tokens.js';
+import { alpha, curves, durations, springs } from '../theme/tokens.js';
 import { LoadingRing } from './LoadingRing.js';
 import { playFrom } from './lyricLines.js';
 import { PlaybackIcon } from './PlaybackIcon.js';
@@ -94,7 +94,7 @@ function SkipButton({ direction, label, glyph, disabled, onSkip }) {
   return (
     <TransportButton label={label} size={glyph + 24} disabled={disabled} onPress={() => {
       selection();
-      if (!reduceMotion) push.set(withSequence(withTiming(direction * 7, { duration: 90, easing: curves.easeOut }), withSpring(0, springs.snap)));
+      if (!reduceMotion) push.set(withSequence(withTiming(direction * 7, { duration: durations.press, easing: curves.easeOut }), withSpring(0, springs.snap)));
       onSkip(direction);
     }}>
       <Animated.View style={pushed}>

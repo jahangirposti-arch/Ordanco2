@@ -6,24 +6,36 @@ import { join } from 'node:path';
 
 /**
  * The same library on the phone: this side waits, and the phone comes. The code on the screen gives the phone where this computer
- * is and a key. With that key every message is closed with AES-256-GCM, in both directions, so that whoever else is in the same
+ * is and a key. With a key every message is closed with AES-256-GCM, in both directions, so that whoever else is in the same
  * network can neither read them nor write one, and the phone knows by the answer that this is its computer.
+ *
+ * The key of the code is only to come in: it is for one phone, and it lasts a few minutes. The first time that phone says hello it is
+ * given one of its own, which no screen has shown, and with it it can only speak for itself. A phone with an older Ondarco does not
+ * know how to change it, and goes on with the one it read until it does.
  *
  * What is of the library is answered by the page, which is the one that has it; the files go straight to and from the disk.
  */
 const usualPort = 47613;
 const messageLimit = 48 * 1024 * 1024;
+// Of all the messages that are arriving at once: anybody in the network can start one.
+const memoryLimit = 128 * 1024 * 1024;
+// How long a code is on the screen, and how long more it is good for whoever had just read it.
+const usualTimes = { code: 5 * 60_000, grace: 60_000 };
 const partSize = 1024 * 1024;
 const fileLimit = 4 * 1024 ** 3;
 const answerWait = 45_000;
 const heldLimit = 30;
-const sessionLimit = 24;
+// Of each phone: it knocks at all the addresses of this computer at once, and goes on with the first that answers.
+const sessionLimit = 12;
+const greetedLimit = 1000;
 const portWait = 20_000;
 const kinds = {
   music: { folder: 'music', name: /^[A-Za-z0-9_-]{1,80}\.(?:mp3|m4a|aac|wav|flac)$/i },
   cover: { folder: 'covers', name: /^[A-Za-z0-9_-]{1,80}\.(?:jpg|jpeg|png|webp|heic)$/i },
 };
 const nothing = new Uint8Array(0);
+const newKey = () => randomBytes(32).toString('base64url');
+const isKey = value => typeof value === 'string' && /^[\w-]{43}$/.test(value);
 
 /** Closes and opens the messages with the key. `label` says what each is, so that one cannot be passed off as another. */
 export function createSeal(key) {
@@ -73,13 +85,15 @@ export function addressesOf(interfaces, name) {
 const trouble = code => Object.assign(new Error(code), { code });
 
 /**
- * @param {{ preferences: { get: (name: string) => any, set: (changes: object) => void }, root: string, send: (channel: string, ...values: any[]) => void,
- *   address?: string, name?: string, addresses?: () => string[] }} options `root` is where the files of the listener are, and `send` speaks to the page
+ * @param {{ preferences: { get: (name: string) => any, set: (changes: object) => void }, vault: { close: (text: string) => Promise<string>, open: (closed: string) => Promise<string> },
+ *   root: string, send: (channel: string, ...values: any[]) => void, address?: string, name?: string, addresses?: () => string[], times?: { code: number, grace: number } }} options
+ *   `root` is where the files of the listener are, `send` speaks to the page, and `vault` closes what only this user of Windows may read
  */
-export function createSync({ preferences, root, send, address = '0.0.0.0', name = hostname(), addresses = () => addressesOf(networkInterfaces(), hostname()) }) {
+export function createSync({ preferences, vault, root, send, address = '0.0.0.0', name = hostname(), addresses = () => addressesOf(networkInterfaces(), hostname()), times = usualTimes }) {
   /** @type {import('node:http').Server | null} */
   let server = null;
-  let starting = Promise.resolve();
+  /** @type {Promise<void> | undefined} */
+  let starting;
   let shown = false;
   let failed = false;
   let ended = false;
@@ -91,18 +105,76 @@ export function createSync({ preferences, root, send, address = '0.0.0.0', name 
   let asked = 0;
   const waiting = new Set();
   const questions = new Map();
+  // From the one that has been still the longest to the last that spoke.
   const sessions = new Map();
+  const greeted = new Set();
+  let arriving = 0;
   // When each phone was last here. On the disk it is kept only with what it brings.
   const met = new Map();
+  /**
+   * The key of each phone. `next` is the one it has been given and has not used yet: until it does, the one of before is good too, in case
+   * the answer that carried it was lost. `shown` is one that was on a screen, and has to be changed.
+   * @type {Map<string, { key: string, next?: string, shown?: boolean }>}
+   */
+  const keys = new Map();
+  /** The code on the screen and, for a moment, the one of before. @type {{ key: string, until: number }[]} */
+  let codes = [];
+  let turn;
 
-  const kept = () => preferences.get('sync') ?? { key: null, port: usualPort, devices: {} };
+  const kept = () => ({ port: usualPort, devices: {}, ...preferences.get('sync') });
   const keep = changes => preferences.set({ sync: { ...kept(), ...changes } });
-  const devices = () => Object.entries(kept().devices).map(([id, device]) => ({ id, name: device.name, at: Math.max(device.at, met.get(id) ?? 0) }));
+  // Only those that can come in: one whose key is not known is written down, but it has to read a code again.
+  const devices = () => Object.entries(kept().devices).filter(([id]) => keys.has(id)).map(([id, device]) => ({ id, name: device.name, at: Math.max(device.at, met.get(id) ?? 0) }));
   const setDevice = (id, changes) => keep({ devices: { ...kept().devices, [id]: { ...kept().devices[id], ...changes } } });
   const status = () => ({
-    on: Boolean(server?.listening), failed, name, devices: devices(), port: kept().port, key: kept().key, hosts: address === '127.0.0.1' ? ['127.0.0.1'] : addresses(),
+    on: Boolean(server?.listening), failed, name, devices: devices(), port: kept().port, key: codes[0]?.key ?? null, hosts: address === '127.0.0.1' ? ['127.0.0.1'] : addresses(),
   });
   const tell = () => send('sync:status', status());
+
+  let writing = Promise.resolve();
+  /** The keys go to the disk closed. If Windows could not close them, what was there stays, and they are only in the memory. */
+  function keepKeys() {
+    writing = writing.then(async () => {
+      const closed = keys.size ? await vault.close(JSON.stringify(Object.fromEntries(keys))) : null;
+      const { key: _open, ...rest } = kept();
+      preferences.set({ sync: { ...rest, vault: closed } });
+    }).catch(() => {});
+    return writing;
+  }
+
+  async function readKeys() {
+    const { key: open, devices: known, vault: closed } = kept();
+    let saved = {};
+    try {
+      if (closed) saved = JSON.parse(await vault.open(closed));
+    } catch {
+      // Of another user, or of another computer: those phones have to read a code again. Nothing of them is thrown away, in case it was
+      // only this time that Windows could not open it; and when one comes back, what the two had in common still counts.
+    }
+    for (const id of Object.keys(known)) {
+      // An older Ondarco had one key for all of them, as it was in its code, and left it in sight.
+      const own = saved?.[id] ?? { key: open, shown: true };
+      if (isKey(own.key)) keys.set(id, own);
+    }
+    if (open !== undefined) await keepKeys();
+  }
+
+  /** Another code takes the place of the one on the screen, which is still good for whoever was reading it. */
+  function renew() {
+    clearTimeout(turn);
+    if (!shown || ended) { codes = []; return; }
+    const now = Date.now();
+    codes = [{ key: newKey(), until: now + times.code + times.grace }, ...codes.filter(code => code.until > now).slice(0, 1)];
+    turn = setTimeout(() => { renew(); tell(); }, times.code);
+  }
+
+  function letGo(device) {
+    const { [device]: _gone, ...left } = kept().devices;
+    keys.delete(device);
+    for (const [id, session] of sessions) if (session.device === device) sessions.delete(id);
+    keep({ devices: left });
+    return keepKeys();
+  }
 
   /** Asks the page, which has the library. */
   function ask(what, payload) {
@@ -185,9 +257,8 @@ export function createSync({ preferences, root, send, address = '0.0.0.0', name 
         await handle.close();
       }
     },
-    bye({ device }) {
-      const { [device]: _gone, ...left } = kept().devices;
-      keep({ devices: left });
+    async bye({ device }) {
+      await letGo(device);
       tell();
       // With the time to say so before it closes.
       setTimeout(settle, 300);
@@ -195,40 +266,87 @@ export function createSync({ preferences, root, send, address = '0.0.0.0', name 
     },
   };
 
-  /** The phone says who it is; the number of its session goes in all it says after. */
-  function greet({ device, name: called }) {
-    if (typeof device !== 'string' || !/^[\w-]{8,64}$/.test(device)) throw trouble('refused');
-    const session = randomBytes(12).toString('hex');
-    sessions.set(session, { device, used: new Set(), top: 0 });
-    // Those of before, which nobody uses any more.
-    for (const old of sessions.keys()) if (sessions.size > sessionLimit) sessions.delete(old);
-    const label = typeof called === 'string' && called.trim() ? called.trim().slice(0, 40) : 'Móvil';
-    const known = kept().devices[device];
-    if (known?.name !== label) {
-      setDevice(device, { name: label, at: known?.at ?? 0 });
-      tell();
+  const isOf = (device, key) => { const own = keys.get(device); return Boolean(own && (own.key === key || own.next === key)); };
+
+  /** A message says whose it is by the key that opens it: those of the phones, and that of the code while there is one. Null when none does. */
+  function read(bytes) {
+    const now = Date.now();
+    const known = new Set([...[...keys.values()].flatMap(({ key, next }) => (next ? [key, next] : [key])), ...codes.filter(code => code.until > now).map(code => code.key)]);
+    for (const key of known) {
+      const seal = createSeal(key);
+      try {
+        return { key, seal, ...readMessage(seal.open(bytes, 'ask')) };
+      } catch {
+        // Closed with another one.
+      }
     }
-    return { session, name, hosts: status().hosts, version, heard };
+    return null;
   }
 
-  /** A message is answered once: one that somebody in the network had kept, and sent again, is not. */
-  function deviceOf({ session: id, n }) {
+  /** The phone says who it is; the number of its session goes in all it says after. */
+  async function greet({ id, device, name: called, v: speaks }, key) {
+    if (typeof device !== 'string' || !/^[\w-]{8,64}$/.test(device) || typeof id !== 'string' || greeted.has(id)) throw trouble('refused');
+    const comes = !isOf(device, key);
+    if (comes) {
+      const code = codes.find(one => one.key === key);
+      // It has the key of another phone.
+      if (!code) throw trouble('key');
+      codes = codes.filter(one => one !== code);
+      keys.set(device, { key, shown: true });
+      renew();
+    }
+    greeted.add(id);
+    if (greeted.size > greetedLimit) greeted.delete(greeted.values().next().value);
+    const own = keys.get(device);
+    const changes = own.shown && !own.next && speaks >= 2;
+    if (changes) own.next = newKey();
+    const session = randomBytes(12).toString('hex');
+    // Those of before, which it does not use any more. First the ones in which nothing was ever said: a greeting that somebody in the
+    // network sends again does not leave out the session that is in use.
+    const before = [...sessions].filter(([, one]) => one.device === device).sort(([, one], [, other]) => Math.min(one.top, 1) - Math.min(other.top, 1));
+    for (const [old] of before.slice(0, Math.max(0, before.length - sessionLimit + 1))) sessions.delete(old);
+    sessions.set(session, { device, used: new Set(), top: 0 });
+    const label = typeof called === 'string' && called.trim() ? called.trim().slice(0, 40) : 'Móvil';
+    const known = kept().devices[device];
+    const renamed = known?.name !== label;
+    if (renamed) setDevice(device, { name: label, at: known?.at ?? 0 });
+    // Before it is told, so that this computer does not forget what the phone is going to use.
+    if (comes || changes) await keepKeys();
+    if (comes || renamed) tell();
+    return { session, name, hosts: status().hosts, version, heard, ...(own.next ? { key: own.next } : {}) };
+  }
+
+  /** A message is answered once: one that somebody in the network had kept, and sent again, is not. Nor one that speaks for another phone. */
+  function deviceOf({ session: id, n }, key) {
     const session = sessions.get(id);
     if (!session) throw trouble('session');
-    if (!Number.isInteger(n) || session.used.has(n) || n <= session.top - 64) throw trouble('refused');
+    if (!isOf(session.device, key) || !Number.isInteger(n) || session.used.has(n) || n <= session.top - 64) throw trouble('refused');
     session.used.add(n);
     session.top = Math.max(session.top, n);
     for (const old of session.used) if (old <= session.top - 64) session.used.delete(old);
+    sessions.delete(id);
+    sessions.set(id, session);
     return session.device;
   }
 
+  /** The phone uses the key it was given: the one that was on a screen opens nothing any more. */
+  async function settleKey(key) {
+    for (const [device, own] of keys) {
+      if (own.next !== key) continue;
+      keys.set(device, { key });
+      await keepKeys();
+    }
+  }
+
   async function answer(bytes) {
-    const seal = createSeal(kept().key);
-    const { head, body } = readMessage(seal.open(bytes, 'ask'));
+    const message = read(bytes);
+    if (!message) return null;
+    const { key, seal, head, body } = message;
+    await settleKey(key);
     let reply;
     try {
-      const result = head.op === 'hello' ? greet(head)
-        : Object.hasOwn(does, head.op) ? await does[head.op]({ ...head, device: deviceOf(head) }, body) : (() => { throw trouble('refused'); })();
+      const result = head.op === 'hello' ? await greet(head, key)
+        : Object.hasOwn(does, head.op) ? await does[head.op]({ ...head, device: deviceOf(head, key) }, body) : (() => { throw trouble('refused'); })();
       reply = result?.body ? packMessage(result.answer, result.body) : packMessage(result ?? {});
     } catch (error) {
       reply = packMessage({ error: error.code && /^[a-z]+$/.test(error.code) ? error.code : 'failed' });
@@ -239,32 +357,32 @@ export function createSync({ preferences, root, send, address = '0.0.0.0', name 
   async function receive(request, response) {
     const close = code => { response.writeHead(code, { Connection: 'close' }); response.end(); };
     if (!isPrivate(request.socket.remoteAddress ?? '')) { request.socket.destroy(); return; }
-    if (request.method !== 'POST' || request.url !== '/sync' || !kept().key) { close(404); return; }
+    if (request.method !== 'POST' || request.url !== '/sync') { close(404); return; }
     const parts = [];
     let size = 0;
+    let bytes;
     try {
       for await (const part of request) {
         size += part.length;
-        if (size > messageLimit) { request.socket.destroy(); return; }
+        arriving += part.length;
+        if (size > messageLimit || arriving > memoryLimit) { request.socket.destroy(); return; }
         parts.push(part);
       }
+      bytes = Buffer.concat(parts);
     } catch {
       return;
+    } finally {
+      arriving -= size;
     }
-    let reply;
-    try {
-      reply = await answer(Buffer.concat(parts));
-    } catch {
-      // It was not closed with the key of this computer.
-      close(403);
-      return;
-    }
+    const reply = await answer(bytes);
+    // It was not closed with any key of this computer.
+    if (!reply) { close(403); return; }
     response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': reply.length, 'Cache-Control': 'no-store' });
     response.end(reply);
   }
 
   const listen = port => new Promise((resolve, reject) => {
-    const next = createServer({ requestTimeout: 120_000, keepAliveTimeout: 60_000 }, (request, response) => {
+    const next = createServer({ requestTimeout: 120_000, headersTimeout: 15_000, keepAliveTimeout: 60_000 }, (request, response) => {
       receive(request, response).catch(() => response.destroy());
     });
     next.maxConnections = 32;
@@ -279,7 +397,7 @@ export function createSync({ preferences, root, send, address = '0.0.0.0', name 
   /** Listens while the code is on the screen or there is a phone to wait for, and only then. */
   function settle() {
     clearTimeout(retry);
-    starting = starting.then(async () => {
+    starting = (starting ?? readKeys()).then(async () => {
       const wanted = !ended && (shown || devices().length > 0);
       if (!wanted && server) {
         const old = server;
@@ -287,7 +405,6 @@ export function createSync({ preferences, root, send, address = '0.0.0.0', name 
         await new Promise(resolve => { old.close(resolve); old.closeAllConnections(); });
         tell();
       } else if (wanted && !server) {
-        if (!kept().key) keep({ key: randomBytes(32).toString('base64url'), devices: {} });
         try {
           // The phones look for it in the port they were told: with one of them, another port would be no use.
           server = await listen(kept().port).catch(error => { if (devices().length) throw error; return listen(0); });
@@ -316,6 +433,7 @@ export function createSync({ preferences, root, send, address = '0.0.0.0', name 
     start: settle,
     stop() {
       ended = true;
+      renew();
       for (const answer of [...waiting]) answer();
       return settle();
     },
@@ -325,11 +443,13 @@ export function createSync({ preferences, root, send, address = '0.0.0.0', name 
       status,
       async open() {
         shown = true;
+        renew();
         await settle();
         return status();
       },
       close() {
         shown = false;
+        renew();
         settle();
       },
       changed,
@@ -341,10 +461,22 @@ export function createSync({ preferences, root, send, address = '0.0.0.0', name 
         if (error) question.reject(trouble(error));
         else question.resolve(result);
       },
-      /** The key is another one: the phones that had this one do not get in any more. */
+      /** None of the phones gets in any more, nor with the code there was. */
       async forget() {
         sessions.clear();
-        keep({ key: shown ? randomBytes(32).toString('base64url') : null, devices: {} });
+        keys.clear();
+        codes = [];
+        renew();
+        keep({ devices: {} });
+        await keepKeys();
+        for (const answer of [...waiting]) answer();
+        await settle();
+        tell();
+        return status();
+      },
+      /** One of them, that is lost or is somebody else's now. The others go on. */
+      async remove(device) {
+        await letGo(String(device));
         for (const answer of [...waiting]) answer();
         await settle();
         tell();
